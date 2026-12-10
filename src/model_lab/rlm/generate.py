@@ -28,11 +28,11 @@ class TaskTimeout(Exception):
 def _timeout_handler(signum, frame):
     raise TaskTimeout(f"Task killed after {TASK_TIMEOUT}s")
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 from prehend import RLM
 from prehend.logger import RLMLogger
 
-load_dotenv()
+load_dotenv(find_dotenv(usecwd=True))
 load_dotenv(".env.secrets")
 
 from model_lab.rlm import mapreduce

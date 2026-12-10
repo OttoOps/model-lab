@@ -120,12 +120,15 @@ CORRUPTIONS = {
 }
 
 
-def harvest_positives(limit_per_task: int = 1) -> list[tuple[str, str]]:
+def harvest_positives(
+    limit_per_task: int = 1, raw_dir: Path | None = None
+) -> list[tuple[str, str]]:
     """Return (task_id, code_body) for valid first ```repl moves in teacher trajectories."""
+    raw_dir = raw_dir or RAW_DIR
     out = []
-    if not RAW_DIR.exists():
+    if not raw_dir.exists():
         return out
-    for f in sorted(RAW_DIR.glob("*.jsonl")):
+    for f in sorted(raw_dir.glob("*.jsonl")):
         task_id = f.name.split("_2026")[0]
         try:
             recs = [json.loads(l) for l in f.open()]
