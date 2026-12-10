@@ -1,0 +1,49 @@
+--- a/tools/llama-bench/llama-bench.cpp	2026-12-09 15:45:17.177621613 -0700
++++ b/tools/llama-bench/llama-bench.cpp	2026-12-09 15:45:17.178621640 -0700
+@@ -424,12 +424,15 @@
+     /* output_format_stderr */ NONE,
+ };
+ 
++static std::vector<std::string> g_shards;
++
+ static void print_usage(int /* argc */, char ** argv) {
+     printf("usage: %s [options]\n", argv[0]);
+     printf("\n");
+     printf("options:\n");
+     printf("  -h, --help\n");
+     printf("  --version                                   show version and build info\n");
++    printf("  --shard <file,...>                          extra GGUF shards loaded with every model\n");
+     printf("  --numa <distribute|isolate|numactl>         numa mode (default: disabled)\n");
+     printf("  -r, --repetitions <n>                       number of times to repeat each test (default: %d)\n", cmd_params_defaults.reps);
+     printf("  --prio <-1|0|1|2|3>                         process/thread priority (default: %d)\n", cmd_params_defaults.prio);
+@@ -528,6 +531,13 @@
+             } else if (arg == "--version") {
+                 llama_print_build_info(llama_version());
+                 exit(0);
++            } else if (arg == "--shard") {
++                if (++i >= argc) {
++                    invalid_param = true;
++                    break;
++                }
++                auto p = string_split<std::string>(argv[i], split_delim);
++                g_shards.insert(g_shards.end(), p.begin(), p.end());
+             } else if (arg == "-m" || arg == "--model") {
+                 if (++i >= argc) {
+                     invalid_param = true;
+@@ -2338,7 +2348,15 @@
+                 llama_model_free(lmodel);
+             }
+ 
+-            lmodel = llama_model_load_from_file(inst.model.c_str(), mparams);
++            if (g_shards.empty()) {
++                lmodel = llama_model_load_from_file(inst.model.c_str(), mparams);
++            } else {
++                std::vector<const char *> paths = { inst.model.c_str() };
++                for (const auto & shard : g_shards) {
++                    paths.push_back(shard.c_str());
++                }
++                lmodel = llama_model_load_from_splits(paths.data(), paths.size(), mparams);
++            }
+             if (lmodel == NULL) {
+                 fprintf(stderr, "%s: error: failed to load model '%s'\n", __func__, inst.model.c_str());
+                 return 1;

@@ -1,0 +1,3 @@
+{"subset": "history", "item": "4669", "group_id": 0, "generation": 0, "metric": "accuracy", "score": 1.0, "values": {"accuracy": 1.0}, "status": "success", "extracted": "D", "target": "['D']"}
+{"subset": "law", "item": "866", "group_id": 0, "generation": 0, "metric": "accuracy", "score": 0.0, "values": {"accuracy": 0.0}, "status": "success", "extracted": "G", "target": "['D']"}
+{"subset": "math", "item": "7687", "group_id": 0, "generation": 0, "metric": "accuracy", "score": 0.0, "values": {"accuracy": 0.0}, "status": "success", "extracted": "A", "target": "['H']"}

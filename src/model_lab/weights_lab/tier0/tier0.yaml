@@ -1,0 +1,55 @@
+model: q4_k_s-hcq8
+traces:
+  dataset: lcb-hard-traces
+  model: hcq8
+  items: [3765, arc196_a, arc195_e, arc196_b, arc196_c, abc399_f, arc195_b, arc195_d, "3717", "3777", abc400_e]
+  effort: xhigh
+  rushing_ratio: 2.0
+  window: 2048
+  decision_margin: 1.0
+watch: ["</think>", "<|im_end|>"]
+greedy_tokens: 32
+slices:
+  - id: wikitext
+    dataset: wikitext-2-test
+    kind: perplexity-chunks
+    ctx: 512
+    count: 100
+    score_last: 255
+    greedy: 25
+  - id: code
+    dataset: code-llama-cpp
+    kind: chunks
+    ctx: 1024
+    count: 25
+    score_last: 512
+    greedy: 25
+  - id: traces
+    dataset: lcb-hard-traces
+    kind: pass-traces
+    ctx: 2048
+    count: 25
+    score_last: 512
+    greedy: 25
+  - id: agent
+    dataset: rlm-agent-transcripts
+    kind: transcripts
+    ctx: 4096
+    count: 25
+    score_last: 512
+    greedy: 25
+  - id: longdoc
+    dataset: kb-long-docs
+    kind: documents
+    ctx: 16384
+    count: 4
+    score_last: 1024
+    greedy: 4
+bf16:
+  dataset: wikitext-2-bf16-ref
+  slice: wikitext
+run:
+  batch: 2048
+  ubatch: 512
+  need_mib: 24000
+  extra_args: ["-ngl", "99", "-fa", "on", "-ot", "per_layer_token_embd=CPU"]

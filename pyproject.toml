@@ -1,0 +1,1067 @@
+[project]
+name = "model-lab"
+version = "0.1.0"
+description = "Training harness for open-weights LLMs, built to post-train them as Recursive Language Models"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "prehend @ git+https://github.com/potto007/prehend@3b641797393d89934fb7c4fd862537b43d9d2ad6",
+    "openai",
+    "rich",
+    "prometheus-client>=0.20.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+icd10 = [
+    "datasets",
+]
+quant = [
+    "compressed-tensors",
+]
+fused-moe = [
+    "qwen3-moe-fused @ git+https://github.com/potto007/transformers-qwen3-moe-fused@29d63365a70c0bfcb6afdabc23decabfef11dc6e",
+]
+
+[dependency-groups]
+dev = [
+    "gguf @ git+https://github.com/potto007/llama.cpp@8e0ada4d3a1fd96d24d327634b6e03d0172760a8#subdirectory=gguf-py",
+    "jinja2==3.1.6",
+    "mypy>=1.13",
+    "numpy==2.5.0",
+    "types-pyyaml>=6.0",
+    "pytest>=8.3",
+    "pyyaml>=6.0",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = [
+    "hatchling",
+]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "src/model_lab",
+]
+
+[tool.pytest.ini_options]
+testpaths = [
+    "tests",
+]
+pythonpath = [
+    "src",
+    ".",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = [
+    "src",
+    ".",
+]
+extend-exclude = [
+    "docs/research/*/scripts",
+    "docs/research/*/snapshots",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+]
+
+# Baseline of pre-existing violations; see docs/lint-baseline.md.
+[tool.ruff.lint.per-file-ignores]
+"src/model_lab/tasks/augment_tasks.py" = [
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/rlm/benchmark.py" = [
+    "E501",
+    "F541",
+    "SIM105",
+    "SIM113",
+]
+"src/model_lab/rlm/build_format_dpo.py" = [
+    "E501",
+    "E702",
+    "E741",
+    "I001",
+]
+"src/model_lab/rlm/build_validation_dpo.py" = [
+    "B007",
+    "E501",
+    "SIM115",
+]
+"src/model_lab/rlm/convert_to_dpo.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/rlm/convert_to_sft.py" = [
+    "B007",
+    "E501",
+]
+"src/model_lab/rlm/corpus_niah.py" = [
+    "E501",
+]
+"src/model_lab/rlm/evaluate.py" = [
+    "E501",
+]
+"src/model_lab/rlm/fix_trajectories.py" = [
+    "E501",
+    "F541",
+]
+"src/model_lab/gemma4_moe_fused/__init__.py" = [
+    "E501",
+]
+"src/model_lab/gemma4_moe_fused/_kernels.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/gemma4_moe_fused/convert.py" = [
+    "E501",
+    "I001",
+    "SIM118",
+]
+"src/model_lab/gemma4_moe_fused/fp8_activations.py" = [
+    "E501",
+]
+"src/model_lab/gemma4_moe_fused/merge.py" = [
+    "E501",
+    "I001",
+    "SIM108",
+    "SIM118",
+]
+"src/model_lab/gemma4_moe_fused/modular.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/gemma4_moe_fused/quantizer.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/gemma4_moe_fused/train_dpo.py" = [
+    "B007",
+    "B905",
+    "E501",
+    "I001",
+    "SIM115",
+    "SIM117",
+    "UP031",
+]
+"src/model_lab/gemma4_moe_fused/train_sft.py" = [
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/gemma4_moe_fused/verify_load.py" = [
+    "E501",
+]
+"src/model_lab/gemma4_moe_fused/verify_lora.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/gemma4_moe_fused/vram_watchdog.py" = [
+    "E501",
+]
+"src/model_lab/gemma4_unified/confab_dpo_loss.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/gemma4_unified/orpo_loss.py" = [
+    "E501",
+]
+"src/model_lab/gemma4_unified/train_cpt.py" = [
+    "B905",
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/gemma4_unified/train_dpo.py" = [
+    "B905",
+    "E501",
+    "SIM115",
+    "SIM117",
+]
+"src/model_lab/gemma4_unified/train_kto.py" = [
+    "B905",
+    "E501",
+    "E702",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/gemma4_unified/train_orpo.py" = [
+    "B007",
+    "E501",
+    "E702",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/gemma4_unified/train_sft.py" = [
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/rlm/generate.py" = [
+    "E402",
+    "E501",
+    "I001",
+]
+"src/model_lab/rlm/grading.py" = [
+    "E501",
+    "SIM103",
+]
+"src/model_lab/rlm/grading_judge.py" = [
+    "E501",
+]
+"src/model_lab/rlm/judge_client.py" = [
+    "E501",
+]
+"src/model_lab/rlm/main.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/tasks/make_corpus_niah_tasks.py" = [
+    "B905",
+    "E501",
+    "E741",
+]
+"src/model_lab/tasks/make_reasoning_tasks.py" = [
+    "E501",
+]
+"src/model_lab/tasks/make_tasks.py" = [
+    "E501",
+]
+"src/model_lab/rlm/mapreduce.py" = [
+    "E501",
+]
+"src/model_lab/qwen35_moe_fused/__init__.py" = [
+    "E501",
+]
+"src/model_lab/qwen35_moe_fused/_kernels.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/qwen35_moe_fused/convert.py" = [
+    "E501",
+    "I001",
+    "SIM118",
+]
+"src/model_lab/qwen35_moe_fused/merge.py" = [
+    "E501",
+    "I001",
+    "SIM118",
+]
+"src/model_lab/qwen35_moe_fused/modular.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/qwen35_moe_fused/quantizer.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/qwen35_moe_fused/train_sft.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/qwen35_moe_fused/verify_load.py" = [
+    "E501",
+]
+"src/model_lab/ops/_health.py" = [
+    "E501",
+]
+"src/model_lab/experiments/ab_chunked_softcap.py" = [
+    "B905",
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/experiments/analyze_decode_strategy.py" = [
+    "B007",
+    "E501",
+]
+"src/model_lab/data/build_citation_pairs.py" = [
+    "E501",
+    "E741",
+    "SIM115",
+]
+"src/model_lab/data/build_confab_negatives.py" = [
+    "E501",
+    "E702",
+    "E741",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/data/build_confab_span_dpo_pairs.py" = [
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/data/build_corpus_dpo_pairs.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/data/build_corrected_dpo.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/data/build_corrected_kto.py" = [
+    "E501",
+    "E702",
+    "E741",
+    "SIM115",
+]
+"src/model_lab/data/build_engagement_dpo_pairs.py" = [
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/data/build_kto_data.py" = [
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/data/build_slicing_pairs.py" = [
+    "E741",
+    "SIM115",
+]
+"src/model_lab/data/build_v05_dataset.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/data/build_v05_sft_blend.py" = [
+    "E741",
+]
+"src/model_lab/data/build_v13_sft_data.py" = [
+    "E501",
+    "E741",
+]
+"src/model_lab/data/confab_spans.py" = [
+    "E501",
+]
+"src/model_lab/eval/corpus_niah_ab.py" = [
+    "E501",
+    "E731",
+]
+"src/model_lab/eval/detect_drift.py" = [
+    "E501",
+    "F841",
+    "SIM115",
+]
+"src/model_lab/eval/eval_compare.py" = [
+    "E501",
+]
+"src/model_lab/eval/eval_degradation.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/eval/eval_full_logit_bias.py" = [
+    "E501",
+    "F541",
+    "SIM115",
+]
+"src/model_lab/eval/eval_logit_bias_smoke.py" = [
+    "E501",
+    "F401",
+    "F541",
+    "F841",
+    "SIM105",
+    "SIM115",
+]
+"src/model_lab/eval/eval_report.py" = [
+    "E501",
+]
+"src/model_lab/merge/extract_text_tower.py" = [
+    "E501",
+    "F401",
+    "SIM115",
+    "SIM118",
+]
+"src/model_lab/registry/gen_sbom.py" = [
+    "E401",
+    "E501",
+    "I001",
+    "UP017",
+]
+"src/model_lab/data/gen_thought_pools.py" = [
+    "E501",
+]
+"src/model_lab/data/id_shuffle_sharegpt.py" = [
+    "E501",
+    "F401",
+    "I001",
+]
+"src/model_lab/tasks/make_fresh_eval_niah.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/eval/mcnemar_models.py" = [
+    "E501",
+]
+"src/model_lab/eval/memory_cold_warm.py" = [
+    "E501",
+    "I001",
+]
+"src/model_lab/merge/merge_lora_lowmem.py" = [
+    "E501",
+    "F401",
+    "I001",
+    "SIM118",
+]
+"src/model_lab/data/mine_stutter_pairs.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/opsd/gen_traj.py" = [
+    "E501",
+    "E741",
+    "SIM115",
+]
+"src/model_lab/opsd/killtest.py" = [
+    "E501",
+    "E741",
+    "SIM115",
+]
+"src/model_lab/opsd/purify.py" = [
+    "E501",
+]
+"src/model_lab/eval/paired_bootstrap.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/experiments/probe_output_conditioning.py" = [
+    "E501",
+    "E702",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/experiments/probe_pruned_experts.py" = [
+    "E501",
+    "F541",
+]
+"src/model_lab/experiments/probe_snapshot_degradation.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/registry/publish_model.py" = [
+    "E401",
+    "E501",
+    "E702",
+    "I001",
+]
+"src/model_lab/merge/quant_w4a16_ct.py" = [
+    "E501",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/merge/quant_w4a16_ct_streamed.py" = [
+    "E501",
+]
+"src/model_lab/eval/retrieval_bakeoff.py" = [
+    "E501",
+]
+"src/model_lab/scaffold_loop/acceptance.py" = [
+    "E501",
+]
+"src/model_lab/scaffold_loop/build_pilot_subset.py" = [
+    "E501",
+]
+"src/model_lab/eval/score_answer_judge.py" = [
+    "B007",
+    "E501",
+    "I001",
+]
+"src/model_lab/eval/score_gold_accuracy.py" = [
+    "E501",
+    "E731",
+    "SIM115",
+]
+"src/model_lab/eval/score_results.py" = [
+    "E501",
+    "SIM115",
+]
+"src/model_lab/merge/slerp_merge.py" = [
+    "E501",
+    "I001",
+    "SIM118",
+]
+"src/model_lab/experiments/spill_experiment.py" = [
+    "E501",
+    "E701",
+    "E702",
+    "E741",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/eval/v05_gate_verdict.py" = [
+    "SIM115",
+]
+"src/model_lab/experiments/verify_dpo_grad.py" = [
+    "E501",
+    "E702",
+    "I001",
+    "SIM115",
+]
+"experiments/voxcpm-pacelab/band_prop.py" = [
+    "B905",
+]
+"experiments/voxcpm-pacelab/band_trend.py" = [
+    "E501",
+    "SIM115",
+]
+"experiments/voxcpm-pacelab/py/frame-dump-capture.py" = [
+    "E501",
+    "F401",
+    "F841",
+]
+"experiments/voxcpm-pacelab/py/lever-probe.py" = [
+    "E501",
+    "I001",
+]
+"experiments/voxcpm-pacelab/py/merge-voxcpm-lora.py" = [
+    "E501",
+]
+"experiments/voxcpm-pacelab/py/steer-capture.py" = [
+    "E501",
+    "F401",
+    "F841",
+]
+"experiments/voxcpm-pacelab/py/steer_select.py" = [
+    "E501",
+    "F401",
+    "F841",
+    "I001",
+    "UP006",
+    "UP035",
+]
+"src/model_lab/ops/vram_probe.py" = [
+    "E402",
+    "E501",
+    "E741",
+    "F401",
+    "I001",
+]
+"src/model_lab/ops/vram_probe_unified.py" = [
+    "E501",
+    "E741",
+    "I001",
+    "SIM115",
+]
+"src/model_lab/rlm/api_smoke.py" = [
+    "E501",
+    "F401",
+    "I001",
+]
+"tests/conftest.py" = [
+    "E501",
+]
+"tests/test_benchmark_direct_routing.py" = [
+    "E501",
+    "I001",
+]
+"tests/test_benchmark_hard_timeout.py" = [
+    "E501",
+]
+"tests/test_benchmark_memory.py" = [
+    "E501",
+    "I001",
+    "SIM117",
+]
+"tests/test_benchmark_tasksdir.py" = [
+    "E401",
+    "E501",
+    "I001",
+]
+"tests/test_build_kto_data.py" = [
+    "E501",
+    "E702",
+]
+"tests/test_confab_dpo_loss.py" = [
+    "E501",
+    "I001",
+]
+"tests/test_confab_span_pairs.py" = [
+    "E402",
+    "E501",
+    "E702",
+    "E741",
+    "I001",
+]
+"tests/test_convert_mtp_keys.py" = [
+    "E501",
+]
+"tests/test_corpus_niah.py" = [
+    "E501",
+]
+"tests/test_corpus_niah_ab.py" = [
+    "E501",
+    "I001",
+]
+"tests/test_corpus_niah_tasks.py" = [
+    "E501",
+    "I001",
+]
+"tests/test_dpo_data.py" = [
+    "E501",
+    "F841",
+]
+"tests/test_engagement_pairs.py" = [
+    "E501",
+]
+"tests/test_engagement_turns.py" = [
+    "E501",
+    "E731",
+    "I001",
+]
+"tests/test_eval_compare.py" = [
+    "E501",
+]
+"tests/test_eval_degradation.py" = [
+    "E501",
+    "UP034",
+]
+"tests/test_eval_report.py" = [
+    "E501",
+]
+"tests/test_grade_answer.py" = [
+    "E501",
+    "E702",
+]
+"tests/test_grading_judge.py" = [
+    "E501",
+    "E702",
+    "I001",
+]
+"tests/test_judge_client.py" = [
+    "E702",
+]
+"tests/test_kto_loss.py" = [
+    "E501",
+    "I001",
+]
+"tests/test_mcnemar_models.py" = [
+    "E501",
+]
+"tests/test_memory_cold_warm.py" = [
+    "E501",
+]
+"tests/test_opsd_killtest.py" = [
+    "E501",
+]
+"tests/test_opsd_purify.py" = [
+    "E501",
+    "E702",
+]
+"tests/test_orpo_loss.py" = [
+    "E501",
+    "I001",
+]
+"tests/test_orpo_pairs.py" = [
+    "E402",
+    "E501",
+    "F401",
+    "I001",
+]
+"tests/test_paired_bootstrap.py" = [
+    "E501",
+]
+"tests/test_quant_lm_head.py" = [
+    "E501",
+]
+"tests/test_scaffold_acceptance.py" = [
+    "E501",
+]
+"tests/test_score_gold_accuracy.py" = [
+    "E501",
+]
+"tests/test_strict_scoring.py" = [
+    "I001",
+]
+"tests/test_trajstudio_api.py" = [
+    "F401",
+]
+"tests/test_v13_sft_data.py" = [
+    "E501",
+]
+"src/model_lab/studio/__main__.py" = [
+    "SIM105",
+]
+"src/model_lab/studio/server.py" = [
+    "E501",
+]
+"src/model_lab/weights_lab/bytemap.py" = [
+    "E501",
+]
+"src/model_lab/weights_lab/manifest.py" = [
+    "E501",
+]
+"src/model_lab/weights_lab/profiles.py" = [
+    "E501",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "model_lab",
+]
+
+# Baseline of pre-existing violations; see docs/lint-baseline.md.
+[tool.ruff.format]
+exclude = [
+    "docs/blog/moe-4bit-agent-playbook.md",
+    "docs/design/plans/2026-05-27-recursive-rlm-refactor.md",
+    "docs/design/plans/2026-06-01-realism-grading-judge.md",
+    "docs/design/plans/2026-07-03-trajectory-studio.md",
+    "docs/design/specs/2026-06-01-realism-grading-judge-design.md",
+    "docs/guides/continued-pretraining-guide.md",
+    "experiments/voxcpm-pacelab/band_prop.py",
+    "experiments/voxcpm-pacelab/band_trend.py",
+    "experiments/voxcpm-pacelab/py/frame-dump-capture.py",
+    "experiments/voxcpm-pacelab/py/lever-probe.py",
+    "experiments/voxcpm-pacelab/py/merge-voxcpm-lora.py",
+    "experiments/voxcpm-pacelab/py/steer-capture.py",
+    "experiments/voxcpm-pacelab/py/steer_select.py",
+    "models/gnosis-medpolicy/v0.3/model-card.md",
+    "models/gnosis-medpolicy/v0.4/model-card.md",
+    "src/model_lab/data/build_citation_pairs.py",
+    "src/model_lab/data/build_confab_negatives.py",
+    "src/model_lab/data/build_confab_span_dpo_pairs.py",
+    "src/model_lab/data/build_corpus_dpo_pairs.py",
+    "src/model_lab/data/build_corrected_dpo.py",
+    "src/model_lab/data/build_corrected_kto.py",
+    "src/model_lab/data/build_engagement_dpo_pairs.py",
+    "src/model_lab/data/build_kto_data.py",
+    "src/model_lab/data/build_slicing_pairs.py",
+    "src/model_lab/data/build_v05_dataset.py",
+    "src/model_lab/data/build_v05_sft_blend.py",
+    "src/model_lab/data/build_v13_sft_data.py",
+    "src/model_lab/data/confab_spans.py",
+    "src/model_lab/data/engagement_turns.py",
+    "src/model_lab/data/gen_thought_pools.py",
+    "src/model_lab/data/id_shuffle_sharegpt.py",
+    "src/model_lab/data/mine_stutter_pairs.py",
+    "src/model_lab/eval/check_teacher_format.py",
+    "src/model_lab/eval/corpus_niah_ab.py",
+    "src/model_lab/eval/detect_drift.py",
+    "src/model_lab/eval/eval_compare.py",
+    "src/model_lab/eval/eval_degradation.py",
+    "src/model_lab/eval/eval_full_logit_bias.py",
+    "src/model_lab/eval/eval_logit_bias_smoke.py",
+    "src/model_lab/eval/eval_report.py",
+    "src/model_lab/eval/mcnemar_models.py",
+    "src/model_lab/eval/memory_cold_warm.py",
+    "src/model_lab/eval/paired_bootstrap.py",
+    "src/model_lab/eval/retrieval_bakeoff.py",
+    "src/model_lab/eval/score_answer_judge.py",
+    "src/model_lab/eval/score_gold_accuracy.py",
+    "src/model_lab/eval/score_results.py",
+    "src/model_lab/eval/v05_gate_verdict.py",
+    "src/model_lab/experiments/ab_chunked_softcap.py",
+    "src/model_lab/experiments/analyze_decode_strategy.py",
+    "src/model_lab/experiments/probe_output_conditioning.py",
+    "src/model_lab/experiments/probe_pruned_experts.py",
+    "src/model_lab/experiments/probe_snapshot_degradation.py",
+    "src/model_lab/experiments/spill_experiment.py",
+    "src/model_lab/experiments/verify_dpo_grad.py",
+    "src/model_lab/gemma4_moe_fused/_kernels.py",
+    "src/model_lab/gemma4_moe_fused/convert.py",
+    "src/model_lab/gemma4_moe_fused/merge.py",
+    "src/model_lab/gemma4_moe_fused/modular.py",
+    "src/model_lab/gemma4_moe_fused/quantizer.py",
+    "src/model_lab/gemma4_moe_fused/train_dpo.py",
+    "src/model_lab/gemma4_moe_fused/train_sft.py",
+    "src/model_lab/gemma4_moe_fused/verify_load.py",
+    "src/model_lab/gemma4_moe_fused/verify_lora.py",
+    "src/model_lab/gemma4_moe_fused/vram_watchdog.py",
+    "src/model_lab/gemma4_unified/confab_dpo_loss.py",
+    "src/model_lab/gemma4_unified/orpo_loss.py",
+    "src/model_lab/gemma4_unified/train_cpt.py",
+    "src/model_lab/gemma4_unified/train_dpo.py",
+    "src/model_lab/gemma4_unified/train_kto.py",
+    "src/model_lab/gemma4_unified/train_orpo.py",
+    "src/model_lab/gemma4_unified/train_sft.py",
+    "src/model_lab/merge/_config_utils.py",
+    "src/model_lab/merge/extract_text_tower.py",
+    "src/model_lab/merge/merge_lora_lowmem.py",
+    "src/model_lab/merge/quant_w4a16_ct.py",
+    "src/model_lab/merge/quant_w4a16_ct_streamed.py",
+    "src/model_lab/merge/slerp_merge.py",
+    "src/model_lab/ops/_health.py",
+    "src/model_lab/ops/vram_probe.py",
+    "src/model_lab/ops/vram_probe_unified.py",
+    "src/model_lab/opsd/gen_traj.py",
+    "src/model_lab/opsd/killtest.py",
+    "src/model_lab/qwen35_moe_fused/_kernels.py",
+    "src/model_lab/qwen35_moe_fused/convert.py",
+    "src/model_lab/qwen35_moe_fused/merge.py",
+    "src/model_lab/qwen35_moe_fused/modular.py",
+    "src/model_lab/qwen35_moe_fused/quantizer.py",
+    "src/model_lab/qwen35_moe_fused/train_sft.py",
+    "src/model_lab/qwen35_moe_fused/verify_load.py",
+    "src/model_lab/registry/gen_sbom.py",
+    "src/model_lab/registry/publish_model.py",
+    "src/model_lab/rlm/api_smoke.py",
+    "src/model_lab/rlm/benchmark.py",
+    "src/model_lab/rlm/build_format_dpo.py",
+    "src/model_lab/rlm/build_validation_dpo.py",
+    "src/model_lab/rlm/convert_to_dpo.py",
+    "src/model_lab/rlm/convert_to_sft.py",
+    "src/model_lab/rlm/corpus_niah.py",
+    "src/model_lab/rlm/evaluate.py",
+    "src/model_lab/rlm/fix_trajectories.py",
+    "src/model_lab/rlm/generate.py",
+    "src/model_lab/rlm/grading.py",
+    "src/model_lab/rlm/grading_judge.py",
+    "src/model_lab/rlm/judge_client.py",
+    "src/model_lab/rlm/main.py",
+    "src/model_lab/rlm/mapreduce.py",
+    "src/model_lab/scaffold_loop/acceptance.py",
+    "src/model_lab/scaffold_loop/build_pilot_subset.py",
+    "src/model_lab/studio/server.py",
+    "src/model_lab/tasks/augment_tasks.py",
+    "src/model_lab/tasks/make_corpus_niah_tasks.py",
+    "src/model_lab/tasks/make_fresh_eval_niah.py",
+    "src/model_lab/tasks/make_reasoning_tasks.py",
+    "src/model_lab/tasks/make_tasks.py",
+    "tests/conftest.py",
+    "tests/test_benchmark_denominator.py",
+    "tests/test_benchmark_direct_routing.py",
+    "tests/test_benchmark_hard_timeout.py",
+    "tests/test_benchmark_memory.py",
+    "tests/test_benchmark_tasksdir.py",
+    "tests/test_build_kto_data.py",
+    "tests/test_confab_dpo_loss.py",
+    "tests/test_confab_span_pairs.py",
+    "tests/test_convert_mtp_keys.py",
+    "tests/test_corpus_niah.py",
+    "tests/test_corpus_niah_ab.py",
+    "tests/test_corpus_niah_tasks.py",
+    "tests/test_dpo_data.py",
+    "tests/test_engagement_pairs.py",
+    "tests/test_engagement_turns.py",
+    "tests/test_eval_compare.py",
+    "tests/test_eval_degradation.py",
+    "tests/test_eval_report.py",
+    "tests/test_generate_confidence.py",
+    "tests/test_generate_parallel_candidates.py",
+    "tests/test_grade_answer.py",
+    "tests/test_grading_judge.py",
+    "tests/test_judge_client.py",
+    "tests/test_kto_loss.py",
+    "tests/test_mcnemar_models.py",
+    "tests/test_memory_cold_warm.py",
+    "tests/test_opsd_killtest.py",
+    "tests/test_opsd_purify.py",
+    "tests/test_orpo_loss.py",
+    "tests/test_orpo_pairs.py",
+    "tests/test_paired_bootstrap.py",
+    "tests/test_quant_lm_head.py",
+    "tests/test_scaffold_acceptance.py",
+    "tests/test_scaffold_subset.py",
+    "tests/test_score_gold_accuracy.py",
+    "tests/test_strict_scoring.py",
+    "tests/test_trajstudio_api.py",
+    "tests/test_trajstudio_index.py",
+    "tests/test_trajstudio_records.py",
+    "tests/test_v05_sft_blend.py",
+    "tests/test_v13_sft_data.py",
+]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+explicit_package_bases = true
+warn_unreachable = true
+mypy_path = "src"
+files = [
+    "src",
+    "tests",
+    "experiments",
+]
+exclude = [
+    "^docs/research/[^/]+/(scripts|snapshots)/",
+]
+exclude_gitignore = true
+
+# Baseline of pre-existing violations; see docs/lint-baseline.md.
+[[tool.mypy.overrides]]
+module = [
+    "band_prop",
+    "band_trend",
+    "frame-dump-capture",
+    "lever-probe",
+    "merge-voxcpm-lora",
+    "model_lab.data.build_citation_pairs",
+    "model_lab.data.build_confab_negatives",
+    "model_lab.data.build_confab_span_dpo_pairs",
+    "model_lab.data.build_corpus_dpo_pairs",
+    "model_lab.data.build_corrected_dpo",
+    "model_lab.data.build_corrected_kto",
+    "model_lab.data.build_engagement_dpo_pairs",
+    "model_lab.data.build_kto_data",
+    "model_lab.data.build_slicing_pairs",
+    "model_lab.data.build_v05_dataset",
+    "model_lab.data.build_v05_sft_blend",
+    "model_lab.data.build_v13_sft_data",
+    "model_lab.data.confab_spans",
+    "model_lab.data.engagement_turns",
+    "model_lab.data.gen_thought_pools",
+    "model_lab.data.id_shuffle_sharegpt",
+    "model_lab.data.mine_stutter_pairs",
+    "model_lab.eval.corpus_niah_ab",
+    "model_lab.eval.detect_drift",
+    "model_lab.eval.eval_compare",
+    "model_lab.eval.eval_degradation",
+    "model_lab.eval.eval_full_logit_bias",
+    "model_lab.eval.eval_logit_bias_smoke",
+    "model_lab.eval.eval_report",
+    "model_lab.eval.mcnemar_models",
+    "model_lab.eval.memory_cold_warm",
+    "model_lab.eval.paired_bootstrap",
+    "model_lab.eval.retrieval_bakeoff",
+    "model_lab.eval.score_answer_judge",
+    "model_lab.eval.score_gold_accuracy",
+    "model_lab.eval.score_results",
+    "model_lab.eval.v05_gate_verdict",
+    "model_lab.experiments.ab_chunked_softcap",
+    "model_lab.experiments.analyze_decode_strategy",
+    "model_lab.experiments.probe_output_conditioning",
+    "model_lab.experiments.probe_pruned_experts",
+    "model_lab.experiments.probe_snapshot_degradation",
+    "model_lab.experiments.spill_experiment",
+    "model_lab.experiments.verify_dpo_grad",
+    "model_lab.gemma4_moe_fused._kernels",
+    "model_lab.gemma4_moe_fused.convert",
+    "model_lab.gemma4_moe_fused.fp8_activations",
+    "model_lab.gemma4_moe_fused.merge",
+    "model_lab.gemma4_moe_fused.modular",
+    "model_lab.gemma4_moe_fused.quantizer",
+    "model_lab.gemma4_moe_fused.train_dpo",
+    "model_lab.gemma4_moe_fused.train_sft",
+    "model_lab.gemma4_moe_fused.verify_load",
+    "model_lab.gemma4_moe_fused.verify_lora",
+    "model_lab.gemma4_moe_fused.vram_watchdog",
+    "model_lab.gemma4_unified.confab_dpo_loss",
+    "model_lab.gemma4_unified.orpo_loss",
+    "model_lab.gemma4_unified.train_cpt",
+    "model_lab.gemma4_unified.train_dpo",
+    "model_lab.gemma4_unified.train_kto",
+    "model_lab.gemma4_unified.train_orpo",
+    "model_lab.gemma4_unified.train_sft",
+    "model_lab.merge._config_utils",
+    "model_lab.merge.extract_text_tower",
+    "model_lab.merge.merge_lora_lowmem",
+    "model_lab.merge.quant_w4a16_ct",
+    "model_lab.merge.quant_w4a16_ct_streamed",
+    "model_lab.merge.slerp_merge",
+    "model_lab.ops._health",
+    "model_lab.ops.vram_probe",
+    "model_lab.ops.vram_probe_unified",
+    "model_lab.opsd.gen_traj",
+    "model_lab.opsd.killtest",
+    "model_lab.opsd.purify",
+    "model_lab.qwen35_moe_fused._kernels",
+    "model_lab.qwen35_moe_fused.convert",
+    "model_lab.qwen35_moe_fused.merge",
+    "model_lab.qwen35_moe_fused.modular",
+    "model_lab.qwen35_moe_fused.quantizer",
+    "model_lab.qwen35_moe_fused.train_sft",
+    "model_lab.qwen35_moe_fused.verify_load",
+    "model_lab.registry.gen_sbom",
+    "model_lab.registry.publish_model",
+    "model_lab.rlm.api_smoke",
+    "model_lab.rlm.benchmark",
+    "model_lab.rlm.build_format_dpo",
+    "model_lab.rlm.build_validation_dpo",
+    "model_lab.rlm.convert_to_dpo",
+    "model_lab.rlm.convert_to_sft",
+    "model_lab.rlm.corpus_niah",
+    "model_lab.rlm.evaluate",
+    "model_lab.rlm.fix_trajectories",
+    "model_lab.rlm.generate",
+    "model_lab.rlm.grading",
+    "model_lab.rlm.grading_judge",
+    "model_lab.rlm.judge_client",
+    "model_lab.rlm.main",
+    "model_lab.rlm.mapreduce",
+    "model_lab.scaffold_loop.acceptance",
+    "model_lab.scaffold_loop.build_pilot_subset",
+    "model_lab.studio.server",
+    "model_lab.tasks.make_corpus_niah_tasks",
+    "model_lab.tasks.make_fresh_eval_niah",
+    "model_lab.tasks.make_reasoning_tasks",
+    "model_lab.tasks.make_tasks",
+    "model_lab.weights_lab.bytemap",
+    "model_lab.weights_lab.manifest",
+    "steer-capture",
+    "steer_select",
+    "tests.conftest",
+    "tests.test_benchmark_denominator",
+    "tests.test_benchmark_direct_routing",
+    "tests.test_benchmark_hard_timeout",
+    "tests.test_benchmark_memory",
+    "tests.test_benchmark_tasksdir",
+    "tests.test_build_kto_data",
+    "tests.test_check_teacher_format",
+    "tests.test_confab_dpo_loss",
+    "tests.test_confab_span_pairs",
+    "tests.test_convert_mtp_keys",
+    "tests.test_corpus_niah",
+    "tests.test_corpus_niah_ab",
+    "tests.test_corpus_niah_tasks",
+    "tests.test_dpo_data",
+    "tests.test_engagement_pairs",
+    "tests.test_engagement_turns",
+    "tests.test_eval_compare",
+    "tests.test_eval_degradation",
+    "tests.test_eval_report",
+    "tests.test_generate_confidence",
+    "tests.test_generate_parallel_candidates",
+    "tests.test_grade_answer",
+    "tests.test_grading_judge",
+    "tests.test_judge_client",
+    "tests.test_kto_loss",
+    "tests.test_mcnemar_models",
+    "tests.test_memory_cold_warm",
+    "tests.test_opsd_killtest",
+    "tests.test_opsd_purify",
+    "tests.test_orpo_loss",
+    "tests.test_orpo_pairs",
+    "tests.test_paired_bootstrap",
+    "tests.test_quant_lm_head",
+    "tests.test_scaffold_acceptance",
+    "tests.test_scaffold_subset",
+    "tests.test_score_gold_accuracy",
+    "tests.test_strict_scoring",
+    "tests.test_trajstudio_api",
+    "tests.test_trajstudio_editor",
+    "tests.test_trajstudio_index",
+    "tests.test_trajstudio_records",
+    "tests.test_v05_dataset",
+    "tests.test_v05_gate_verdict",
+    "tests.test_v05_sft_blend",
+    "tests.test_v13_sft_data",
+    "tests.test_weights_lab_bytemap",
+]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = [
+    "evalscope.*",
+    "evaluation_lib",
+    "lm_eval.*",
+    "pyarrow.*",
+    "tiktoken",
+    "tokenizers",
+]
+ignore_missing_imports = true

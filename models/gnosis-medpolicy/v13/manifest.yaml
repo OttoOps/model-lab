@@ -1,0 +1,28 @@
+schema_version: 1
+model: gnosis-medpolicy
+version: v13
+specialty: medical-policy
+status: archived           # SFT ancestor; base for the 0.x preference-tuned line
+date: 2026-06-XX
+
+hf:
+  repo: gnosis-lm/Gnosis-MedPolicy-12B
+  tag: v13                 # present on the HF repo (predates the 0.x line)
+  card: ""                 # no dedicated card retrofitted; see MODEL.md lineage
+
+lineage:
+  base_model: google/gemma-4-12B-it
+  arch: gemma4_unified / Gemma4ForConditionalGeneration (12B)
+  methods:
+    - SFT (kb-librarian) -> gemma-4-12b-it-sft-kb-v13-sft, SLERP-with-QAT for the merged form
+
+artifacts:
+  bf16:
+    local: .models/gemma-4-12B-it-sft-kb-v13-merged
+    hf_path: ""
+    format: safetensors-bf16
+
+license: apache-2.0
+note: >
+  Registry entry for provenance/lineage completeness. v13 is the SFT root that v0.2/v0.3
+  descend from; it is not a preference-tuned release.

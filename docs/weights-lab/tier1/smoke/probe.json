@@ -1,0 +1,7 @@
+{
+  "budget": 64,
+  "reasoning_tokens": 64,
+  "content_chars": 3042,
+  "finish_reason": "length",
+  "verdict": "enforced"
+}

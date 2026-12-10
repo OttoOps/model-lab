@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trajectory Studio</title>
+<style>
+:root { --bg:#111418; --panel:#1a1f26; --line:#2a3038; --fg:#d7dde4; --dim:#8a94a0;
+        --acc:#4da3ff; --good:#37b26c; --bad:#e05555; --warn:#e0a03f; }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.45 system-ui,sans-serif; background:var(--bg);
+       color:var(--fg); height:100vh; display:flex; flex-direction:column; }
+header { padding:6px 12px; border-bottom:1px solid var(--line);
+         display:flex; gap:12px; align-items:center; }
+header h1 { font-size:14px; margin:0; color:var(--acc); }
+#stats { color:var(--dim); }
+main { flex:1; display:grid; grid-template-columns:280px 380px 1fr; min-height:0; }
+main>section { border-right:1px solid var(--line); overflow:auto; min-width:0; }
+#tree .dir { padding:6px 10px 2px; color:var(--dim); font-weight:600; }
+#tree .file { padding:3px 10px 3px 18px; cursor:pointer; white-space:nowrap;
+              overflow:hidden; text-overflow:ellipsis; }
+#tree .file:hover { background:var(--panel); }
+#tree .file.sel { background:var(--panel); color:var(--acc); }
+#tree .sz { color:var(--dim); font-size:11px; margin-left:6px; }
+#list { position:relative; }
+#listInner { position:relative; }
+.row { position:absolute; left:0; right:0; height:44px; padding:4px 10px;
+       border-bottom:1px solid var(--line); cursor:pointer; overflow:hidden; }
+.row:hover { background:var(--panel); }
+.row.sel { background:var(--panel); box-shadow:inset 2px 0 var(--acc); }
+.row .meta { color:var(--dim); font-size:11px; display:flex; gap:8px; }
+.row .sum { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.badge { padding:0 6px; border-radius:8px; font-size:11px; }
+.badge.true { background:var(--good); color:#fff; } .badge.false { background:var(--bad); color:#fff; }
+.badge.err { background:var(--warn); color:#000; }
+#detail { padding:10px; }
+#tabs { display:flex; gap:4px; margin-bottom:8px; }
+#tabs button { background:var(--panel); color:var(--fg); border:1px solid var(--line);
+               padding:4px 12px; cursor:pointer; border-radius:4px 4px 0 0; }
+#tabs button.sel { border-bottom-color:var(--acc); color:var(--acc); }
+.msg { border:1px solid var(--line); border-radius:6px; margin:8px 0; }
+.msg .role { padding:2px 8px; font-size:11px; font-weight:600; color:var(--dim);
+             border-bottom:1px solid var(--line); }
+.msg.user .role { color:var(--acc); } .msg.assistant .role { color:var(--good); }
+.msg .body { padding:6px 8px; white-space:pre-wrap; word-break:break-word; }
+pre.code { background:#0b0e12; border:1px solid var(--line); padding:8px; margin:6px 0;
+           overflow-x:auto; border-radius:4px; color:#9ecbff; }
+button.act { background:var(--panel); color:var(--fg); border:1px solid var(--line);
+             padding:3px 10px; cursor:pointer; border-radius:4px; margin-right:6px; }
+button.act:disabled { opacity:.4; cursor:default; }
+button.danger { border-color:var(--bad); color:var(--bad); }
+textarea { width:100%; height:60vh; background:#0b0e12; color:var(--fg);
+           border:1px solid var(--line); font:12px/1.4 monospace; padding:8px; }
+details { margin-left:14px; } details>summary { cursor:pointer; color:var(--dim); }
+.kv { color:var(--dim); } .kv b { color:var(--fg); font-weight:500; }
+#toast { position:fixed; bottom:14px; right:14px; background:var(--panel);
+         border:1px solid var(--warn); padding:8px 14px; border-radius:6px; display:none; }
+.timeline { display:flex; gap:2px; align-items:flex-end; height:36px; margin:4px 0; }
+.timeline .bar { background:var(--acc); min-width:8px; cursor:pointer; opacity:.7; }
+.timeline .bar.sel { opacity:1; outline:1px solid #fff; }
+.trunc { color:var(--warn); font-size:11px; }
+</style>
+</head>
+<body>
+<header><h1>Trajectory Studio</h1><span id="fileLabel"></span><span id="stats"></span></header>
+<main>
+  <section id="tree"></section>
+  <section id="list"><div id="listInner"></div></section>
+  <section id="detail"><div id="tabs"></div><div id="pane">Select a file.</div></section>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const ROW_H = 44, PAGE = 200;
+const state = { file: null, dialect: null, total: 0, mtimeNs: null, size: null,
+                sums: new Map(), pagesLoading: new Set(), sel: null, rec: null,
+                tab: "view", readonly: false };
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 4000);
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function fmtBytes(n) {
+  if (n > 1048576) return (n / 1048576).toFixed(1) + "MB";
+  if (n > 1024) return (n / 1024).toFixed(1) + "KB";
+  return n + "B";
+}
+function staleQS() { return `&mtime_ns=${state.mtimeNs}&size=${state.size}`; }
+
+async function loadTree() {
+  const t = await api("/api/tree");
+  const box = $("tree"); box.textContent = "";
+  let lastDir = null;
+  for (const f of t.files) {
+    const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : ".";
+    if (dir !== lastDir) { box.appendChild(el("div", "dir", dir)); lastDir = dir; }
+    const row = el("div", "file", f.path.split("/").pop() + (f.readonly ? " 🔒" : ""));
+    row.appendChild(el("span", "sz", fmtBytes(f.size)));
+    row.dataset.path = f.path; row.dataset.readonly = f.readonly;
+    row.onclick = () => openFile(f.path, f.readonly, row).catch(e => toast(e.message));
+    box.appendChild(row);
+  }
+}
+
+async function openFile(path, readonly, rowEl) {
+  document.querySelectorAll("#tree .file.sel").forEach(e => e.classList.remove("sel"));
+  if (rowEl) rowEl.classList.add("sel");
+  state.file = path; state.readonly = readonly; state.sums.clear();
+  state.pagesLoading.clear(); state.sel = null; state.rec = null;
+  const r = await fetchPage(0);
+  if (!r) return;
+  state.dialect = r.dialect; state.total = r.total;
+  state.mtimeNs = r.mtime_ns; state.size = r.size;
+  $("fileLabel").textContent = path + (readonly ? " (read-only)" : "");
+  $("stats").textContent = `${r.total} records · ${r.dialect} · ${fmtBytes(r.size)}`;
+  $("listInner").style.height = (state.total * ROW_H) + "px";
+  $("pane").textContent = "Select a record."; $("tabs").textContent = "";
+  renderList();
+}
+
+async function fetchPage(page) {
+  const file = state.file;
+  if (state.pagesLoading.has(page)) return null;
+  state.pagesLoading.add(page);
+  try {
+    const r = await api(`/api/file?path=${encodeURIComponent(file)}&start=${page * PAGE}&count=${PAGE}`);
+    if (state.file !== file) return null;
+    for (const s of r.records) state.sums.set(s.index, s);
+    return r;
+  } finally {
+    state.pagesLoading.delete(page);
+  }
+}
+
+function renderList() {
+  const list = $("list"), inner = $("listInner");
+  inner.textContent = "";
+  const first = Math.floor(list.scrollTop / ROW_H);
+  const visible = Math.ceil(list.clientHeight / ROW_H) + 4;
+  const missing = new Set();
+  for (let i = Math.max(0, first - 2); i < Math.min(state.total, first + visible); i++) {
+    const s = state.sums.get(i);
+    if (!s) { missing.add(Math.floor(i / PAGE)); continue; }
+    const row = el("div", "row" + (i === state.sel ? " sel" : ""));
+    row.style.top = (i * ROW_H) + "px";
+    const meta = el("div", "meta");
+    meta.appendChild(el("span", "", "#" + i));
+    meta.appendChild(el("span", "", fmtBytes(s.bytes)));
+    if (s.parse_error) meta.appendChild(el("span", "badge err", "parse-error"));
+    if ("label" in s) meta.appendChild(el("span", "badge " + s.label, String(s.label)));
+    if (s.iteration != null) meta.appendChild(el("span", "", "iter " + s.iteration));
+    if (s.iteration_time != null) meta.appendChild(el("span", "", s.iteration_time.toFixed(1) + "s"));
+    row.appendChild(meta);
+    row.appendChild(el("div", "sum", s.summary || ""));
+    row.onclick = () => selectRecord(i).catch(e => toast(e.message));
+    inner.appendChild(row);
+  }
+  for (const p of missing) fetchPage(p).then(r => { if (r) renderList(); });
+}
+$("list").addEventListener("scroll", renderList);
+
+async function selectRecord(i) {
+  state.sel = i; state.tab = "view";
+  state.rec = await api(`/api/record?path=${encodeURIComponent(state.file)}&i=${i}`);
+  renderList(); renderTabs(); renderDetail();
+}
+
+function renderTabs() {
+  const tabs = $("tabs"); tabs.textContent = "";
+  for (const t of ["view", "json", "edit"]) {
+    const b = el("button", t === state.tab ? "sel" : "", t.toUpperCase());
+    b.onclick = () => { state.tab = t; renderTabs(); renderDetail(); };
+    tabs.appendChild(b);
+  }
+}
+
+function jsonTree(obj, key) {
+  if (obj !== null && typeof obj === "object") {
+    if (obj.__truncated__ === true) {
+      const d = el("div", "kv");
+      d.appendChild(el("b", "", key + ": "));
+      d.appendChild(el("span", "trunc",
+        `[truncated string, ${fmtBytes(obj.total)}] `));
+      d.appendChild(loadFullButton(obj, d));
+      const pv = el("div", "msg"); pv.appendChild(el("div", "body", obj.preview));
+      d.appendChild(pv);
+      return d;
+    }
+    const d = document.createElement("details");
+    const isArr = Array.isArray(obj);
+    d.appendChild(el("summary", "", `${key}: ${isArr ? "[" + obj.length + "]" : "{…}"}`));
+    const entries = isArr ? obj.map((v, i) => [i, v]) : Object.entries(obj);
+    for (const [k, v] of entries) d.appendChild(jsonTree(v, String(k)));
+    return d;
+  }
+  const leaf = el("div", "kv");
+  leaf.appendChild(el("b", "", key + ": "));
+  leaf.appendChild(el("span", "", JSON.stringify(obj)));
+  return leaf;
+}
+
+function loadFullButton(marker, container) {
+  const b = el("button", "act", "load full");
+  b.onclick = async () => {
+    b.disabled = true;
+    let text = "", offset = 0;
+    while (offset < marker.total) {
+      const c = await api(`/api/field?path=${encodeURIComponent(state.file)}&i=${state.sel}` +
+        `&pointer=${encodeURIComponent(marker.pointer)}&offset=${offset}&length=262144`);
+      text += c.chunk; offset += [...c.chunk].length;
+      if (!c.chunk.length) break;
+    }
+    const pre = el("div", "msg");
+    pre.appendChild(el("div", "body", text));
+    container.appendChild(pre); b.remove();
+  };
+  return b;
+}
+
+function contentBody(content) {
+  const box = el("div");
+  if (content !== null && typeof content === "object" && content.__truncated__) {
+    box.appendChild(el("span", "trunc", `[truncated, ${fmtBytes(content.total)} total] `));
+    box.appendChild(loadFullButton(content, box));
+    box.appendChild(renderFenced(content.preview));
+    return box;
+  }
+  box.appendChild(renderFenced(String(content)));
+  return box;
+}
+
+function renderFenced(text) {
+  const box = el("div");
+  const parts = String(text).split(/```(?:\w+)?\n?/);
+  parts.forEach((part, idx) => {
+    if (!part) return;
+    if (idx % 2 === 1) box.appendChild(el("pre", "code", part));
+    else box.appendChild(el("div", "body", part));
+  });
+  return box;
+}
+
+function msgBubble(m) {
+  const role = (m && m.role) || "?";
+  const box = el("div", "msg " + role);
+  box.appendChild(el("div", "role", role));
+  const body = el("div", "body");
+  body.appendChild(contentBody(m && m.content));
+  box.appendChild(body);
+  return box;
+}
+
+function renderMessages(pane, msgs, fromIdx) {
+  (msgs || []).forEach((m, i) => { if (i >= (fromIdx || 0)) pane.appendChild(msgBubble(m)); });
+}
+
+const VIEWS = {
+  raw_trajectory(pane, rec) {
+    if (rec.type === "metadata") {
+      for (const [k, v] of Object.entries(rec)) {
+        const d = el("div", "kv"); d.appendChild(el("b", "", k + ": "));
+        d.appendChild(el("span", "", JSON.stringify(v))); pane.appendChild(d);
+      }
+      return;
+    }
+    const head = el("div", "meta kv");
+    head.textContent = `iteration ${rec.iteration} · ` +
+      `${(rec.iteration_time || 0).toFixed(1)}s · prompt ${(rec.prompt || []).length} msgs` +
+      (rec.final_answer != null ? " · FINAL" : "");
+    pane.appendChild(head);
+    pane.appendChild(iterationTimeline());
+    const prevLen = promptLenOf(state.sel - 1);
+    if (prevLen != null && prevLen < (rec.prompt || []).length) {
+      const toggle = el("button", "act", "showing new messages only - show all");
+      let newOnly = true;
+      const msgBox = el("div");
+      const draw = () => {
+        msgBox.textContent = "";
+        renderMessages(msgBox, rec.prompt, newOnly ? prevLen : 0);
+        toggle.textContent = newOnly ? "showing new messages only - show all"
+                                     : "showing all - show new only";
+      };
+      toggle.onclick = () => { newOnly = !newOnly; draw(); };
+      pane.appendChild(toggle); pane.appendChild(msgBox); draw();
+    } else {
+      renderMessages(pane, rec.prompt, 0);
+    }
+    pane.appendChild(el("div", "role", "response"));
+    pane.appendChild(contentBody(rec.response));
+    for (const cb of rec.code_blocks || []) pane.appendChild(el("pre", "code",
+      typeof cb === "string" ? cb : JSON.stringify(cb)));
+    if (rec.final_answer != null) {
+      pane.appendChild(el("div", "role", "final_answer"));
+      pane.appendChild(contentBody(rec.final_answer));
+    }
+  },
+  kto(pane, rec) {
+    const bar = el("div");
+    bar.appendChild(el("span", "badge " + rec.label, "label: " + rec.label));
+    if (!state.readonly) {
+      const flip = el("button", "act", "flip label");
+      flip.onclick = async () => {
+        try {
+          const r = await api(`/api/kto_label?path=${encodeURIComponent(state.file)}` +
+            `&i=${state.sel}&label=${!rec.label}${staleQS()}`, { method: "POST" });
+          afterMutation(r, state.sel);
+        } catch (e) { toast(e.message); }
+      };
+      bar.appendChild(flip);
+    }
+    pane.appendChild(bar);
+    pane.appendChild(el("div", "role", "prompt"));
+    renderMessages(pane, rec.prompt, 0);
+    pane.appendChild(el("div", "role", "completion"));
+    renderMessages(pane, rec.completion, 0);
+  },
+  sft_messages(pane, rec) { renderMessages(pane, rec.messages, 0); },
+  generic(pane, rec) { pane.appendChild(jsonTree(rec, "record")); },
+};
+
+function promptLenOf(i) {
+  const s = state.sums.get(i);
+  return s && s.prompt_len != null ? s.prompt_len : null;
+}
+
+function iterationTimeline() {
+  const box = el("div", "timeline");
+  const times = [];
+  for (let i = 0; i < state.total; i++) {
+    const s = state.sums.get(i);
+    if (s && s.iteration != null) times.push([i, s.iteration_time || 0]);
+  }
+  const max = Math.max(1, ...times.map(t => t[1]));
+  for (const [i, t] of times) {
+    const bar = el("div", "bar" + (i === state.sel ? " sel" : ""));
+    bar.style.height = Math.max(3, (t / max) * 36) + "px";
+    bar.title = `#${i} · ${t.toFixed(1)}s`;
+    bar.onclick = () => selectRecord(i).catch(e => toast(e.message));
+    box.appendChild(bar);
+  }
+  return box;
+}
+
+async function afterMutation(r, keepSel) {
+  state.total = r.total; state.mtimeNs = r.mtime_ns; state.size = r.size;
+  state.sums.clear(); state.pagesLoading.clear();
+  $("listInner").style.height = (state.total * ROW_H) + "px";
+  $("stats").textContent = `${state.total} records · ${state.dialect} · ${fmtBytes(state.size)}`;
+  await fetchPage(Math.floor(Math.max(0, keepSel ?? 0) / PAGE));
+  if (keepSel != null && keepSel < state.total) await selectRecord(keepSel);
+  else { state.sel = null; state.rec = null; $("pane").textContent = "Select a record."; $("tabs").textContent = ""; }
+  renderList();
+}
+
+function renderDetail() {
+  const pane = $("pane"); pane.textContent = "";
+  if (state.sel == null) { pane.textContent = "Select a record."; return; }
+  if (state.tab === "json") {
+    if (state.rec.parse_error) pane.appendChild(el("pre", "code", state.rec.raw));
+    else pane.appendChild(jsonTree(state.rec.record, "record"));
+    return;
+  }
+  if (state.tab === "edit") { renderEdit(pane); return; }
+  if (state.rec.parse_error) {
+    pane.appendChild(el("span", "badge err", "parse-error"));
+    pane.appendChild(el("pre", "code", state.rec.raw));
+    return;
+  }
+  const fn = VIEWS[state.dialect] || VIEWS.generic;
+  fn(pane, state.rec.record);
+}
+
+function renderEdit(pane) {
+  if (state.readonly) { pane.textContent = "This file is read-only (gzip)."; return; }
+  const bar = el("div");
+  const ta = el("textarea");
+  const save = el("button", "act", "save");
+  const del = el("button", "act danger", "delete record");
+  const restore = el("button", "act", "restore .bak");
+  const status = el("span", "kv", "");
+  save.disabled = true;
+  const sizeB = state.rec.bytes || 0;
+  const loadFull = async () => {
+    const full = await api(`/api/record?path=${encodeURIComponent(state.file)}&i=${state.sel}&full=1`);
+    ta.value = full.parse_error ? full.raw : JSON.stringify(full.record, null, 2);
+    save.disabled = true;
+  };
+  ta.oninput = () => {
+    try { JSON.parse(ta.value); save.disabled = false; status.textContent = ""; }
+    catch (e) { save.disabled = true; status.textContent = "invalid JSON"; }
+  };
+  save.onclick = async () => {
+    try {
+      const r = await api(`/api/record?path=${encodeURIComponent(state.file)}&i=${state.sel}${staleQS()}`,
+        { method: "PUT", body: JSON.stringify(JSON.parse(ta.value)) });
+      toast("saved"); afterMutation(r, state.sel);
+    } catch (e) { toast(e.message); }
+  };
+  del.onclick = async () => {
+    if (!confirm(`Delete record #${state.sel}?`)) return;
+    try {
+      const r = await api(`/api/record?path=${encodeURIComponent(state.file)}&i=${state.sel}${staleQS()}`,
+        { method: "DELETE" });
+      toast("deleted"); afterMutation(r, null);
+    } catch (e) { toast(e.message); }
+  };
+  restore.onclick = async () => {
+    if (!confirm("Swap file with its .bak?")) return;
+    try {
+      const r = await api(`/api/restore?path=${encodeURIComponent(state.file)}`, { method: "POST" });
+      toast("restored"); afterMutation(r, state.sel);
+    } catch (e) { toast(e.message); }
+  };
+  bar.appendChild(save); bar.appendChild(del); bar.appendChild(restore); bar.appendChild(status);
+  pane.appendChild(bar); pane.appendChild(ta);
+  if (sizeB > 2 * 1048576) {
+    const warn = el("div", "trunc", `record is ${fmtBytes(sizeB)}; loading may be slow`);
+    const btn = el("button", "act", "load record into editor");
+    btn.onclick = () => { btn.remove(); loadFull(); };
+    pane.insertBefore(warn, ta); pane.insertBefore(btn, ta);
+  } else {
+    loadFull();
+  }
+}
+
+loadTree().catch(e => toast(e.message));
+</script>
+</body>
+</html>

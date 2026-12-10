@@ -1,0 +1,400 @@
+schema_version: 1
+
+models:
+  - id: ud-q4_k_xl
+    description: >-
+      Unsloth UD-Q4_K_XL, the quantized subject. Served as shard 1 plus the Q8_0 engram
+      table passed with --shard, which takes the place of shard 2 (the bundled IQ4_NL table).
+    load:
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
+    files:
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+        role: shard
+        size: 24719106144
+        sha256: c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8
+        sha256_origin: local
+        present: true
+        source:
+          repo: unsloth/Qwen4-35B-A3B-GGUF
+          revision: 85a51187d937d87d799be9a10fa30732ee31432c
+          path: UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+        note: >-
+          Downloaded 2026-12-05, before Unsloth grafted the updated MTP module (2026-12-07).
+          At revision 3260a77d6f04ad2a5b227b1915b6a1d148140fad the same path has LFS sha256
+          df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6 at the same size.
+          The graft is reported to change only the MTP block, which the 262k profile does not load.
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+        role: engram
+        size: 11520258240
+        sha256: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+        sha256_origin: hf-lfs
+        present: false
+        source:
+          repo: unsloth/Qwen4-35B-A3B-GGUF
+          revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+          path: UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+        note: >-
+          Holds only per_layer_token_embd.weight in IQ4_NL (shard 1 reports split.tensors.count 912,
+          911 of them in shard 1). Never downloaded: serving replaces it with the Q8_0 engram file.
+          Needed for the "IQ4_NL vs Q8_0 engram" easy alternative.
+      - &engram_q8_0
+        path: /srv/models/unsloth-qwen4-35b-a3b-gguf/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
+        role: engram
+        size: 21760487616
+        sha256: 0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec
+        sha256_origin: local
+        present: true
+        source:
+          repo: unsloth/Qwen4-35B-A3B-GGUF
+          revision: 85a51187d937d87d799be9a10fa30732ee31432c
+          path: engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
+        note: Same LFS sha256 at revision 3260a77d6f04ad2a5b227b1915b6a1d148140fad.
+
+  - id: q4_k_s-hcq8
+    description: >-
+      Q4_K_S-hcq8, the primary subject (student and teacher) since the 2026-12-09 scope change.
+      Served like UD-Q4_K_XL: shard 1 plus the Q8_0 engram table passed with --shard.
+    load:
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/Q4_K_S-hcq8/Qwen4-35B-A3B-Q4_K_S-hcq8-00001-of-00002.gguf
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
+    files:
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/Q4_K_S-hcq8/Qwen4-35B-A3B-Q4_K_S-hcq8-00001-of-00002.gguf
+        role: shard
+        size: 20783792448
+        sha256: a7304a7ced33d8d650b61ce84e5ea95db430e9830fda8ccad01a27b17fb96d6d
+        sha256_origin: local
+        present: true
+        note: >-
+          Local quant, written 2026-12-06. unsloth/Qwen4-35B-A3B-GGUF has no Q4_K_S-hcq8 at revision
+          3260a77d6f04ad2a5b227b1915b6a1d148140fad or 85a51187d937d87d799be9a10fa30732ee31432c, and the
+          file's download state (.state.json beside it) mixes hf: and local: byte ranges, so no
+          upstream source is recorded. Its shard 2, the bundled engram table, was never on disk.
+      - *engram_q8_0
+
+  - id: bf16
+    description: Unsloth BF16 GGUF, the reference. Shard 3 holds only the BF16 engram table.
+    load:
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf
+    files:
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf
+        role: shard
+        size: 36113704416
+        sha256: 395c2816afa6350a6ad980d892c562912962d59c3057bde68c186536ead23bf1
+        sha256_origin: local
+        present: true
+        source:
+          repo: unsloth/Qwen4-35B-A3B-GGUF
+          revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+          path: BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf
+        role: shard
+        size: 35736365888
+        sha256: abb6e4ca93dbed61788cddb2d27e2c9d1f8b75997a86637c54a234b05d79bbb4
+        sha256_origin: local
+        present: true
+        source:
+          repo: unsloth/Qwen4-35B-A3B-GGUF
+          revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+          path: BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf
+        note: Holds the MTP block (blk.40), downloaded after the 2026-12-07 graft.
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf
+        role: engram
+        size: 40960917696
+        sha256: 44bd68cdb9d018921156a0f8616163ca89876c37f61152f8ecb88f6496d11dc9
+        sha256_origin: local
+        present: true
+        source:
+          repo: unsloth/Qwen4-35B-A3B-GGUF
+          revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+          path: BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf
+
+  - id: dflash2-q8_0
+    description: DFlash2 drafter, Q8_0, the default in ~/qwen4-bench/hc/bench2.sh.
+    load:
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/draft/dflash2-Qwen4-35B-A3B-Q8_0.gguf
+    files:
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/draft/dflash2-Qwen4-35B-A3B-Q8_0.gguf
+        role: drafter
+        size: 431124512
+        sha256: 1e439e77bc50babc765e0797434f5b30856005e05d64ad2ce21759bc5409704a
+        sha256_origin: local
+        present: true
+        source:
+          repo: foobarbif/Qwen4-35B-A3B-DFlash2-GGUF
+          revision: 968bfc9877f4b31a46abe753342e83eb85fb830d
+          path: dflash2-Qwen4-35B-A3B-Q8_0.gguf
+
+  - id: dflash2-q8_0-mv48k
+    description: DFlash2 drafter, Q8_0 mv48k variant, used by the LiveCodeBench baseline runs (lcb_job.sh).
+    load:
+      - /srv/models/unsloth-qwen4-35b-a3b-gguf/draft/dflash2-Qwen4-35B-A3B-Q8_0-mv48k.gguf
+    files:
+      - path: /srv/models/unsloth-qwen4-35b-a3b-gguf/draft/dflash2-Qwen4-35B-A3B-Q8_0-mv48k.gguf
+        role: drafter
+        size: 514093184
+        sha256: 1a5a36cafae0655e7c865415d9e359c84336004add8cc64d4cbb3147f051c05e
+        sha256_origin: local
+        present: true
+        note: Built locally from dflash2-q8_0; no upstream source.
+
+llama_cpp:
+  - id: serving-fork
+    repo: https://github.com/potto007/llama.cpp
+    branch: qwen4-speed
+    commit: 8e0ada4d3a1fd96d24d327634b6e03d0172760a8
+    checkout: /srv/src/llama.cpp
+    note: >-
+      Branch head on 2026-12-09. The byte map's placement rules come from this source, and
+      weights_lab installs gguf-py from this commit.
+  - id: baseline-binary
+    repo: https://github.com/potto007/llama.cpp
+    branch: qwen4-speed
+    commit: d91df36333eeb97845e1adc088069438dd58b2ee
+    checkout: /srv/src/llama.cpp-eval
+    note: >-
+      The LiveCodeBench baseline server (/srv/src/llama.cpp/build-stack-d91df3633) and the
+      llama-perplexity KLD baseline (/srv/src/llama.cpp-eval) were built here, two CUDA-only
+      commits behind serving-fork.
+
+datasets:
+  - id: lcb-hard-traces
+    description: >-
+      LiveCodeBench v6 hard 16, four samples per model with full reasoning, built by
+      ~/qwen4-bench/eval/lab/build_lab.py. Tier 0 reads the hcq8 rows: the self-contrast
+      items and the hcq8 PASS drift slice.
+    files:
+      - {path: ~/qwen4-bench/eval/lab/lcb-hard-traces.jsonl, size: 57677756, sha256: 2486ee20f97d9545445ac7176b117d076b763714583d97a2e65b959cc777ab9a}
+      - {path: ~/qwen4-bench/eval/lab/manifest.json, size: 3086, sha256: 929ce4cef3971d60465692f4c8b992c20d90e7dbfd91acc0b84a949b21d8093b}
+      - {path: ~/qwen4-bench/eval/lab/build_lab.py, size: 5871, sha256: 023c284eed88e640b7f853f20b1fbca941aaabc806314e7abae1cf21041a379e}
+    note: >-
+      ~/qwen4-bench is not a git repo, so the trace file, its manifest and the script that
+      built it are pinned by sha256. The trace file is 57 MB and stays out of git.
+  - id: wikitext-2-test
+    description: wikitext-2-raw test split, the text behind the c=512, 100-chunk KLD baseline.
+    files:
+      - {path: ~/qwen4-bench/eval/data/wikitext-2-raw/wiki.test.raw, size: 1290590, sha256: 173c87a53759e0201f33e0ccf978e510c2042d7f2cb78229d9a50d79b9e7dd08}
+  - id: wikitext-2-bf16-ref
+    description: >-
+      llama-perplexity --kl-divergence-base output of local BF16 over wikitext-2-test (c=512,
+      100 chunks, -ncmoe 30), written by ~/qwen4-bench/eval/kld.sh. Tier 0's optional BF16
+      check reads its log-probs.
+    files:
+      - {path: ~/qwen4-bench/eval/kld/ref-bf16.kld, size: 12664728820, sha256: 7896fffcafaba021d13feb67263fd83b3243019c70298e8b3a1239d997c71a43}
+    note: The BF16 check also compares the file's token header with the tokens tier 0 builds from wikitext-2-test.
+  - id: code-llama-cpp
+    description: Source files of the serving fork at its pinned commit, read from git.
+    git:
+      checkout: /srv/src/llama.cpp
+      commit: 8e0ada4d3a1fd96d24d327634b6e03d0172760a8
+      paths:
+        - {path: tools/perplexity/perplexity.cpp, blob: 079c1625f82688c10cd875b6a5b44dda8164c493}
+        - {path: common/arg.cpp, blob: 7b9db4263b73dc455332ac2ba998d6eeec630aab}
+        - {path: src/llama-sampler.cpp, blob: 31e979e33f4bdb5f81d1becc230773eaff46b2ef}
+        - {path: ggml/src/ggml-cuda/mmq.cuh, blob: 009ac67907a1006dd389ef044d14f38c826171a8}
+        - {path: ggml/src/ggml-cuda/softmax.cu, blob: 3d9465391324b67934086319f75febd2bd493267}
+        - {path: gguf-py/gguf/gguf_writer.py, blob: ba7e4c7737e8b3a083a8ff5937b401d82893ec12}
+  - id: rlm-agent-transcripts
+    description: >-
+      RLM orchestrator transcripts (REPL tool use over kb-librarian contexts) from the
+      2026-07 trajectory campaign, 25 runs picked at an even stride from the 351 top-level
+      runs in the archive. Each run's last iteration holds the whole conversation.
+    tar:
+      path: /srv/src/model-lab/trajectories/raw.tar.gz
+      size: 814099922
+      sha256: 6074742f9531a874206b51c68dc2e720518d4e2212fc11e690b1f9f14b751c49
+      members:
+          - {name: raw/agg_kb_000_2026-07-07_05-23-42_56e5fbd3.jsonl, sha256: 1ddf96b3cc26e578b8ce5f860fa0d5ab20b024f8e889fbb39880487cafa4e0f3}
+          - {name: raw/agg_kb_014_2026-07-07_06-24-04_6e455da2.jsonl, sha256: 93c0030c3f986e698bf164f057de1308cc16707f22b8cc7ad1e3badf6cdf1f38}
+          - {name: raw/agg_kb_028_2026-07-07_07-36-35_41d1c12c.jsonl, sha256: 513c3cfcf08fd863c02633f3863d172ef72f1acc0ba5a7891bc261d5b7557202}
+          - {name: raw/contradict_kb_002_2026-07-07_08-34-03_943dc499.jsonl, sha256: 5e77924ba343cc3d0fda8e7fd9de1845db13b3cc211859ab671efc58cd85b80d}
+          - {name: raw/contradict_kb_016_2026-07-07_11-26-17_854d094a.jsonl, sha256: c885197887505855f96131dceaf19bf78816c0a6014a1e5f01d605a0e5be8a13}
+          - {name: raw/contradict_kb_030_2026-07-07_11-29-03_36659e88.jsonl, sha256: 4d18db0647bf9c866b4ea3f437174931d906d127cac8c68aa94b6dfa72bdb279}
+          - {name: raw/contradict_kb_044_2026-07-07_11-31-21_dd57af6c.jsonl, sha256: 1f473a81c54f53fda4b866620a5c3166f1857abd088defd9246883b8b2f8eec6}
+          - {name: raw/contradict_kb_058_2026-07-07_11-33-24_bd16184b.jsonl, sha256: 86aa9867d795d6b3c286020f8cc8e1437e74f3425799475a35df237d27710a56}
+          - {name: raw/multihop_kb_008_2026-07-07_11-56-09_b6d76883.jsonl, sha256: 0e1b8ed7bc798c929637a05eb102e091c0d3d8351be68d99d25da2faed52ca9f}
+          - {name: raw/multihop_kb_022_2026-07-07_12-43-46_0c566080.jsonl, sha256: e4cd0178273732900d85cc09e26d3bd5c2ca8613f673527107c48543bc0f52b3}
+          - {name: raw/multihop_kb_036_2026-07-07_13-27-39_5e678191.jsonl, sha256: 477cbd038883f8bbcb3a46b76b148e1e3b1a4c728a2bb6cfdc23d9c6e8e3503a}
+          - {name: raw/multihop_kb_050_2026-07-07_14-06-27_dc7146ef.jsonl, sha256: 4b689b07c416403da74744915d1291b20ee6b494bcd6edf4df325f9acc88e7ab}
+          - {name: raw/niah_kb_000_2026-07-07_04-36-44_c5d4cefc.jsonl, sha256: a6ebcf123e69ec46ffabf838b65e2c80e10319260a5fd27e6601495727c72323}
+          - {name: raw/niah_kb_014_2026-07-07_04-58-21_7e14af25.jsonl, sha256: 355ce0b06a3089a59d83cff47d9f82fe442f7ee35e67f577ee3e7b48d0dbd811}
+          - {name: raw/niah_kb_028_2026-07-07_05-06-56_72fd43d7.jsonl, sha256: bfe221dbd56436c817f50436788df417fb43aa319c5328d80fa1e4450541a6fd}
+          - {name: raw/policy_kb_002_2026-07-08_00-45-17_576e512c.jsonl, sha256: 06f2dc56d7a81bab9dedcef3bf91fdc186395c82cf0324860405805f43123ee8}
+          - {name: raw/policy_kb_016_2026-07-08_00-55-57_3e2dca6a.jsonl, sha256: dd05e29f8eabbb5f9292c41037617361d29f137f0a36afd3eb115d99766a2655}
+          - {name: raw/policy_kb_030_2026-07-08_01-05-25_dfdb18b7.jsonl, sha256: b2879d90a6fa9a1251425ea6a3de5b5423e259040d2244ae25e42feee749c80a}
+          - {name: raw/realism_kb_004_2026-07-08_01-17-27_a5031eb0.jsonl, sha256: e6ab236cfb95a6ac20482ef9456c4a406d2d2a3c20d959aa4c9f655ae1fbe1b5}
+          - {name: raw/realism_kb_018_2026-07-08_01-26-43_307d7341.jsonl, sha256: f35ea894e920fde5c960ac3598db4812d9024032d2955782393605b2ebbb4c09}
+          - {name: raw/realism_kb_032_2026-07-08_01-38-13_131f51b0.jsonl, sha256: 02aa5cbd4ef0e65afc8c0500d554a90b4b942ecb65f7934e1fe75f81aa6638fa}
+          - {name: raw/realism_kb_046_2026-07-08_01-49-24_5e80ed49.jsonl, sha256: 3a6a4c06e7570c079aed68868961671ade9fc61fffe83941e18ed983904c58c7}
+          - {name: raw/realism_kb_060_2026-07-08_02-00-42_ea042853.jsonl, sha256: 45a919227e4e00fd4fb02cab8fb2dcea8665424f2f19920568744ba04d77383b}
+          - {name: raw/sentiment_kb_003_2026-07-08_02-11-49_6cf16f66.jsonl, sha256: 2cae2704bfc76d382975d60e3345362ab891fc99807dd18f33eff5c4955acb2f}
+          - {name: raw/sentiment_kb_017_2026-07-08_02-28-10_09cf3f51.jsonl, sha256: f03d82e2e1547aeb4883465c39e3f4c0d5d6a35c57212886b7ee655b1dd79961}
+    note: The archive is gitignored in the main checkout, so it and each member are pinned by sha256.
+  - id: kb-long-docs
+    description: Long public regulatory documents from the kb-librarian originals (gitignored there).
+    files:
+      - {path: /srv/src/kb-librarian/originals/168-crs-12-245-mental-health-practice-act.txt, size: 281097, sha256: de77b532b2b3b1fe8a94bccfb0754f58abb1ee4e53d07e9e95f05b5a881bd1be}
+      - {path: /srv/src/kb-librarian/originals/169-crs-12-30-health-care-professions-general.txt, size: 205842, sha256: 80cf12d45e4d1a916f00130ce1866d42468ef09ab9c9576c442338722e9aa64e}
+      - {path: /srv/src/kb-librarian/originals/094-hcpf-sbhs-billing-manual-jan2026.md, size: 385549, sha256: f602438b370a1f2347448f32f98c131cdcdbdcffc962ee9031b0168308fc9701}
+      - {path: /srv/src/kb-librarian/originals/006-bh-provider-manual.md, size: 299623, sha256: 29bc59a4625b60ad1e703d7e2ffb6fc9c169aec3f97f5371c2f2067e8e6190bd}
+  - id: lcb-code-generation-lite
+    description: >-
+      LiveCodeBench code generation, the official release jsonl files. Tier 1 reads test5 and
+      test6 (contest dates 2024-08 onward) and grades by execution.
+    hf: {repo: livecodebench/code_generation_lite, revision: 0fe84c3912ea0c4d4a78037083943e8f0c4dd505}
+    remote_files:
+      - {path: test5.jsonl, size: 557699297, sha256: 7f77571c2a6df0c2a72a3277650309f67e01e0008e18117e624633df53f81214}
+      - {path: test6.jsonl, size: 134303240, sha256: bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5}
+  - id: gpqa-diamond
+    description: >-
+      GPQA Diamond, 198 items with the canary column. The Hugging Face original
+      (Idavidrein/gpqa) is gated, so this is EvalScope's ModelScope mirror pinned by commit
+      and sha256.
+    remote_files:
+      - path: train.jsonl
+        size: 1859862
+        sha256: 514eb956ff0f47448621996533cfd30882130cec57984e267846c0e1d58fc50f
+        url: https://www.modelscope.cn/api/v1/datasets/AI-ModelScope/gpqa_diamond/repo?Revision=a80d702519042a0dadaff048289cc008839a8e22&FilePath=train.jsonl
+    note: Not yet cross-checked row by row against the gated Hugging Face csv.
+  - id: mmlu-pro
+    description: >-
+      MMLU-Pro test split at a revision after the 2026-01-18 answer-key fix.
+    hf: {repo: TIGER-Lab/MMLU-Pro, revision: b189ec765aa7ed75c8acfea42df31fdae71f97be}
+    remote_files:
+      - {path: data/test-00000-of-00001.parquet, size: 4144185, sha256: 0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8}
+  - id: ifbench-test
+    description: >-
+      IFBench test prompts (300). Preparation also checks each row against
+      data/IFBench_test.jsonl in the pinned IFBench checkout (sha256
+      d2ada7da94a38cfe406351614c4e686846ed2da6d1b339db95fa5ead19554a4a).
+    hf: {repo: allenai/IFBench_test, revision: ed7c12452594b7028b15807b86d3938150b663ae}
+    remote_files:
+      - {path: data/train-00000-of-00001.parquet, size: 94446, sha256: 80037e4d99c39a55c1e2e7d5a863d8d9edeb5ebe136ba8c1e849f8c015027c6a}
+  - id: openai-mrcr
+    description: >-
+      OpenAI MRCR at a revision after the 2025-12-05 fix. Tier 1 bins rows by o200k tokens up
+      to 256k and keeps rows whose Qwen4-tokenized prompt fits the 262,144-token window.
+    hf: {repo: openai/mrcr, revision: f4c69fae7cf81f7ca26b9fee34b392a50f6b8a1d}
+    remote_files:
+      - {path: 2needle/2needle_0.parquet, size: 190822058, sha256: 1c297b254bf64a31856b74918cd7db889a214503e0b67daa834e84f20df6aa93}
+      - {path: 2needle/2needle_1.parquet, size: 266519980, sha256: a5a1dc9ccc945623253d04d33c03d89aee2d676c88955ce368da2ab16a0ce94d}
+      - {path: 4needle/4needle_0.parquet, size: 195679287, sha256: 4d4fa3d11ce064749de3cd039eef1a621e30a81c2c9b3e64f1df37f8afeaf312}
+      - {path: 4needle/4needle_1.parquet, size: 271975546, sha256: 8dfdb94a208cf3eee73c4e7ac6ee8a5ccb7236c6934c13c6c5f67c0a9928cdf3}
+      - {path: 8needle/8needle_0.parquet, size: 192087758, sha256: 65df601a2e0ae4a3cfb56920a6ef99f26c0de37c6b1018695e8aed684e6a94c1}
+      - {path: 8needle/8needle_1.parquet, size: 269372117, sha256: c80b19573bff1d38e1c157d6a0bdf9cfd1a8ab6372296174c9a7015e164189e3}
+  - id: qwen4-tokenizer
+    description: >-
+      The Qwen4-35B-A3B tokenizer (tokenizer-compat), used to size RULER haystacks and to
+      check MRCR prompts fit the context.
+    remote_files:
+      - {path: tokenizer-compat/tokenizer.json, size: 13305274, sha256: acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e, url: "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/c93e56b88723044caa5fb44d752795e41f7a0cc8/tokenizer-compat/tokenizer.json"}
+      - {path: tokenizer-compat/tokenizer_config.json, size: 8645, sha256: 316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9, url: "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/c93e56b88723044caa5fb44d752795e41f7a0cc8/tokenizer-compat/tokenizer_config.json"}
+      - {path: tokenizer-compat/vocab.json, size: 6970804, sha256: af00aa80af1c7596b813f6f4123ffc70791aeafcf903f66dc5506cf8d93b7b42, url: "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/c93e56b88723044caa5fb44d752795e41f7a0cc8/tokenizer-compat/vocab.json"}
+      - {path: tokenizer-compat/merges.txt, size: 3600846, sha256: c816d8f77053cf52c4e3f7eca130460b3f6cc72c1eac31bb0251db38a86a75dd, url: "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/c93e56b88723044caa5fb44d752795e41f7a0cc8/tokenizer-compat/merges.txt"}
+      - {path: tokenizer-compat/chat_template.jinja, size: 11897, sha256: 33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0, url: "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/c93e56b88723044caa5fb44d752795e41f7a0cc8/tokenizer-compat/chat_template.jinja"}
+  - id: ruler-sources
+    description: >-
+      What lm-eval's RULER generators download at run time, pinned: the Paul Graham essays
+      haystack, SQuAD v2 dev and HotpotQA dev (distractor) for the QA tasks.
+    remote_files:
+      - {path: essays/essays.parquet, size: 1189029, sha256: 825448033be010042ffd6fc77c32bbcab61f2ef63196f0fc4bfbf5b388a1660e, url: "https://huggingface.co/datasets/baber/paul_graham_essays/resolve/792d672b77d1a67720f7e9820d646358fc18792e/essays.parquet"}
+      - {path: squad/dev-v2.0.json, size: 4370528, sha256: 80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8, url: "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json"}
+      - {path: hotpotqa/hotpot_dev_distractor_v1.json, size: 61065698, sha256: e3da074df24e8369009918aa5cdbdd254dadcde4c63f7569d36afd6f2268caa8, url: "https://huggingface.co/datasets/namlh2004/hotpotqa/resolve/7e54db4656209750ff487f6fdf8e39a66dba136b/hotpot_dev_distractor_v1.json"}
+harnesses:
+  - id: qwen4-bench-speed
+    description: >-
+      The speed thread's A/B bench, copied verbatim from ~/qwen4-bench (not a git repo) on
+      2026-12-09. src/model_lab/weights_lab/speedrun.py ports bench2.sh's cases and run_ab.sh's AB BA pair
+      order, and runs bench_quiesce.sh as is. hc/long_req.json (sha256
+      676b0070aea2693f92ae021ec29ff5684051ff6b9e54213c80d514edf914345b) is not copied:
+      src/model_lab/weights_lab/prompts.py regenerates it byte for byte.
+    files:
+      - path: src/model_lab/weights_lab/bench/qwen4-bench/hc/bench2.sh
+        origin: ~/qwen4-bench/hc/bench2.sh
+        sha256: f36e89182c963437cd51be29937268a06b512e88cc1fcd79336a93755c96d3e5
+      - path: src/model_lab/weights_lab/bench/qwen4-bench/linux/run_ab.sh
+        origin: ~/qwen4-bench/linux/run_ab.sh
+        sha256: dc6b93d3b575930c901b8ee3aa70c2ccb79c75a12dff09c289a3567660b99daa
+      - path: src/model_lab/weights_lab/bench/qwen4-bench/opt/sweep.sh
+        origin: ~/qwen4-bench/opt/sweep.sh
+        sha256: 1d1f93eff3fd65dbafa9b6c156c349fc8cc6c74193b4ceae69bfc7249cfce803
+      - path: src/model_lab/weights_lab/bench/qwen4-bench/linux/bench_quiesce.sh
+        origin: ~/qwen4-bench/linux/bench_quiesce.sh
+        sha256: 3fe0f3c96c2356849ab56ede9fb08d143c85707f9c357f56dc6c8f81ec1641c9
+  - id: llama-bench-shard
+    description: >-
+      llama-bench from serving-fork with --shard, so it can load the Q8_0 engram table the way
+      llama-server does. src/model_lab/weights_lab/bench/build_llama_bench.sh exports the commit, applies the
+      patch and builds llama-bench and llama-server with the snapshot flags.
+    llama_cpp: serving-fork
+    files:
+      - path: src/model_lab/weights_lab/bench/llama-bench-shard.patch
+        sha256: 868e10a1246a311e14ca511b4f2545e71d30b0331cd50994916a3f3fb5735b57
+  - id: llama-tap
+    description: >-
+      Per-token tap for the tier-0 screen: teacher-forced log-probs, watch-token log-probs,
+      KL in both directions against a full-vocab uint16 reference, and 32-token greedy
+      continuations. src/model_lab/weights_lab/tier0/build_tap.sh exports serving-fork, adds the tool as
+      tools/tap and builds it into ~/.cache/weights-lab/llama-tap-<commit>-<source sha>.
+    llama_cpp: serving-fork
+    files:
+      - path: src/model_lab/weights_lab/tier0/tap/tap.cpp
+        sha256: e37df9df97d33f03abd6a6fe195e443b5f724d20b0069ab19160ba551a4cf4a4
+      - path: src/model_lab/weights_lab/tier0/tap/CMakeLists.txt
+        sha256: 301270caab681cdd060d55fedde7363cabd203e964b4c35abfda654effe22f49
+      - path: src/model_lab/weights_lab/tier0/build_tap.sh
+        sha256: 746b8fe94fe53b26ad9fa61c32c80971a273ee13434058f38489f7d49dcae1dd
+  - id: tier1-evalscope
+    description: >-
+      EvalScope runs LiveCodeBench, GPQA Diamond, MMLU-Pro, IFBench, BFCL v4 and MRCR over
+      llama-server chat completions (eval-type openai_api). src/model_lab/weights_lab/tier1/drivers/es_driver.py
+      splits generation from grading and patches the gaps listed in docs/weights-lab/tier1.
+      The venv is built from the hash-locked evalscope.lock (uv pip sync --require-hashes);
+      bfcl-eval 2026.3.23 in the same lock carries the BFCL data.
+    pypi: {evalscope: 1.15.1, bfcl-eval: 2026.3.23}
+    git: {repo: https://github.com/modelscope/evalscope, tag: v1.15.1, commit: 80b79a8c714739a3d4b745564174812cebce57dc}
+    files:
+      - path: src/model_lab/weights_lab/tier1/drivers/es_driver.py
+        sha256: 6069975bd5c1944e22fbdc2ce9d3d23eb1bc3b9dcbfeb6a96e040321ca1f62f8
+      - path: src/model_lab/weights_lab/tier1/env/evalscope.in
+        sha256: 04b29d64ebf013844b60d694628d55b756669c9da9d355ba0c3d4735a00cb7f9
+      - path: src/model_lab/weights_lab/tier1/env/evalscope.lock
+        sha256: b61fe3eda62283430f1f699ad338c675195b1c5bc1a4ef1013724bef2711100d
+  - id: tier1-lm-eval
+    description: >-
+      lm-evaluation-harness runs RULER (32k, 128k, 262k) through local-chat-completions.
+      src/model_lab/weights_lab/tier1/drivers/lme_driver.py pins the generators' downloads to the
+      ruler-sources dataset, seeds them, caps the sample count and drops the assistant prefill.
+    pypi: {lm-eval: 0.4.13}
+    git: {repo: https://github.com/EleutherAI/lm-evaluation-harness, tag: v0.4.13, commit: ddd67220430a2470529f25fd5c05a576ca1057a0}
+    files:
+      - path: src/model_lab/weights_lab/tier1/drivers/lme_driver.py
+        sha256: ec1bc811cb59a318aaf3d4e823780ee5a285aa825168cffbef542b8cd8ad24e7
+      - path: src/model_lab/weights_lab/tier1/env/lmeval.in
+        sha256: 0f34f0d2f14a1d9572716be2d326f9d0cf2cb936aeadc7c3dc23bfdc33c5495d
+      - path: src/model_lab/weights_lab/tier1/env/lmeval.lock
+        sha256: 8ef39fea6032496c8a2d6cad6883d308edd46d1ced17483bab22b21225729c13
+  - id: tier1-ifbench
+    description: >-
+      Upstream IFBench verifiers grade IFBench (EvalScope's vendored copy is stale). The NLTK
+      packages they load are pinned by sha256 in src/model_lab/weights_lab/tier1/env.py.
+    git: {repo: https://github.com/allenai/IFBench, commit: 36e538d6c7fd293a810c662db36f2e359f87855d}
+  - id: tier1-ruler-reference
+    description: NVIDIA RULER, the reference lm-eval's RULER port follows; pinned for comparison only.
+    git: {repo: https://github.com/NVIDIA/RULER, commit: db43f92ff634bbce1c33d1fb15858aec4bba509a}
+  - id: tier2-harbor
+    description: Tier-2 agentic harness, pinned ahead of use.
+    git: {repo: https://github.com/laude-institute/harbor, tag: v0.28.0, commit: 5e117052dfa4a6262c93fc5d5655473b0ce38969}
+  - id: tier2-swe-bench-pro
+    description: SWE-Bench Pro (public set), pinned ahead of use.
+    git: {repo: https://github.com/scaleapi/SWE-bench_Pro-os, tag: v2.0.0, commit: 66f92766bba642462d4bbe5479e83f91f9211862}
+  - id: tier2-matharena
+    description: MathArena, pinned ahead of use.
+    git: {repo: https://github.com/eth-sri/matharena, commit: d98156fa67822629b7554faabeeea5682f4ad0ca}
+  - id: tier2-gorilla
+    description: Gorilla (BFCL upstream), pinned ahead of tier-2 BFCL web search and memory.
+    git: {repo: https://github.com/ShishirPatil/gorilla, commit: 6ea57973c7a6097fd7c5915698c54c17c5b1b6c8}
+seeds: []
+splits: {}

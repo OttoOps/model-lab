@@ -1,0 +1,1068 @@
+{
+  "datasets": [
+    {
+      "files": {
+        "train.jsonl": "514eb956ff0f47448621996533cfd30882130cec57984e267846c0e1d58fc50f"
+      },
+      "id": "gpqa-diamond"
+    },
+    {
+      "files": {
+        "data/train-00000-of-00001.parquet": "80037e4d99c39a55c1e2e7d5a863d8d9edeb5ebe136ba8c1e849f8c015027c6a"
+      },
+      "hf": {
+        "repo": "allenai/IFBench_test",
+        "revision": "ed7c12452594b7028b15807b86d3938150b663ae"
+      },
+      "id": "ifbench-test"
+    },
+    {
+      "files": {
+        "test5.jsonl": "7f77571c2a6df0c2a72a3277650309f67e01e0008e18117e624633df53f81214",
+        "test6.jsonl": "bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5"
+      },
+      "hf": {
+        "repo": "livecodebench/code_generation_lite",
+        "revision": "0fe84c3912ea0c4d4a78037083943e8f0c4dd505"
+      },
+      "id": "lcb-code-generation-lite"
+    },
+    {
+      "files": {
+        "data/test-00000-of-00001.parquet": "0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8"
+      },
+      "hf": {
+        "repo": "TIGER-Lab/MMLU-Pro",
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be"
+      },
+      "id": "mmlu-pro"
+    },
+    {
+      "files": {
+        "2needle/2needle_0.parquet": "1c297b254bf64a31856b74918cd7db889a214503e0b67daa834e84f20df6aa93",
+        "2needle/2needle_1.parquet": "a5a1dc9ccc945623253d04d33c03d89aee2d676c88955ce368da2ab16a0ce94d",
+        "4needle/4needle_0.parquet": "4d4fa3d11ce064749de3cd039eef1a621e30a81c2c9b3e64f1df37f8afeaf312",
+        "4needle/4needle_1.parquet": "8dfdb94a208cf3eee73c4e7ac6ee8a5ccb7236c6934c13c6c5f67c0a9928cdf3",
+        "8needle/8needle_0.parquet": "65df601a2e0ae4a3cfb56920a6ef99f26c0de37c6b1018695e8aed684e6a94c1",
+        "8needle/8needle_1.parquet": "c80b19573bff1d38e1c157d6a0bdf9cfd1a8ab6372296174c9a7015e164189e3"
+      },
+      "hf": {
+        "repo": "openai/mrcr",
+        "revision": "f4c69fae7cf81f7ca26b9fee34b392a50f6b8a1d"
+      },
+      "id": "openai-mrcr"
+    },
+    {
+      "files": {
+        "tokenizer-compat/chat_template.jinja": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0",
+        "tokenizer-compat/merges.txt": "c816d8f77053cf52c4e3f7eca130460b3f6cc72c1eac31bb0251db38a86a75dd",
+        "tokenizer-compat/tokenizer.json": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e",
+        "tokenizer-compat/tokenizer_config.json": "316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9",
+        "tokenizer-compat/vocab.json": "af00aa80af1c7596b813f6f4123ffc70791aeafcf903f66dc5506cf8d93b7b42"
+      },
+      "id": "qwen4-tokenizer"
+    },
+    {
+      "files": {
+        "essays/essays.parquet": "825448033be010042ffd6fc77c32bbcab61f2ef63196f0fc4bfbf5b388a1660e",
+        "hotpotqa/hotpot_dev_distractor_v1.json": "e3da074df24e8369009918aa5cdbdd254dadcde4c63f7569d36afd6f2268caa8",
+        "squad/dev-v2.0.json": "80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8"
+      },
+      "id": "ruler-sources"
+    }
+  ],
+  "envs": {
+    "evalscope": {
+      "lock_sha256": "b61fe3eda62283430f1f699ad338c675195b1c5bc1a4ef1013724bef2711100d",
+      "pinned": {
+        "bfcl-eval": "2026.3.23",
+        "evalscope": "1.15.1"
+      },
+      "venv": "venv-evalscope-b61fe3eda622"
+    },
+    "lmeval": {
+      "lock_sha256": "8ef39fea6032496c8a2d6cad6883d308edd46d1ced17483bab22b21225729c13",
+      "pinned": {
+        "lm-eval": "0.4.13"
+      },
+      "venv": "venv-lmeval-8ef39fea6032"
+    }
+  },
+  "harnesses": [
+    {
+      "description": "EvalScope runs LiveCodeBench, GPQA Diamond, MMLU-Pro, IFBench, BFCL v4 and MRCR over llama-server chat completions (eval-type openai_api). src/model_lab/weights_lab/tier1/drivers/es_driver.py splits generation from grading and patches the gaps listed in docs/weights-lab/tier1. The venv is built from the hash-locked evalscope.lock (uv pip sync --require-hashes); bfcl-eval 2026.3.23 in the same lock carries the BFCL data.",
+      "files": [
+        {
+          "path": "src/model_lab/weights_lab/tier1/drivers/es_driver.py",
+          "sha256": "6069975bd5c1944e22fbdc2ce9d3d23eb1bc3b9dcbfeb6a96e040321ca1f62f8"
+        },
+        {
+          "path": "src/model_lab/weights_lab/tier1/env/evalscope.in",
+          "sha256": "04b29d64ebf013844b60d694628d55b756669c9da9d355ba0c3d4735a00cb7f9"
+        },
+        {
+          "path": "src/model_lab/weights_lab/tier1/env/evalscope.lock",
+          "sha256": "b61fe3eda62283430f1f699ad338c675195b1c5bc1a4ef1013724bef2711100d"
+        }
+      ],
+      "git": {
+        "commit": "80b79a8c714739a3d4b745564174812cebce57dc",
+        "repo": "https://github.com/modelscope/evalscope",
+        "tag": "v1.15.1"
+      },
+      "id": "tier1-evalscope",
+      "pypi": {
+        "bfcl-eval": "2026.3.23",
+        "evalscope": "1.15.1"
+      }
+    },
+    {
+      "description": "lm-evaluation-harness runs RULER (32k, 128k, 262k) through local-chat-completions. src/model_lab/weights_lab/tier1/drivers/lme_driver.py pins the generators' downloads to the ruler-sources dataset, seeds them, caps the sample count and drops the assistant prefill.",
+      "files": [
+        {
+          "path": "src/model_lab/weights_lab/tier1/drivers/lme_driver.py",
+          "sha256": "ec1bc811cb59a318aaf3d4e823780ee5a285aa825168cffbef542b8cd8ad24e7"
+        },
+        {
+          "path": "src/model_lab/weights_lab/tier1/env/lmeval.in",
+          "sha256": "0f34f0d2f14a1d9572716be2d326f9d0cf2cb936aeadc7c3dc23bfdc33c5495d"
+        },
+        {
+          "path": "src/model_lab/weights_lab/tier1/env/lmeval.lock",
+          "sha256": "8ef39fea6032496c8a2d6cad6883d308edd46d1ced17483bab22b21225729c13"
+        }
+      ],
+      "git": {
+        "commit": "ddd67220430a2470529f25fd5c05a576ca1057a0",
+        "repo": "https://github.com/EleutherAI/lm-evaluation-harness",
+        "tag": "v0.4.13"
+      },
+      "id": "tier1-lm-eval",
+      "pypi": {
+        "lm-eval": "0.4.13"
+      }
+    },
+    {
+      "description": "Upstream IFBench verifiers grade IFBench (EvalScope's vendored copy is stale). The NLTK packages they load are pinned by sha256 in src/model_lab/weights_lab/tier1/env.py.",
+      "git": {
+        "commit": "36e538d6c7fd293a810c662db36f2e359f87855d",
+        "repo": "https://github.com/allenai/IFBench"
+      },
+      "id": "tier1-ifbench"
+    },
+    {
+      "description": "NVIDIA RULER, the reference lm-eval's RULER port follows; pinned for comparison only.",
+      "git": {
+        "commit": "db43f92ff634bbce1c33d1fb15858aec4bba509a",
+        "repo": "https://github.com/NVIDIA/RULER"
+      },
+      "id": "tier1-ruler-reference"
+    }
+  ],
+  "plan": {
+    "alias": "wl-tier1-q4_k_s-hcq8",
+    "data_seed": 20261210,
+    "drafter": "dflash2-q8_0-mv48k",
+    "manifest": "/srv/src/model-lab/feat-33-eval-harness-2ba15dcbbd9b404f/src/model_lab/weights_lab/manifest.yaml",
+    "manifest_sha256": "460a9cd99d693a80f310398d6bd001b45de29ff9e1a1cbfde48cef092dc793b3",
+    "model": "q4_k_s-hcq8",
+    "port": 8096,
+    "proxy_port": 8097,
+    "repeats": 1,
+    "run_dir": "~/.cache/weights-lab/tier1/runs/smoke2-q4_k_s-hcq8",
+    "run_seed": 1210,
+    "suites": [
+      "lcb",
+      "gpqa",
+      "mmlu-pro",
+      "ifbench",
+      "bfcl",
+      "mrcr",
+      "ruler"
+    ],
+    "tier": "smoke",
+    "upstream": null
+  },
+  "probe": {
+    "budget": 64,
+    "content_chars": 3042,
+    "finish_reason": "length",
+    "reasoning_tokens": 64,
+    "verdict": "enforced"
+  },
+  "profile": "serve-262k",
+  "server": {
+    "binary": {
+      "patch_sha256": "868e10a1246a311e14ca511b4f2545e71d30b0331cd50994916a3f3fb5735b57",
+      "path": "~/.cache/weights-lab/llama.cpp-8e0ada4d3/build/bin/llama-server",
+      "sha256": "2de783b74b9055bda4681e228e1fdb8ad0f2ea1e5fe678d2883a33d7a273eefb",
+      "source_commit": "8e0ada4d3a1fd96d24d327634b6e03d0172760a8"
+    },
+    "command": [
+      "~/.cache/weights-lab/llama.cpp-8e0ada4d3/build/bin/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "8096",
+      "--alias",
+      "wl-tier1-q4_k_s-hcq8",
+      "--log-colors",
+      "off",
+      "--model",
+      "/srv/models/unsloth-qwen4-35b-a3b-gguf/Q4_K_S-hcq8/Qwen4-35B-A3B-Q4_K_S-hcq8-00001-of-00002.gguf",
+      "--shard",
+      "/srv/models/unsloth-qwen4-35b-a3b-gguf/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+      "--model-draft",
+      "/srv/models/unsloth-qwen4-35b-a3b-gguf/draft/dflash2-Qwen4-35B-A3B-Q8_0-mv48k.gguf",
+      "--spec-type",
+      "draft-dflash2",
+      "--spec-draft-n-max",
+      "4",
+      "--n-gpu-layers",
+      "99",
+      "--override-tensor",
+      "^token_embd\\.weight$=CUDA0,per_layer_token_embd=CPU",
+      "--load-mode",
+      "mmap",
+      "--lazy-mode",
+      "off",
+      "--flash-attn",
+      "on",
+      "--cache-type-k",
+      "q4_0",
+      "--cache-type-v",
+      "q4_0",
+      "--ctx-size",
+      "282624",
+      "--parallel",
+      "1",
+      "--batch-size",
+      "4096",
+      "--ubatch-size",
+      "256",
+      "--cache-ram",
+      "0",
+      "--kv-unified",
+      "--jinja",
+      "--reasoning-budget",
+      "262144",
+      "--temperature",
+      "1.0",
+      "--top-p",
+      "0.95",
+      "--top-k",
+      "20",
+      "--min-p",
+      "0.0",
+      "--metrics",
+      "--ctx-checkpoints",
+      "0"
+    ],
+    "env": {
+      "GGML_CUDA_GRAPH_OPT": "2",
+      "LLAMA_SERVER_SLOTS_DEBUG": "1",
+      "LLAMA_SPEC_EARLY": "1"
+    }
+  },
+  "suites": {
+    "bfcl": {
+      "answer_reserve": 16384,
+      "benchmark": "bfcl_v4",
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "efficiency": {
+        "exhaustion_rate": 0.0,
+        "generations": 29,
+        "rushing_rate": 1.0,
+        "solved": 5.0,
+        "tokens_per_solve": 705.2,
+        "wall_s_per_solve": 1.6791076183319091
+      },
+      "finish_reasons": {
+        "stop": 5,
+        "tool_calls": 24
+      },
+      "grader": "evalscope",
+      "harness": "evalscope",
+      "items": 5,
+      "mean": 1.0,
+      "metric": [
+        "acc"
+      ],
+      "observations": 5,
+      "pass_at_k": {
+        "1": 1.0
+      },
+      "sampler": {
+        "calls": 29,
+        "errors": 0,
+        "failed": 0,
+        "fields_verified": {
+          "dry_multiplier": 29,
+          "dynatemp_range": 29,
+          "frequency_penalty": 29,
+          "min_p": 29,
+          "mirostat": 29,
+          "n_predict": 29,
+          "presence_penalty": 29,
+          "reasoning_effort": 29,
+          "repeat_penalty": 29,
+          "samplers": 29,
+          "seed": 29,
+          "temperature": 29,
+          "top_k": 29,
+          "top_n_sigma": 29,
+          "top_p": 29,
+          "typical_p": 29,
+          "xtc_probability": 29
+        },
+        "rejected": 0,
+        "sent_values": {
+          "max_tokens": [
+            "274779",
+            "274927",
+            "274968",
+            "275069",
+            "275177",
+            "275212",
+            "275346",
+            "275769",
+            "276023",
+            "276114",
+            "276239",
+            "276561",
+            "276765",
+            "276902",
+            "277081",
+            "277280",
+            "277316",
+            "277428",
+            "277538",
+            "277656",
+            "277792",
+            "277833",
+            "277916",
+            "277979",
+            "278085",
+            "281915",
+            "282240",
+            "282241",
+            "282244"
+          ],
+          "min_p": [
+            "0.0"
+          ],
+          "presence_penalty": [
+            "0.0"
+          ],
+          "reasoning_budget_tokens": [
+            "258395",
+            "258543",
+            "258584",
+            "258685",
+            "258793",
+            "258828",
+            "258962",
+            "259385",
+            "259639",
+            "259730",
+            "259855",
+            "260177",
+            "260381",
+            "260518",
+            "260697",
+            "260896",
+            "260932",
+            "261044",
+            "261154",
+            "261272",
+            "261408",
+            "261449",
+            "261532",
+            "261595",
+            "261701",
+            "262144"
+          ],
+          "reasoning_effort": [
+            "\"high\""
+          ],
+          "temperature": [
+            "1.0"
+          ],
+          "top_k": [
+            "20"
+          ],
+          "top_p": [
+            "0.95"
+          ]
+        },
+        "verified": 29
+      },
+      "sampling": {
+        "max_tokens": 393216,
+        "min_p": 0.0,
+        "presence_penalty": 0.0,
+        "reasoning_budget": 262144,
+        "reasoning_effort": "high",
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "se": 0.0,
+      "selections": [
+        "smoke"
+      ],
+      "subsets": {
+        "irrelevance": 1.0,
+        "live_simple": 1.0,
+        "multi_turn_base": 1.0,
+        "multiple": 1.0,
+        "simple_python": 1.0
+      },
+      "suite": "bfcl"
+    },
+    "gpqa": {
+      "answer_reserve": 16384,
+      "benchmark": "gpqa_diamond",
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "efficiency": {
+        "exhaustion_rate": 0.0,
+        "generations": 3,
+        "rushing_rate": 1.0,
+        "solved": 3.0,
+        "tokens_per_solve": 556.3333333333334,
+        "wall_s_per_solve": 0.7351491451263428
+      },
+      "finish_reasons": {
+        "stop": 3
+      },
+      "grader": "evalscope",
+      "harness": "evalscope",
+      "items": 3,
+      "mean": 1.0,
+      "metric": [
+        "accuracy"
+      ],
+      "observations": 3,
+      "pass_at_k": {
+        "1": 1.0
+      },
+      "sampler": {
+        "calls": 3,
+        "errors": 0,
+        "failed": 0,
+        "fields_verified": {
+          "dry_multiplier": 3,
+          "dynatemp_range": 3,
+          "frequency_penalty": 3,
+          "min_p": 3,
+          "mirostat": 3,
+          "n_predict": 3,
+          "presence_penalty": 3,
+          "reasoning_effort": 3,
+          "repeat_penalty": 3,
+          "samplers": 3,
+          "seed": 3,
+          "temperature": 3,
+          "top_k": 3,
+          "top_n_sigma": 3,
+          "top_p": 3,
+          "typical_p": 3,
+          "xtc_probability": 3
+        },
+        "rejected": 0,
+        "sent_values": {
+          "max_tokens": [
+            "282291",
+            "282312",
+            "282321"
+          ],
+          "min_p": [
+            "0.0"
+          ],
+          "presence_penalty": [
+            "0.0"
+          ],
+          "reasoning_budget_tokens": [
+            "262144"
+          ],
+          "reasoning_effort": [
+            "\"high\""
+          ],
+          "temperature": [
+            "1.0"
+          ],
+          "top_k": [
+            "20"
+          ],
+          "top_p": [
+            "0.95"
+          ]
+        },
+        "verified": 3
+      },
+      "sampling": {
+        "max_tokens": 393216,
+        "min_p": 0.0,
+        "presence_penalty": 0.0,
+        "reasoning_budget": 262144,
+        "reasoning_effort": "high",
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "se": 0.0,
+      "selections": [
+        "smoke"
+      ],
+      "subsets": {
+        "default": 1.0
+      },
+      "suite": "gpqa"
+    },
+    "ifbench": {
+      "answer_reserve": 16384,
+      "benchmark": "ifbench",
+      "ci95": [
+        0.013345338486648761,
+        1.3199879948466844
+      ],
+      "efficiency": {
+        "exhaustion_rate": 0.0,
+        "generations": 3,
+        "rushing_rate": 0.3333333333333333,
+        "solved": 2.0,
+        "tokens_per_solve": 3635.5,
+        "wall_s_per_solve": 5.628499627113342
+      },
+      "finish_reasons": {
+        "stop": 3
+      },
+      "grader": "ifbench",
+      "harness": "evalscope",
+      "items": 3,
+      "mean": 0.6666666666666666,
+      "metric": [
+        "prompt_level_loose"
+      ],
+      "observations": 3,
+      "pass_at_k": {
+        "1": 0.6666666666666666
+      },
+      "sampler": {
+        "calls": 3,
+        "errors": 0,
+        "failed": 0,
+        "fields_verified": {
+          "dry_multiplier": 3,
+          "dynatemp_range": 3,
+          "frequency_penalty": 3,
+          "min_p": 3,
+          "mirostat": 3,
+          "n_predict": 3,
+          "presence_penalty": 3,
+          "reasoning_effort": 3,
+          "repeat_penalty": 3,
+          "samplers": 3,
+          "seed": 3,
+          "temperature": 3,
+          "top_k": 3,
+          "top_n_sigma": 3,
+          "top_p": 3,
+          "typical_p": 3,
+          "xtc_probability": 3
+        },
+        "rejected": 0,
+        "sent_values": {
+          "max_tokens": [
+            "282353",
+            "282421",
+            "282452"
+          ],
+          "min_p": [
+            "0.0"
+          ],
+          "presence_penalty": [
+            "0.0"
+          ],
+          "reasoning_budget_tokens": [
+            "262144"
+          ],
+          "reasoning_effort": [
+            "\"high\""
+          ],
+          "temperature": [
+            "1.0"
+          ],
+          "top_k": [
+            "20"
+          ],
+          "top_p": [
+            "0.95"
+          ]
+        },
+        "verified": 3
+      },
+      "sampling": {
+        "max_tokens": 393216,
+        "min_p": 0.0,
+        "presence_penalty": 0.0,
+        "reasoning_budget": 262144,
+        "reasoning_effort": "high",
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "se": 0.3333333333333333,
+      "selections": [
+        "smoke"
+      ],
+      "subsets": {
+        "default": 0.6666666666666666
+      },
+      "suite": "ifbench"
+    },
+    "lcb": {
+      "answer_reserve": 16384,
+      "benchmark": "live_code_bench",
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "efficiency": {
+        "exhaustion_rate": 0.0,
+        "generations": 3,
+        "rushing_rate": 0.0,
+        "solved": 3.0,
+        "tokens_per_solve": 14548.0,
+        "wall_s_per_solve": 20.01546899477641
+      },
+      "finish_reasons": {
+        "stop": 3
+      },
+      "grader": "evalscope",
+      "harness": "evalscope",
+      "items": 3,
+      "mean": 1.0,
+      "metric": [
+        "acc"
+      ],
+      "observations": 3,
+      "pass_at_k": {
+        "1": 1.0
+      },
+      "sampler": {
+        "calls": 3,
+        "errors": 0,
+        "failed": 0,
+        "fields_verified": {
+          "dry_multiplier": 3,
+          "dynatemp_range": 3,
+          "frequency_penalty": 3,
+          "min_p": 3,
+          "mirostat": 3,
+          "n_predict": 3,
+          "presence_penalty": 3,
+          "reasoning_effort": 3,
+          "repeat_penalty": 3,
+          "samplers": 3,
+          "seed": 3,
+          "temperature": 3,
+          "top_k": 3,
+          "top_n_sigma": 3,
+          "top_p": 3,
+          "typical_p": 3,
+          "xtc_probability": 3
+        },
+        "rejected": 0,
+        "sent_values": {
+          "max_tokens": [
+            "281803",
+            "281817",
+            "281924"
+          ],
+          "min_p": [
+            "0.0"
+          ],
+          "presence_penalty": [
+            "0.0"
+          ],
+          "reasoning_budget_tokens": [
+            "262144"
+          ],
+          "reasoning_effort": [
+            "\"xhigh\""
+          ],
+          "temperature": [
+            "1.0"
+          ],
+          "top_k": [
+            "20"
+          ],
+          "top_p": [
+            "0.95"
+          ]
+        },
+        "verified": 3
+      },
+      "sampling": {
+        "max_tokens": 393216,
+        "min_p": 0.0,
+        "presence_penalty": 0.0,
+        "reasoning_budget": 262144,
+        "reasoning_effort": "xhigh",
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "se": 0.0,
+      "selections": [
+        "smoke"
+      ],
+      "subsets": {
+        "default": 1.0
+      },
+      "suite": "lcb"
+    },
+    "mmlu-pro": {
+      "answer_reserve": 16384,
+      "benchmark": "mmlu_pro",
+      "ci95": [
+        -0.31998799484668455,
+        0.9866546615133511
+      ],
+      "efficiency": {
+        "exhaustion_rate": 0.0,
+        "generations": 3,
+        "rushing_rate": 1.0,
+        "solved": 1.0,
+        "tokens_per_solve": 2107.0,
+        "wall_s_per_solve": 3.263338804244995
+      },
+      "finish_reasons": {
+        "stop": 3
+      },
+      "grader": "evalscope",
+      "harness": "evalscope",
+      "items": 3,
+      "mean": 0.3333333333333333,
+      "metric": [
+        "accuracy"
+      ],
+      "observations": 3,
+      "pass_at_k": {
+        "1": 0.3333333333333333
+      },
+      "sampler": {
+        "calls": 3,
+        "errors": 0,
+        "failed": 0,
+        "fields_verified": {
+          "dry_multiplier": 3,
+          "dynatemp_range": 3,
+          "frequency_penalty": 3,
+          "min_p": 3,
+          "mirostat": 3,
+          "n_predict": 3,
+          "presence_penalty": 3,
+          "reasoning_effort": 3,
+          "repeat_penalty": 3,
+          "samplers": 3,
+          "seed": 3,
+          "temperature": 3,
+          "top_k": 3,
+          "top_n_sigma": 3,
+          "top_p": 3,
+          "typical_p": 3,
+          "xtc_probability": 3
+        },
+        "rejected": 0,
+        "sent_values": {
+          "max_tokens": [
+            "282134",
+            "282315",
+            "282337"
+          ],
+          "min_p": [
+            "0.0"
+          ],
+          "presence_penalty": [
+            "0.0"
+          ],
+          "reasoning_budget_tokens": [
+            "262144"
+          ],
+          "reasoning_effort": [
+            "\"high\""
+          ],
+          "temperature": [
+            "1.0"
+          ],
+          "top_k": [
+            "20"
+          ],
+          "top_p": [
+            "0.95"
+          ]
+        },
+        "verified": 3
+      },
+      "sampling": {
+        "max_tokens": 393216,
+        "min_p": 0.0,
+        "presence_penalty": 0.0,
+        "reasoning_budget": 262144,
+        "reasoning_effort": "high",
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "se": 0.3333333333333333,
+      "selections": [
+        "smoke"
+      ],
+      "subsets": {
+        "history": 1.0,
+        "law": 0.0,
+        "math": 0.0
+      },
+      "suite": "mmlu-pro"
+    },
+    "mrcr": {
+      "answer_reserve": 8192,
+      "benchmark": "openai_mrcr",
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "efficiency": {
+        "exhaustion_rate": 0.0,
+        "generations": 3,
+        "rushing_rate": 1.0,
+        "solved": 3.0,
+        "tokens_per_solve": 503.0,
+        "wall_s_per_solve": 11.12775731086731
+      },
+      "finish_reasons": {
+        "stop": 3
+      },
+      "grader": "evalscope",
+      "harness": "evalscope",
+      "items": 3,
+      "mean": 1.0,
+      "metric": [
+        "mrcr_score"
+      ],
+      "observations": 3,
+      "pass_at_k": {
+        "1": 1.0
+      },
+      "sampler": {
+        "calls": 3,
+        "errors": 0,
+        "failed": 0,
+        "fields_verified": {
+          "dry_multiplier": 3,
+          "dynatemp_range": 3,
+          "frequency_penalty": 3,
+          "min_p": 3,
+          "mirostat": 3,
+          "n_predict": 3,
+          "presence_penalty": 3,
+          "reasoning_effort": 3,
+          "repeat_penalty": 3,
+          "samplers": 3,
+          "seed": 3,
+          "temperature": 3,
+          "top_k": 3,
+          "top_n_sigma": 3,
+          "top_p": 3,
+          "typical_p": 3,
+          "xtc_probability": 3
+        },
+        "rejected": 0,
+        "sent_values": {
+          "max_tokens": [
+            "143039",
+            "210285",
+            "278037"
+          ],
+          "min_p": [
+            "0.0"
+          ],
+          "presence_penalty": [
+            "0.0"
+          ],
+          "reasoning_budget_tokens": [
+            "134847",
+            "202093",
+            "262144"
+          ],
+          "reasoning_effort": [
+            "\"high\""
+          ],
+          "temperature": [
+            "1.0"
+          ],
+          "top_k": [
+            "20"
+          ],
+          "top_p": [
+            "0.95"
+          ]
+        },
+        "verified": 3
+      },
+      "sampling": {
+        "max_tokens": 393216,
+        "min_p": 0.0,
+        "presence_penalty": 0.0,
+        "reasoning_budget": 262144,
+        "reasoning_effort": "high",
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "se": 0.0,
+      "selections": [
+        "smoke"
+      ],
+      "subsets": {
+        "default": 1.0
+      },
+      "suite": "mrcr"
+    },
+    "ruler": {
+      "answer_reserve": 1024,
+      "benchmark": "ruler",
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "efficiency": {
+        "exhaustion_rate": 0.0,
+        "generations": 9,
+        "rushing_rate": 1.0,
+        "solved": 9.0,
+        "tokens_per_solve": 107.55555555555556,
+        "wall_s_per_solve": 21.271638870239258
+      },
+      "finish_reasons": {
+        "stop": 9
+      },
+      "grader": "lm-eval",
+      "harness": "lm-eval",
+      "items": 9,
+      "mean": 1.0,
+      "metric": [
+        "string_match"
+      ],
+      "observations": 9,
+      "pass_at_k": {
+        "1": 1.0
+      },
+      "sampler": {
+        "calls": 9,
+        "errors": 0,
+        "failed": 0,
+        "fields_verified": {
+          "dry_multiplier": 9,
+          "dynatemp_range": 9,
+          "frequency_penalty": 9,
+          "min_p": 9,
+          "mirostat": 9,
+          "n_predict": 9,
+          "presence_penalty": 9,
+          "reasoning_effort": 9,
+          "repeat_penalty": 9,
+          "samplers": 9,
+          "seed": 9,
+          "temperature": 9,
+          "top_k": 9,
+          "top_n_sigma": 9,
+          "top_p": 9,
+          "typical_p": 9,
+          "xtc_probability": 9
+        },
+        "rejected": 0,
+        "sent_values": {
+          "max_tokens": [
+            "151503",
+            "151779",
+            "152132",
+            "20507",
+            "20533",
+            "20725",
+            "249906",
+            "250000",
+            "250003"
+          ],
+          "min_p": [
+            "0.0"
+          ],
+          "presence_penalty": [
+            "0.0"
+          ],
+          "reasoning_budget_tokens": [
+            "150479",
+            "150755",
+            "151108",
+            "19483",
+            "19509",
+            "19701",
+            "248882",
+            "248976",
+            "248979"
+          ],
+          "reasoning_effort": [
+            "\"high\""
+          ],
+          "temperature": [
+            "1.0"
+          ],
+          "top_k": [
+            "20"
+          ],
+          "top_p": [
+            "0.95"
+          ]
+        },
+        "verified": 9
+      },
+      "sampling": {
+        "max_tokens": 393216,
+        "min_p": 0.0,
+        "presence_penalty": 0.0,
+        "reasoning_budget": 262144,
+        "reasoning_effort": "high",
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "se": 0.0,
+      "selections": [
+        "smoke-32k",
+        "smoke-128k",
+        "smoke-256k"
+      ],
+      "subsets": {
+        "niah_single_1@131072": 1.0,
+        "niah_single_1@262144": 1.0,
+        "niah_single_1@32768": 1.0,
+        "niah_single_2@131072": 1.0,
+        "niah_single_2@262144": 1.0,
+        "niah_single_2@32768": 1.0,
+        "ruler_vt@131072": 1.0,
+        "ruler_vt@262144": 1.0,
+        "ruler_vt@32768": 1.0
+      },
+      "suite": "ruler"
+    }
+  },
+  "written": "2026-12-10T10:20:35+00:00"
+}

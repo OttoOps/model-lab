@@ -1,0 +1,230 @@
+{
+  "harness": {
+    "bfcl": "evalscope",
+    "gpqa": "evalscope",
+    "ifbench": "evalscope",
+    "lcb": "evalscope",
+    "mmlu-pro": "evalscope",
+    "mrcr": "evalscope",
+    "ruler": "lm-eval"
+  },
+  "pass": true,
+  "suites": {
+    "bfcl": {
+      "smoke": {
+        "empty": {
+          "items": 5,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "irrelevance_0": 0.0,
+            "live_simple_0-0-0": 0.0,
+            "multi_turn_base_0": 0.0,
+            "multiple_0": 0.0,
+            "simple_python_0": 0.0
+          }
+        },
+        "gold": {
+          "items": 5,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "irrelevance_0": 1.0,
+            "live_simple_0-0-0": 1.0,
+            "multi_turn_base_0": 1.0,
+            "multiple_0": 1.0,
+            "simple_python_0": 1.0
+          }
+        }
+      }
+    },
+    "gpqa": {
+      "smoke": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "rec06pnAkLOr2t2mp": 0.0,
+            "rec0Arme2jcXQZnAW": 0.0,
+            "rec0wZvZgiz320KRs": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "rec06pnAkLOr2t2mp": 1.0,
+            "rec0Arme2jcXQZnAW": 1.0,
+            "rec0wZvZgiz320KRs": 1.0
+          }
+        }
+      }
+    },
+    "ifbench": {
+      "smoke": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "1": 0.0,
+            "14": 0.0,
+            "17": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "1": 1.0,
+            "14": 1.0,
+            "17": 1.0
+          }
+        }
+      }
+    },
+    "lcb": {
+      "smoke": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "3744": 0.0,
+            "abc400_e": 0.0,
+            "arc195_b": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "3744": 1.0,
+            "abc400_e": 1.0,
+            "arc195_b": 1.0
+          }
+        }
+      }
+    },
+    "mmlu-pro": {
+      "smoke": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "4669": 0.0,
+            "7687": 0.0,
+            "866": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "4669": 1.0,
+            "7687": 1.0,
+            "866": 1.0
+          }
+        }
+      }
+    },
+    "mrcr": {
+      "smoke": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "2needle_0:73": 0.0,
+            "2needle_1:294": 0.0,
+            "2needle_1:5": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "2needle_0:73": 1.0,
+            "2needle_1:294": 1.0,
+            "2needle_1:5": 1.0
+          }
+        }
+      }
+    },
+    "ruler": {
+      "smoke-128k": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "niah_single_1@131072/0": 0.0,
+            "niah_single_2@131072/0": 0.0,
+            "ruler_vt@131072/0": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "niah_single_1@131072/0": 1.0,
+            "niah_single_2@131072/0": 1.0,
+            "ruler_vt@131072/0": 1.0
+          }
+        }
+      },
+      "smoke-256k": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "niah_single_1@262144/0": 0.0,
+            "niah_single_2@262144/0": 0.0,
+            "ruler_vt@262144/0": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "niah_single_1@262144/0": 1.0,
+            "niah_single_2@262144/0": 1.0,
+            "ruler_vt@262144/0": 1.0
+          }
+        }
+      },
+      "smoke-32k": {
+        "empty": {
+          "items": 3,
+          "mean": 0.0,
+          "pass": true,
+          "scores": {
+            "niah_single_1@32768/0": 0.0,
+            "niah_single_2@32768/0": 0.0,
+            "ruler_vt@32768/0": 0.0
+          }
+        },
+        "gold": {
+          "items": 3,
+          "mean": 1.0,
+          "pass": true,
+          "scores": {
+            "niah_single_1@32768/0": 1.0,
+            "niah_single_2@32768/0": 1.0,
+            "ruler_vt@32768/0": 1.0
+          }
+        }
+      }
+    }
+  }
+}

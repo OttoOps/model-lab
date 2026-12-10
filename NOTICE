@@ -1,0 +1,14 @@
+model-lab
+Copyright 2026 Paul Otto
+
+The source code in this repository is licensed under the Apache License,
+Version 2.0. See LICENSE.
+
+The Markdown prose and figures under docs/ are licensed under the Creative
+Commons Attribution 4.0 International License (CC-BY-4.0). See docs/LICENSE.
+Code, scripts and data files under docs/ are licensed under the Apache
+License, Version 2.0.
+
+.github/CODE_OF_CONDUCT.md is adapted from the Contributor Covenant, version
+3.0, and keeps its own license, Creative Commons Attribution-ShareAlike 4.0
+International (CC-BY-SA-4.0).

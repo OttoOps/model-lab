@@ -1,0 +1,41 @@
+schema_version: 1
+model: gnosis-medpolicy
+version: v0.2
+specialty: medical-policy
+status: superseded         # superseded by v0.3 (still on disk as rollback target)
+date: 2026-06-29
+
+hf:
+  repo: gnosis-lm/Gnosis-MedPolicy-12B
+  tag: v0.2                # not yet pushed (publish with src/model_lab/registry/publish_model.py if desired)
+  card: model-card.md
+
+lineage:
+  base_model: google/gemma-4-12B-it
+  parent: gnosis-medpolicy-13 (SFT)
+  arch: gemma4_unified / Gemma4ForConditionalGeneration (12B)
+  methods:
+    - corrected-prompt KTO (rendered system prompt; fixed the {custom_tools_section} mismatch)
+
+producer:
+  - train_kto.py (checkpoint-36, fixed-s36) on v13-merged
+  - extract_text_tower.py + quant_w4a16_ct.py
+
+eval:                      # full held-out, baseline arm
+  set: [niah_fresh_holdout (200), icd10_niah (40)]
+  synthetic_grounded_correct: "29/199 (14.6%)"
+  icd_grounded_correct: "3/40 (7.5%)"
+  synthetic_code_err: 21
+
+artifacts:
+  bf16:
+    local: .models/gnosis-medpolicy-0.2-merged
+    hf_path: ""
+    format: safetensors-bf16
+  w4a16_ct:
+    local: /srv/models/gnosis-medpolicy-0.2-w4a16-g32-ct-vllm
+    hf_path: w4a16-ct
+    format: compressed-tensors-w4a16-g32
+    note: prior served quant; rollback target for v0.3
+
+license: apache-2.0

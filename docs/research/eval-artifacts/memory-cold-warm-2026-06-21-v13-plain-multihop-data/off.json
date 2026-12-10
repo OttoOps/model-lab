@@ -1,0 +1,113 @@
+[
+  {
+    "task_id": "multihop_000",
+    "type": "multihop",
+    "correct": false,
+    "error": "timeout",
+    "seconds": 660.2
+  },
+  {
+    "task_id": "multihop_001",
+    "type": "multihop",
+    "expected": "a golden key",
+    "response": "Dave owns a golden key.",
+    "correct": true,
+    "seconds": 132.6,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_002",
+    "type": "multihop",
+    "expected": "a bronze medal",
+    "response": "The context contains only one mention of Carol, stating that she moved to Portland in 2005. There is no information regarding what she owns.\n\n```repl\nanswer[\"content\"] = \"Based on the provided context, there is no information regarding what Carol owns. The only mention of Carol states that she moved to Portland in 2005.\"\nanswer[\"ready\"] = True\n```",
+    "correct": false,
+    "seconds": 590.9,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_003",
+    "type": "multihop",
+    "expected": "a jade ring",
+    "response": "[reasoning-only response - the model produced no answer, its reasoning ended with]\n index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll just print the index.\nWait, I'll ju",
+    "correct": false,
+    "seconds": 261.9,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_004",
+    "type": "multihop",
+    "expected": "a jade ring",
+    "response": "Carol owns a jade ring.",
+    "correct": true,
+    "seconds": 96.6,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_005",
+    "type": "multihop",
+    "expected": "a golden key",
+    "response": "The context contains two distinct pieces of information regarding the question:\n1. \"Eve moved to Miami in the year 2003.\"\n2. \"The person who lives in Miami owns a golden key.\"\n\nCombining these two statements, it can be inferred that Eve owns a golden key.\n\n```repl\nanswer[\"content\"] = \"Eve owns a golden key.\"\nanswer[\"ready\"] = True\n```",
+    "correct": true,
+    "seconds": 96.6,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_006",
+    "type": "multihop",
+    "expected": "a bronze medal",
+    "response": "The context provided is largely nonsensical and appears to be a collection of randomized strings. While the name \"Bob\" appears in the text, there is no coherent information regarding what he owns. The only readable sentence in the entire context is \"Bob moved to Denv\", which does not mention any possessions.\n\nTherefore, the context does not provide any information about what Bob owns.\n\n```repl\nanswer[\"content\"] = \"The provided context is primarily composed of nonsensical, randomized strings of c",
+    "correct": false,
+    "seconds": 199.2,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_007",
+    "type": "multihop",
+    "correct": false,
+    "error": "timeout",
+    "seconds": 660.2
+  },
+  {
+    "task_id": "multihop_008",
+    "type": "multihop",
+    "correct": false,
+    "error": "Timeout exceeded after iteration 9: 628.6s of 600.0s limit",
+    "seconds": 628.7,
+    "mode": "error"
+  },
+  {
+    "task_id": "multihop_009",
+    "type": "multihop",
+    "correct": false,
+    "error": "Timeout exceeded after iteration 11: 628.6s of 600.0s limit",
+    "seconds": 628.8,
+    "mode": "error"
+  },
+  {
+    "task_id": "multihop_010",
+    "type": "multihop",
+    "expected": "a jade ring",
+    "response": "Carol owns a jade ring.",
+    "correct": true,
+    "seconds": 51.8,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_011",
+    "type": "multihop",
+    "expected": "a golden key",
+    "response": "[reasoning-only response - the model produced no answer, its reasoning ended with]\n\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", \"me\", ",
+    "correct": false,
+    "seconds": 338.9,
+    "mode": "rlm"
+  },
+  {
+    "task_id": "multihop_012",
+    "type": "multihop",
+    "expected": "a silver compass",
+    "response": "Bob owns a silver compass.",
+    "correct": true,
+    "seconds": 73.3,
+    "mode": "rlm"
+  }
+]

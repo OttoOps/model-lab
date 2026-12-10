@@ -1,0 +1,9 @@
+{
+ "tensor": "blk.20.ffn_down_shexp.weight",
+ "type": "Q4_K",
+ "rel_noise": 0.25,
+ "seed": 0,
+ "rms": 0.024469687482408947,
+ "codes_changed": 0.5692195892333984,
+ "copy": "Qwen4-35B-A3B-Q4_K_S-hcq8-00001-of-00002.gguf"
+}

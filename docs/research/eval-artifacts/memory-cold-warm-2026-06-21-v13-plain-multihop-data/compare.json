@@ -1,0 +1,145 @@
+{
+  "model": "gemma-4-12b-it-sft-kb-v13-sft",
+  "n_cold": 15,
+  "n_warm": 15,
+  "n_shared": 15,
+  "cold": {
+    "attempted": 15,
+    "correct": 4,
+    "wrong": 9,
+    "infra_fail": 2,
+    "accuracy_pct": 26.7,
+    "wrong_pct": 60.0,
+    "infra_fail_pct": 13.3,
+    "avg_seconds": 240.9,
+    "total_seconds": 3613.5
+  },
+  "warm": {
+    "attempted": 15,
+    "correct": 4,
+    "wrong": 11,
+    "infra_fail": 0,
+    "accuracy_pct": 26.7,
+    "wrong_pct": 73.3,
+    "infra_fail_pct": 0.0,
+    "avg_seconds": 124.2,
+    "total_seconds": 1862.9
+  },
+  "accuracy_delta_pct": 0.0,
+  "avg_seconds_delta": -116.7,
+  "flipped_wrong_to_correct": [
+    "multihop_001",
+    "multihop_002"
+  ],
+  "flipped_correct_to_wrong": [
+    "multihop_003",
+    "multihop_004"
+  ],
+  "per_task": [
+    {
+      "task_id": "multihop_000",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 651.9,
+      "warm_s": 32.5
+    },
+    {
+      "task_id": "multihop_001",
+      "cold_correct": false,
+      "warm_correct": true,
+      "cold_s": 651.7,
+      "warm_s": 68.1
+    },
+    {
+      "task_id": "multihop_002",
+      "cold_correct": false,
+      "warm_correct": true,
+      "cold_s": 613.0,
+      "warm_s": 241.4
+    },
+    {
+      "task_id": "multihop_003",
+      "cold_correct": true,
+      "warm_correct": false,
+      "cold_s": 45.1,
+      "warm_s": 350.5
+    },
+    {
+      "task_id": "multihop_004",
+      "cold_correct": true,
+      "warm_correct": false,
+      "cold_s": 45.5,
+      "warm_s": 166.5
+    },
+    {
+      "task_id": "multihop_005",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 607.2,
+      "warm_s": 177.5
+    },
+    {
+      "task_id": "multihop_006",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 198.1,
+      "warm_s": 84.2
+    },
+    {
+      "task_id": "multihop_007",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 70.7,
+      "warm_s": 27.4
+    },
+    {
+      "task_id": "multihop_008",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 34.9,
+      "warm_s": 20.7
+    },
+    {
+      "task_id": "multihop_009",
+      "cold_correct": true,
+      "warm_correct": true,
+      "cold_s": 46.8,
+      "warm_s": 46.9
+    },
+    {
+      "task_id": "multihop_010",
+      "cold_correct": true,
+      "warm_correct": true,
+      "cold_s": 69.2,
+      "warm_s": 69.1
+    },
+    {
+      "task_id": "multihop_011",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 25.0,
+      "warm_s": 24.7
+    },
+    {
+      "task_id": "multihop_012",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 91.7,
+      "warm_s": 91.2
+    },
+    {
+      "task_id": "multihop_013",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 90.8,
+      "warm_s": 90.2
+    },
+    {
+      "task_id": "multihop_014",
+      "cold_correct": false,
+      "warm_correct": false,
+      "cold_s": 371.9,
+      "warm_s": 372.0
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+gguf @ git+https://github.com/potto007/llama.cpp@8e0ada4d3a1fd96d24d327634b6e03d0172760a8#subdirectory=gguf-py
+numpy==2.5.0
+jinja2==3.1.6
+PyYAML==6.0.3
+pytest==8.4.2
+mypy==1.18.2
+ruff==0.14.0
+types-PyYAML==6.0.12.20250915
+maturin==1.16.0

@@ -1,0 +1,24 @@
+{
+  "run_dir": "~/.cache/weights-lab/tier1/runs/smoke2-q4_k_s-hcq8",
+  "model": "q4_k_s-hcq8",
+  "drafter": "dflash2-q8_0-mv48k",
+  "suites": [
+    "lcb",
+    "gpqa",
+    "mmlu-pro",
+    "ifbench",
+    "bfcl",
+    "mrcr",
+    "ruler"
+  ],
+  "tier": "smoke",
+  "run_seed": 1210,
+  "data_seed": 20261210,
+  "repeats": 1,
+  "port": 8096,
+  "proxy_port": 8097,
+  "upstream": null,
+  "alias": "wl-tier1-q4_k_s-hcq8",
+  "manifest": "/srv/src/model-lab/feat-33-eval-harness-2ba15dcbbd9b404f/src/model_lab/weights_lab/manifest.yaml",
+  "manifest_sha256": "460a9cd99d693a80f310398d6bd001b45de29ff9e1a1cbfde48cef092dc793b3"
+}

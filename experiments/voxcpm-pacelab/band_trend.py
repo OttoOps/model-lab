@@ -1,0 +1,83 @@
+"""Spectral band trend meter.
+
+Per wav: STFT, keep loudest 40% of frames per 10s window, compute energy
+fractions in 0-1k / 1-4k / 4-8k bands per window, then per-render linear
+trend (per minute) across windows. For short files (< 2 windows) reports the
+single whole-file value.
+
+Usage: band_trend.py <wav-or-dir> [more ...]
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+WIN_S = 10.0
+NFFT = 2048
+HOP = 512
+LOUD_FRAC = 0.4
+BANDS = {"b0_1k": (0, 1000), "b1_4k": (1000, 4000), "b4_8k": (4000, 8000)}
+
+
+def stft_mag(x, sr):
+    n = (len(x) - NFFT) // HOP + 1
+    if n < 1:
+        return None, None
+    frames = np.lib.stride_tricks.sliding_window_view(x, NFFT)[::HOP][:n]
+    w = np.hanning(NFFT)
+    spec = np.abs(np.fft.rfft(frames * w, axis=1)) ** 2
+    freqs = np.fft.rfftfreq(NFFT, 1 / sr)
+    return spec, freqs
+
+
+def band_fracs(spec, freqs):
+    loud = spec.sum(axis=1)
+    k = max(1, int(len(loud) * LOUD_FRAC))
+    idx = np.argsort(loud)[-k:]
+    s = spec[idx]
+    tot = s[:, (freqs >= 0) & (freqs < 8000)].sum()
+    out = {}
+    for name, (lo, hi) in BANDS.items():
+        out[name] = float(s[:, (freqs >= lo) & (freqs < hi)].sum() / tot) if tot > 0 else 0.0
+    return out
+
+
+def analyze(path):
+    x, sr = sf.read(path)
+    if x.ndim > 1:
+        x = x.mean(axis=1)
+    win = int(WIN_S * sr)
+    windows = []
+    for i, start in enumerate(range(0, len(x) - win + 1, win)):
+        spec, freqs = stft_mag(x[start:start + win], sr)
+        if spec is None:
+            continue
+        windows.append({"t0": i * WIN_S, **band_fracs(spec, freqs)})
+    if not windows:  # short file: whole-file value
+        spec, freqs = stft_mag(x, sr)
+        windows = [{"t0": 0.0, **band_fracs(spec, freqs)}]
+    row = {"wav": str(path), "dur_s": round(len(x) / sr, 1), "windows": windows}
+    if len(windows) >= 2:
+        t = np.array([w["t0"] for w in windows]) / 60.0
+        for name in BANDS:
+            y = np.array([w[name] for w in windows])
+            row[f"{name}_slope_per_min"] = float(np.polyfit(t, y, 1)[0])
+    for name in BANDS:
+        row[f"{name}_mean"] = float(np.mean([w[name] for w in windows]))
+        row[f"{name}_first"] = windows[0][name]
+        row[f"{name}_last"] = windows[-1][name]
+    return row
+
+
+paths = []
+for a in sys.argv[1:]:
+    p = Path(a)
+    paths += sorted(p.glob("*.wav")) if p.is_dir() else [p]
+rows = [analyze(p) for p in paths]
+for r in rows:
+    slope = r.get("b0_1k_slope_per_min")
+    s = f" slope={slope:+.4f}/min" if slope is not None else ""
+    print(f"{Path(r['wav']).name:50s} dur={r['dur_s']:6.1f}s b0_1k mean={r['b0_1k_mean']:.3f} first={r['b0_1k_first']:.3f} last={r['b0_1k_last']:.3f}{s}")
+json.dump(rows, open("band_trend_last.json", "w"), indent=2)

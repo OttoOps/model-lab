@@ -1,0 +1,71 @@
+# The Reference Nobody Audited
+
+*Part 6 of "Teaching a Model to Slow Down." [Part 1](./voice-that-would-not-slow-down) measured the overshoot and froze the gate. [Part 2](./paper-tube-and-the-confounded-flag) separated two defects. [Part 3](./three-runs-with-a-frozen-lever) found the lever that never trained. [Part 4](./the-run-that-worked) trained it. [Part 5](./what-five-days-of-being-wrong-taught-us) closed the campaign with rules and an open ledger.*
+
+One line item on Part 5's open ledger, "the declicked reference clip," was pointing at the wrong file. The clip conditioning every production render was `narrator-pace-ref.wav`, it was TTS-generated rather than cut from the narrator's recordings, and it does not change speaking rate at all. It changes pause structure, which is the axis no rate metric in this project measures. Chasing that turned into an experiment where the comparison that mattered returned a true null, my ear returned a loud positive, and both were correct, because they were reading different properties of the same audio.
+
+Worth saying plainly what that meant for the people in this story. The narrator recorded 631.7 seconds so that a compliance course could be narrated by the person who actually knows the material, and for as long as this clip has been in the pipeline, production has been shaping her clone's pauses to a synthetic voice's habits. Learners who know her would hear a version of the narrator who hesitates longer and less evenly than she does. She had never heard the reference file that was doing it, because neither had anyone else.
+
+## Two things called ref
+
+VoxCPM2's CLI takes two different arguments that both get called "the ref" in conversation, and they are different code paths doing different jobs. `prompt_wav_path` is the zero-shot cloning input, and it carries voice identity, the thing that makes the output sound like the narrator. `reference_wav_path`, exposed through our batch renderer as `--pace-ref`, is a pacing anchor. Production, at `generate-tts.mts:963`, passes the merged model plus `--pace-ref` and no voice ref at all; the declicked narrator clip the Part 5 ledger named is only reachable through the zero-shot fallback at line 969, which production does not take. So the clip the ledger flagged for cleanup was not the clip shaping production audio. The clip shaping production audio was `narrator-pace-ref.wav`, and it had been in the pipeline since early in the project without anyone auditing what it actually was.
+
+Reading the flag's implementation turned up a familiar shape. In `voxcpm-batch.py`, passing `--pace-ref` attaches the reference audio and also overrides `cfg_value` from 2.0 to 1.5 in the same call. This is the same flag Part 2 read the source on, in the same two-knob shape, still shipping. Knowing a switch is confounded is not the same as unconfounding it, and nobody had gone back. Which meant "production" and "production without the pace ref" differed on two axes at once, and every claim about what the reference contributes stayed confounded with guidance strength until the arms were split.
+
+## Four arms, paired by cue
+
+The experiment split them. Merged production checkpoint `voxcpm2-narrator-v2` at step_0000220, course-101 scene 2, nine cues, 807 words, six draws per cue: four arms of 54 renders each, 216 total, paired by cue and draw. A1 is no reference at cfg 2.0, which is what the code does naturally when the flag is absent. A2 is no reference at cfg 1.5, isolating the cfg override from the reference content. B is the incumbent synthetic `narrator-pace-ref.wav` at cfg 1.5, production as it stood. C is a 9.870-second splice of the narrator's real declicked voice, cut to match arm B's duration exactly.
+
+A1 against A2 is the clean CFG isolation Part 2 pre-registered and never got GPU time for. It finally ran, on this experiment's coattails.
+
+Two caveats on arm C before the numbers. Length was pinned, which fixes the flaw in an earlier scene-1 run that had compared a 27-second reference against a 9.87-second one, but sample rate was not: arm B is a 16 kHz TTS-generated file of 315884 bytes and arm C is 48 kHz, both 9.870 seconds. B versus C is therefore reference content plus an uncontrolled rate difference, not content alone. And every figure below is the full 216 renders except the meter-ratio result at the end, which drops one cold-start render and runs on 215; I will flag it again where it happens.
+
+The paired differences, 95 percent confidence intervals, came back in three tiers. A1 minus B: +8.53 gross wpm, Part 1's overall pauses-included clock, at +/-3.72, and +5.79 `wpm_phonation`, Part 3's pauses-excluded clock, at +/-3.25. Real on both clocks. A2 minus B: +1.74 gross at +/-3.86, and +0.00 `wpm_phonation` at +/-3.82, which is the null the whole article turns on. C minus B: +3.94 gross at +/-3.34, real, and +2.21 `wpm_phonation` at +/-3.35, null. Articulation rate held between 4.18 and 4.32 syllables per second across all four arms.
+
+*Paired differences against production on both clocks. Removing the reference at matched guidance lands on zero.*
+
+Removing the pace reference entirely, at matched guidance, changed speaking rate by zero. The 8.5 wpm that months of folklore had attributed to the pace reference was the cfg override riding along under the same flag, and the initial write-up led with exactly that sentence, because every rate metric supported it.
+
+## The ear disagreed
+
+Then I listened, and I want to be precise about how thin this evidence is: one representative render per arm, one listener, me, blind to which arm was which, and nothing logged. It is not a listening test. It is the last gate Part 5 insisted on, run informally.
+
+I picked arm C before the clip finished. Hands down the winner, the only one whose cadence sounded like the narrator had actually recorded it. The others had lilted pauses dropped in at odd places, the synthetic-reference arm worst of all, and cfg 2.0 was far too up and down in the inflections. The numbers said the reference did nothing. My ear said the reference was the most audible difference in the set. Part 5's rule is that ear is the last gate, always, but the rule does not tell you what to do when the ear and the instruments flatly disagree.
+
+The resolution is not to trust one over the other. A null result rules out exactly the thing you measured and nothing else, and everything we had measured was rate. The ear was not complaining about rate, it was complaining about pauses, so the honest move was to go back to the same 216 renders and meter the axis the ear had named.
+
+On pause structure the arms separate.
+
+*Median pause length by arm, with dispersion. The synthetic reference pauses longest and least evenly; real narrator audio is the steadiest.*
+
+Arm B, production at the time, took ten pauses totalling 6.40 seconds at a median 0.576 seconds each, with a dispersion of 0.155, the longest and most erratic in the set. Arm C took eleven pauses totalling 5.40 seconds at 0.513 each, dispersion 0.097, so it wins on total pause time and steadiness rather than by pausing less often. Paired C minus B on pause time is -0.587 seconds at +/-0.418, a real effect. The phonation ratio, the fraction of a render spent actually speaking, lands it: the narrator's own recordings run 0.835 to 0.881, with 0.80 as our anti-pause-padding floor, and arm B sat at 0.831, the only arm below the narrator's range, while arm C restores 0.841, inside it. Production had been rendering a narrator who pauses longer and more erratically than she does, and the source of that cadence was the synthetic reference's own odd pauses transferring faithfully into the output.
+
+The reference does not set rate. It sets cadence. Part 2's headline, that the reference carries timbre, not tempo, survives intact on the tempo half and gains a clause: it carries pause structure too, which no rate metric will ever show you, because rate averages the pauses into the denominator and moves on. A stale comment in the batch renderer had credited the reference with landing "~150 wpm with her pause structure," which was right about the mechanism, wrong about rate, and wrong about which file it was praising. The rewritten comment at `voxcpm-batch.py:257-268` now says what the data says: rate belongs to cfg, cadence belongs to the reference.
+
+## The wrong master
+
+The fix shipped as the course-site fix, merged 2026-08-12 at 12:06:02 -0600, six CI checks green: `narrator-pace-ref-real.wav` added, `generate-tts.mts` repointed at line 959, the comment corrected. Production's `--pace-ref` call sits at line 963 and the clip path it resolves at 959; both line numbers are in the same file and the diff touched the second one.
+
+It nearly shipped the wrong audio. I specified the replacement clip to the deploying engineer by three checks, duration, byte size, and container md5, and the source path in my instruction was wrong, my error, plainly: it named the 61MB master recording instead of the 27-second clip I had actually cleaned in Adobe Audition. The clip cut from the wrong source matched two of the three checks exactly, identical 9.870 seconds and identical 947598 bytes, because both sources are 48 kHz mono and the cut length was fixed. Only the hash differed. The first diagnosis blamed ffmpeg container metadata rather than different audio; ADR-0008 records that this died when both files were shown to carry the same encoder tag while their raw PCM payload hashes still differed. The wrong-source clip is not in either repo, so that forensic detail rests on the ADR's own narration, not on an artifact you can rerun.
+
+What would have happened is the point. A merge on two of three checks would have repointed production at another unaudited clip and re-run the exact failure this article is about: months of renders taking their pause structure from a file nobody had listened to, in a compliance course with the narrator's name on it, discovered again by accident or not at all. The reason it did not is the deploying engineer, who held the third check when two of them matched and I was telling them it was fine. The lesson is now in ADR-0008: identify audio by raw PCM hash, never by duration or byte size, because container hashes drift legitimately across encoder builds and payload hashes do not. A verification triple where two checks pass on genuinely different artifacts is not a two-thirds-verified artifact, it is a broken triple.
+
+## The two clocks, metered against each other
+
+The same renders let us meter the two clocks against each other for the first time, on identical audio. Dropping the one cold-start render leaves 215, and across those the ratio of `wpm_phonation` to gross wpm has a median of 1.187, a standard deviation of 0.057, a p5-p95 of 1.087 to 1.272, and 215 of 215 renders above 1.0. The phonation clock reads about 19 percent higher than the gate scale. The `artic-standard.json` header claims it reads 10 to 15 percent lower. That claim is falsified, in direction and in size.
+
+No gate constant was audited and none moves; the gate is untouched. The sanity check closes: our phonation-scale target of 165, divided by 1.187, is 139.0 gross, inside the frozen 127.6 to 156.0 band, so the corpus target and the shipping gate appear compatible. ADR-0008 records the conversion as a partial result: generated audio only, the master-recording comparison still unrun, and the CTC articulation third column never computed.
+
+## One more thing the renders paid for
+
+Draw position has no effect. Gross medians across draw indices 0 through 5 run 153.7, 152.6, 153.4, 152.2, 151.3, 150.4, against a per-draw standard deviation of about 12. A two-draw burn-in that had been requested on a model-warming theory was measured and found unnecessary: only the very first `generate()` call of a process is genuinely cold, which is also why one render came out of the ratio analysis above. Future runs keep every draw and get more samples for the same GPU time.
+
+## The ledger, again
+
+All three production-integration items Part 5 left pending have landed. Per-cue prefix injection and the model wiring came in at a course-site commit, which regenerated course-100 with the pacing gate passing at 135.2 wpm on the gross scale, inside the 127.6 to 156.0 band. The double highpass filter on the reference was dropped in a course-site commit; the only highpass left on main is at `generate-tts.mts:995`, inside the resample function, which is de-plosive treatment on output audio, a different filter that is there by design. And the reference clip is closed, though not in the way the ledger anticipated: the voice reference landed in that same commit, while the clip that actually mattered was the pacing reference, replaced with real narrator audio in the course-site fix.
+
+What stays open. course-100's shipped audio was rendered with the old synthetic reference and carries the worse cadence; re-rendering is unresolved. The HF token from Part 5 is still not rotated. The replacement clip is unoptimized: its 9.87-second length was chosen to match the old reference for a controlled A/B rather than for quality, and a screened replacement is still to come. Those last three are reported here as status, not verified against an artifact in this experiment. Spectral drift remains architectural, bypassed, and waiting for the next long-form render, and the conversion factor between the two clocks exists for generated audio only.
+
+The transferable part is short, and it is not "trust your ears over your instruments," because the instruments were right and so was the ear. A null result retires the variable you measured on the axis you measured it, and says nothing at all about the axes you did not think to meter, so "the reference does nothing" quietly meant "does nothing to the one property we measure everything by," and the cheapest detector for the rest is still a person listening to a render. What that person found, after five parts of gates and probes and frozen constants, was that a nine-second file nobody had ever opened had been the loudest thing in the pipeline.
+
+<!-- Slug suggestion: the-reference-nobody-audited (matches the file). Display title as in H1. -->

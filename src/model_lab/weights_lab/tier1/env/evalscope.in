@@ -1,0 +1,11 @@
+evalscope==1.15.1
+bfcl-eval==2026.3.23
+pyarrow<26
+emoji
+nltk>=3.9
+syllapy>=0.8.0
+tiktoken
+absl-py
+langdetect
+immutabledict
+soundfile

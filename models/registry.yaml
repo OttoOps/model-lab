@@ -1,0 +1,39 @@
+# Gnosis model registry - THE machine-readable single source of truth.
+# Agents: read this first to know what models exist, which is current/served, and where
+# each artifact lives. Per-version detail is in models/<model>/<version>/manifest.yaml.
+# Weights are NEVER in git; they live in HF (distribution) + .models/ (local build cache).
+schema_version: 1
+
+models:
+  gnosis-medpolicy:
+    specialty: medical-policy & billing decomposition
+    hf_repo: gnosis-lm/Gnosis-MedPolicy-12B      # full-precision (bf16)
+    hf_quant_repos:        # separate per-format repos (HF convention, not subfolders)
+      w4a16: gnosis-lm/Gnosis-MedPolicy-12B-W4A16
+      gguf:  gnosis-lm/Gnosis-MedPolicy-12B-GGUF
+    current: v0.4          # latest released version
+    served: v0.4           # what localai-vllm serves as on-wire id `gnosis-medpolicy`
+    versions:
+      v13:
+        status: archived
+        role: SFT ancestor (base for the 0.x preference-tuned line)
+        hf_tag: v13
+        manifest: gnosis-medpolicy/v13/manifest.yaml
+      v0.2:
+        status: superseded
+        method: corrected-prompt KTO on v13
+        hf_tag: v0.2        # not yet pushed
+        manifest: gnosis-medpolicy/v0.2/manifest.yaml
+        eval: { synthetic_grounded_correct: "29/199 (14.6%)", icd: "3/40 (7.5%)" }
+      v0.3:
+        status: superseded
+        method: on-policy DPO (84 pairs) + SLERP-with-QAT (late)
+        hf_tag: v0.3
+        manifest: gnosis-medpolicy/v0.3/manifest.yaml
+        eval: { synthetic_grounded_correct: "43/197 (21.8%)", icd: "7/40 (17.5%)" }
+      v0.4:
+        status: serving
+        method: span-masked confab DPO + DPOP (156 swap-id pairs) + SLERP-with-QAT (late; served quant only, `main` stays pre-SLERP)
+        hf_tag: v0.4
+        manifest: gnosis-medpolicy/v0.4/manifest.yaml
+        eval: { synthetic_grounded_correct: "50/196 (25.5%)", icd: "14/39 (35.9%)" }

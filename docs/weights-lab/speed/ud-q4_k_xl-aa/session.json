@@ -1,0 +1,164 @@
+{
+  "created": "2026-12-09T22:53:48+00:00",
+  "profile": {
+    "name": "serve-262k",
+    "source": "~/qwen4-bench/eval/lcb_job.sh server flags (the LiveCodeBench baseline at the 262k cap), with the environment ~/qwen4-bench/linux/run_ab.sh and opt/sweep.sh give bench2.sh (LLAMA_SPEC_EARLY=1, GGML_CUDA_GRAPH_OPT=2) and bench2.sh's --metrics.",
+    "placement": "serve-262k",
+    "ctx_size": 282624,
+    "placement_flags": [
+      "--n-gpu-layers",
+      "99",
+      "--override-tensor",
+      "^token_embd\\.weight$=CUDA0,per_layer_token_embd=CPU"
+    ],
+    "args": [
+      "--load-mode",
+      "mmap",
+      "--lazy-mode",
+      "off",
+      "--flash-attn",
+      "on",
+      "--cache-type-k",
+      "q4_0",
+      "--cache-type-v",
+      "q4_0",
+      "--ctx-size",
+      "282624",
+      "--parallel",
+      "1",
+      "--batch-size",
+      "4096",
+      "--ubatch-size",
+      "256",
+      "--cache-ram",
+      "0",
+      "--kv-unified",
+      "--jinja",
+      "--reasoning-budget",
+      "262144",
+      "--temperature",
+      "1.0",
+      "--top-p",
+      "0.95",
+      "--top-k",
+      "20",
+      "--min-p",
+      "0.0",
+      "--metrics"
+    ],
+    "draft_args": [
+      "--spec-type",
+      "draft-dflash2",
+      "--spec-draft-n-max",
+      "4"
+    ],
+    "env": {
+      "LLAMA_SPEC_EARLY": "1",
+      "GGML_CUDA_GRAPH_OPT": "2"
+    }
+  },
+  "arms": [
+    {
+      "label": "a",
+      "model": "ud-q4_k_xl",
+      "drafter": "dflash2-q8_0-mv48k"
+    },
+    {
+      "label": "b",
+      "model": "ud-q4_k_xl",
+      "drafter": "dflash2-q8_0-mv48k"
+    }
+  ],
+  "pins": [
+    [
+      [
+        "/srv/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"
+      ],
+      [
+        "/srv/models/unsloth-qwen4-35b-a3b-gguf/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+        "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+      ],
+      [
+        "/srv/models/unsloth-qwen4-35b-a3b-gguf/draft/dflash2-Qwen4-35B-A3B-Q8_0-mv48k.gguf",
+        "1a5a36cafae0655e7c865415d9e359c84336004add8cc64d4cbb3147f051c05e"
+      ]
+    ],
+    [
+      [
+        "/srv/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"
+      ],
+      [
+        "/srv/models/unsloth-qwen4-35b-a3b-gguf/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+        "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+      ],
+      [
+        "/srv/models/unsloth-qwen4-35b-a3b-gguf/draft/dflash2-Qwen4-35B-A3B-Q8_0-mv48k.gguf",
+        "1a5a36cafae0655e7c865415d9e359c84336004add8cc64d4cbb3147f051c05e"
+      ]
+    ]
+  ],
+  "binaries": {
+    "llama-server": {
+      "path": "~/.cache/weights-lab/llama.cpp-8e0ada4d3/build/bin/llama-server",
+      "sha256": "2de783b74b9055bda4681e228e1fdb8ad0f2ea1e5fe678d2883a33d7a273eefb",
+      "source_commit": "8e0ada4d3a1fd96d24d327634b6e03d0172760a8",
+      "patch_sha256": "868e10a1246a311e14ca511b4f2545e71d30b0331cd50994916a3f3fb5735b57"
+    },
+    "llama-bench": {
+      "path": "~/.cache/weights-lab/llama.cpp-8e0ada4d3/build/bin/llama-bench",
+      "sha256": "1e626883f7a0de5fe19034dc62bbf4ea94107a56b5aadc4dba9e4ae5b001a930",
+      "source_commit": "8e0ada4d3a1fd96d24d327634b6e03d0172760a8",
+      "patch_sha256": "868e10a1246a311e14ca511b4f2545e71d30b0331cd50994916a3f3fb5735b57"
+    }
+  },
+  "port": 8092,
+  "bench_reps": 3,
+  "manifest": "/srv/src/model-lab/feat-33-speed-fit-band-f793be654801079a/src/model_lab/weights_lab/manifest.yaml",
+  "manifest_sha256": "f2c5b31b157dbb47c36083f12ba221f773534f38d1cf4da52ae5ec9588f08d29",
+  "depths": [
+    0,
+    32768,
+    131072,
+    262144
+  ],
+  "cases": [
+    {
+      "name": "short_code_g",
+      "depth": 0,
+      "greedy": true
+    },
+    {
+      "name": "short_math_g",
+      "depth": 0,
+      "greedy": true
+    },
+    {
+      "name": "smoke_budget_s",
+      "depth": 0,
+      "greedy": false
+    },
+    {
+      "name": "long_76k_g",
+      "depth": 76000,
+      "greedy": true
+    },
+    {
+      "name": "depth_32k_g",
+      "depth": 32768,
+      "greedy": true
+    },
+    {
+      "name": "depth_128k_g",
+      "depth": 131072,
+      "greedy": true
+    },
+    {
+      "name": "depth_262k_g",
+      "depth": 262144,
+      "greedy": true
+    }
+  ],
+  "model_lab_commit": "857dbf9b3c8432c04d061d77efd68ff17ad7602f"
+}

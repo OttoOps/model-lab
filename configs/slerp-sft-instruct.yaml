@@ -1,0 +1,15 @@
+slices:
+  - sources:
+      - model: google/gemma-4-12B-it-qat-q4_0-unquantized
+        layer_range: [0, 48]
+      - model: .models/gemma-4-12B-sft-merged
+        layer_range: [0, 48]
+merge_method: slerp
+base_model: google/gemma-4-12B-it-qat-q4_0-unquantized
+parameters:
+  t:
+    - filter: self_attn
+      value: [0.0, 0.5, 0.3, 0.7, 1.0]
+    - filter: mlp
+      value: [0.0, 0.3, 0.5, 0.7, 1.0]
+dtype: bfloat16

@@ -1,0 +1,60 @@
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 32168 MiB):
+  Device 0: NVIDIA GeForce RTX 5090, compute capability 12.0, VMM: yes, VRAM: 32168 MiB
+llama-bench: benchmark 1/8: starting
+llama-bench: benchmark 1/8: warmup prompt run
+llama-bench: benchmark 1/8: prompt run 1/3
+llama-bench: benchmark 1/8: prompt run 2/3
+llama-bench: benchmark 1/8: prompt run 3/3
+llama-bench: benchmark 2/8: starting
+llama-bench: benchmark 2/8: warmup generation run
+llama-bench: benchmark 2/8: generation run 1/3
+llama-bench: benchmark 2/8: generation run 2/3
+llama-bench: benchmark 2/8: generation run 3/3
+llama-bench: benchmark 3/8: starting
+llama-bench: benchmark 3/8: warmup prompt run
+llama-bench: benchmark 3/8: depth run 1/3
+llama-bench: benchmark 3/8: prompt run 1/3
+llama-bench: benchmark 3/8: depth run 2/3 (cached)
+llama-bench: benchmark 3/8: prompt run 2/3
+llama-bench: benchmark 3/8: depth run 3/3 (cached)
+llama-bench: benchmark 3/8: prompt run 3/3
+llama-bench: benchmark 4/8: starting
+llama-bench: benchmark 4/8: warmup generation run
+llama-bench: benchmark 4/8: depth run 1/3 (cached)
+llama-bench: benchmark 4/8: generation run 1/3
+llama-bench: benchmark 4/8: depth run 2/3 (cached)
+llama-bench: benchmark 4/8: generation run 2/3
+llama-bench: benchmark 4/8: depth run 3/3 (cached)
+llama-bench: benchmark 4/8: generation run 3/3
+llama-bench: benchmark 5/8: starting
+llama-bench: benchmark 5/8: warmup prompt run
+llama-bench: benchmark 5/8: depth run 1/3
+llama-bench: benchmark 5/8: prompt run 1/3
+llama-bench: benchmark 5/8: depth run 2/3 (cached)
+llama-bench: benchmark 5/8: prompt run 2/3
+llama-bench: benchmark 5/8: depth run 3/3 (cached)
+llama-bench: benchmark 5/8: prompt run 3/3
+llama-bench: benchmark 6/8: starting
+llama-bench: benchmark 6/8: warmup generation run
+llama-bench: benchmark 6/8: depth run 1/3 (cached)
+llama-bench: benchmark 6/8: generation run 1/3
+llama-bench: benchmark 6/8: depth run 2/3 (cached)
+llama-bench: benchmark 6/8: generation run 2/3
+llama-bench: benchmark 6/8: depth run 3/3 (cached)
+llama-bench: benchmark 6/8: generation run 3/3
+llama-bench: benchmark 7/8: starting
+llama-bench: benchmark 7/8: warmup prompt run
+llama-bench: benchmark 7/8: depth run 1/3
+llama-bench: benchmark 7/8: prompt run 1/3
+llama-bench: benchmark 7/8: depth run 2/3 (cached)
+llama-bench: benchmark 7/8: prompt run 2/3
+llama-bench: benchmark 7/8: depth run 3/3 (cached)
+llama-bench: benchmark 7/8: prompt run 3/3
+llama-bench: benchmark 8/8: starting
+llama-bench: benchmark 8/8: warmup generation run
+llama-bench: benchmark 8/8: depth run 1/3 (cached)
+llama-bench: benchmark 8/8: generation run 1/3
+llama-bench: benchmark 8/8: depth run 2/3 (cached)
+llama-bench: benchmark 8/8: generation run 2/3
+llama-bench: benchmark 8/8: depth run 3/3 (cached)
+llama-bench: benchmark 8/8: generation run 3/3

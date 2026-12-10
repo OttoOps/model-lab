@@ -1,0 +1,41 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+.venv
+
+# Secrets: every .env file except the committed template
+.env*
+!.env.example
+
+# Models, training outputs and run logs
+.models/
+outputs/
+unsloth_compiled_cache/
+.logs/
+/logs/
+/runs/
+benchmarks/
+
+# Generated task data and trajectories; regenerate with model_lab.tasks
+/tasks/
+/tasks_subset/
+/eval_tasks/
+/trajectories/*
+!/trajectories/variant_pools_v7.json
+
+# IDE and tools
+.idea/
+.claude/*.lock
+.claude/settings.local.json
+/.claude/worktrees/
+
+# Linter and type-checker caches
+.ruff_cache/
+.mypy_cache/

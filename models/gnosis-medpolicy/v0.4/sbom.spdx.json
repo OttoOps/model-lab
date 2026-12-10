@@ -1,0 +1,98 @@
+{
+  "spdxVersion": "SPDX-3.0",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "gnosis-medpolicy-v0.4-AIBOM",
+  "documentNamespace": "https://huggingface.co/gnosis-lm/Gnosis-MedPolicy-12B/spdx/v0.4",
+  "creationInfo": {
+    "created": "2026-07-01T14:38:20Z",
+    "creators": [
+      "Tool: model-lab/src/model_lab/registry/gen_sbom.py"
+    ],
+    "comment": "AI-BOM (SPDX 3.0 AI profile flavor). Run with --hash-weights for full integrity hashes."
+  },
+  "profileConformance": [
+    "core",
+    "software",
+    "ai",
+    "dataset"
+  ],
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-gnosis-medpolicy-v0.4",
+      "name": "gnosis-medpolicy-v0.4",
+      "primaryPackagePurpose": "AI",
+      "downloadLocation": "https://huggingface.co/gnosis-lm/Gnosis-MedPolicy-12B/tree/v0.4",
+      "licenseDeclared": "apache-2.0",
+      "versionInfo": "v0.4"
+    },
+    {
+      "SPDXID": "SPDXRef-base",
+      "name": "google/gemma-4-12B-it",
+      "downloadLocation": "https://huggingface.co/google/gemma-4-12B-it",
+      "primaryPackagePurpose": "AI"
+    },
+    {
+      "SPDXID": "SPDXRef-traindata",
+      "name": "trajectories/sft/dpo_pairs_confab_span_fixed.json",
+      "primaryPackagePurpose": "DATA"
+    },
+    {
+      "SPDXID": "SPDXRef-artifact-bf16",
+      "name": "gnosis-medpolicy-v0.4:bf16",
+      "primaryPackagePurpose": "AI",
+      "comment": "format=safetensors-bf16 hf_path=/ bytes=23951814914"
+    },
+    {
+      "SPDXID": "SPDXRef-artifact-w4a16_ct",
+      "name": "gnosis-medpolicy-v0.4:w4a16_ct",
+      "primaryPackagePurpose": "AI",
+      "comment": "format=compressed-tensors-w4a16-g32 hf_path=/ bytes=8178376741"
+    },
+    {
+      "SPDXID": "SPDXRef-artifact-gguf_q4_0",
+      "name": "gnosis-medpolicy-v0.4:gguf_q4_0",
+      "primaryPackagePurpose": "AI",
+      "comment": "format= hf_path=/ bytes=6975878048"
+    },
+    {
+      "SPDXID": "SPDXRef-artifact-gguf_q8_0",
+      "name": "gnosis-medpolicy-v0.4:gguf_q8_0",
+      "primaryPackagePurpose": "AI",
+      "comment": "format= hf_path=/ bytes=12669645728"
+    }
+  ],
+  "files": [],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-gnosis-medpolicy-v0.4",
+      "relationshipType": "DESCENDANT_OF",
+      "relatedSpdxElement": "SPDXRef-base"
+    },
+    {
+      "spdxElementId": "SPDXRef-gnosis-medpolicy-v0.4",
+      "relationshipType": "GENERATED_FROM",
+      "relatedSpdxElement": "SPDXRef-traindata"
+    },
+    {
+      "spdxElementId": "SPDXRef-artifact-bf16",
+      "relationshipType": "VARIANT_OF",
+      "relatedSpdxElement": "SPDXRef-gnosis-medpolicy-v0.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-artifact-w4a16_ct",
+      "relationshipType": "VARIANT_OF",
+      "relatedSpdxElement": "SPDXRef-gnosis-medpolicy-v0.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-artifact-gguf_q4_0",
+      "relationshipType": "VARIANT_OF",
+      "relatedSpdxElement": "SPDXRef-gnosis-medpolicy-v0.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-artifact-gguf_q8_0",
+      "relationshipType": "VARIANT_OF",
+      "relatedSpdxElement": "SPDXRef-gnosis-medpolicy-v0.4"
+    }
+  ]
+}
