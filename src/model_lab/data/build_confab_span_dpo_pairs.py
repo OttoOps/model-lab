@@ -11,14 +11,12 @@ from the trajectory -> a minimal pair whose only difference is the confabulated 
 import argparse
 import copy
 import json
-import sys
 from pathlib import Path
 
 from model_lab.data.confab_spans import DOCID_RE, is_repl_output, prior_output_text
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 
-sys.path.insert(0, str(ROOT))  # convert_to_dpo.py lives at repo root, not under scripts/
 from model_lab.rlm.convert_to_dpo import _base_task_id, extract_task_id, load_trajectory, trajectory_to_turns  # noqa: E402
 
 from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402

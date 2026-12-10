@@ -143,7 +143,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 EVAL_TASKS = ROOT / "eval_tasks" / "corpus_niah.json"
 KTO_DATA = ROOT / "trajectories" / "sft" / "kto_data_corpus.jsonl"
 DEFAULT_BASE = ".models/gemma-4-12B-it-sft-kb-v13-merged"

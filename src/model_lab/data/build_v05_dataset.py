@@ -11,7 +11,7 @@ import json
 import random
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 
 
 def combine(swap_pairs, engagement_pairs, cap_ratio=1.0, seed=71):

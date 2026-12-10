@@ -16,7 +16,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[3] / "trajectories" / "variant_pools_v7.json"
+OUT = Path.cwd() / "trajectories" / "variant_pools_v7.json"
 ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions"
 TEACHER = "google/gemma-4-26b-a4b"
 

@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 from huggingface_hub import HfApi
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 MODELS = ROOT / "models"
 
 

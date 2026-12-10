@@ -28,7 +28,7 @@ from model_lab.rlm.convert_to_dpo import (
     trajectory_to_turns,
 )
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 RAW = ROOT / "trajectories" / "raw"
 RESULTS = ROOT / "trajectories" / "results" / "corpus_only_results.json"
 OUT = ROOT / "trajectories" / "sft" / "dpo_pairs_corpus.json"

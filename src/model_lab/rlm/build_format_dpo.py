@@ -30,7 +30,7 @@ from prehend.utils.prompts import RLM_SYSTEM_PROMPT
 # Orchestrator/comprehension prompts the model was trained with (import to avoid copy-drift).
 from model_lab.rlm.generate import ORCHESTRATOR_PROMPT, COMPREHENSION_PROMPT
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 RAW_DIR = ROOT / "trajectories" / "raw"
 CONTENT_PAIRS = ROOT / "trajectories" / "sft" / "dpo_pairs_trl.json"
 HARVEST_DIR = ROOT / "benchmarks" / "gemma-4-19b-reap-dpo-kb" / "raw"

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 ORIG = ROOT / "trajectories" / "sft" / "dpo_pairs_corpus.json"
 OUT = ROOT / "trajectories" / "sft" / "dpo_pairs_corpus_fixed.json"
 
