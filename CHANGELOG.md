@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-10
+
 ### Added
 
 - The `model_lab` package: RLM trajectory generation, grading and data
@@ -19,3 +21,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/references.md` linking the papers the project builds on.
 - A CPU test suite, and CI that runs `ruff`, `mypy` and `pytest` on every pull
   request.
+- `py.typed`, so projects that install the package type-check against it.
