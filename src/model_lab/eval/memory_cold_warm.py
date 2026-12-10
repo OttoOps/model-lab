@@ -39,7 +39,7 @@ import sys
 from model_lab.rlm import benchmark
 from prehend.memory.bank import Bank
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
+_REPO_ROOT = pathlib.Path.cwd()
 # Persistent bank location, reused across runs so the bank accumulates instead of
 # being rebuilt from scratch every run. cold appends to it (retrieval frozen, so
 # it stays an honest first-exposure baseline) and warm retrieves against the full

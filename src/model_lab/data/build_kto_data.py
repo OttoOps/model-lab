@@ -32,7 +32,7 @@ from model_lab.rlm.convert_to_dpo import (  # noqa: E402
 import model_lab.eval.eval_degradation as ed  # noqa: E402
 from model_lab.data.mine_stutter_pairs import has_stutter, synthesize_stutter  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 RAW = ROOT / "trajectories" / "raw"
 RESULTS = ROOT / "trajectories" / "results" / "corpus_only_results.json"
 OUT = ROOT / "trajectories" / "sft" / "kto_data_corpus.jsonl"

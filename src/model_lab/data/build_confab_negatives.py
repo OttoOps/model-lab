@@ -95,7 +95,7 @@ from model_lab.experiments.probe_output_conditioning import (  # noqa: E402  (no
     assert_heldout, is_repl_output, CODE_RE,
 )
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 ORIG = ROOT / "trajectories" / "sft" / "kto_data_corpus.jsonl"
 OUT = ROOT / "trajectories" / "sft" / "kto_data_corpus_b2.jsonl"
 BURNED = ROOT / "trajectories" / "sft" / "kto_b2_burned_codes.json"

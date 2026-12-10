@@ -31,7 +31,7 @@ from pathlib import Path
 
 from model_lab.experiments.probe_output_conditioning import assert_heldout  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path.cwd()
 ORIG = ROOT / "trajectories" / "sft" / "kto_data_corpus.jsonl"
 B2 = ROOT / "trajectories" / "sft" / "kto_data_corpus_b2.jsonl"
 OUT_218 = ROOT / "trajectories" / "sft" / "kto_data_corpus_fixed.jsonl"

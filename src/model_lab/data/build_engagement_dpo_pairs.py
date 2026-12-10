@@ -15,14 +15,12 @@ deterministic candidate choice (lowest _c index first).
 """
 import argparse
 import json
-import sys
 from pathlib import Path
 
 from model_lab.data.confab_spans import is_repl_output
 from model_lab.data.engagement_turns import first_engaged_turn, is_no_engagement
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))  # convert_to_dpo.py lives at repo root, not under scripts/
+ROOT = Path.cwd()
 from model_lab.rlm.convert_to_dpo import _base_task_id, extract_task_id, load_trajectory, trajectory_to_turns  # noqa: E402
 
 from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
