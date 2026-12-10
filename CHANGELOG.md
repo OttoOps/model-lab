@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
+### Fixed
+
+- `model_lab.rlm.generate` reads `.env` from the working directory, as it
+  already did `.env.secrets`. An installed copy looked next to its own module
+  and missed the project's `.env`.
+- `harvest_positives` in `model_lab.rlm.build_format_dpo` takes a `raw_dir`,
+  so a caller can name its teacher trajectories instead of relying on the
+  working directory.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
