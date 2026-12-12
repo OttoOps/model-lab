@@ -44,12 +44,11 @@ def build(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     canon = canonical_system() if canon is None else canon
     with open(results_path) as fh:
-        results = json.load(fh)
-    outcome = {
-        r["task_id"]: r["outcome"]
-        for r in results
-        if r.get("task_id") and r.get("outcome")
-    }
+        outcome = {
+            r["task_id"]: r["outcome"]
+            for r in json.load(fh)
+            if r.get("task_id") and r.get("outcome")
+        }
     files: dict[str, Path] = {}
     for prefix in prefixes:
         for f in sorted(Path(raw_dir).glob(f"{prefix}_*.jsonl")):

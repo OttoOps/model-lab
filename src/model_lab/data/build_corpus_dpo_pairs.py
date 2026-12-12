@@ -60,11 +60,10 @@ def build(
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     outcome_by_tid: dict[str, str] = {}
     with open(results_path) as fh:
-        results = json.load(fh)
-    for r in results:
-        tid = r.get("task_id")
-        if tid and r.get("outcome"):
-            outcome_by_tid[tid] = r["outcome"]
+        for r in json.load(fh):
+            tid = r.get("task_id")
+            if tid and r.get("outcome"):
+                outcome_by_tid[tid] = r["outcome"]
 
     # map each corpus task_id -> its raw trajectory file (first match wins)
     file_by_tid: dict[str, Path] = {}
