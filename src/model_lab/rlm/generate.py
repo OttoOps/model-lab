@@ -17,6 +17,8 @@ import sys
 from concurrent.futures import as_completed
 from concurrent.futures.process import BrokenProcessPool, ProcessPoolExecutor
 from pathlib import Path
+from types import FrameType
+from typing import Any, NoReturn, cast
 
 from dotenv import find_dotenv, load_dotenv
 from prehend import RLM
@@ -31,7 +33,7 @@ class TaskTimeout(Exception):
     pass
 
 
-def _timeout_handler(signum, frame):
+def _timeout_handler(signum: int, frame: FrameType | None) -> NoReturn:
     raise TaskTimeout(f"Task killed after {TASK_TIMEOUT}s")
 
 
@@ -469,7 +471,7 @@ def make_rlm(
     child_max_iterations: int = 5,
     child_system_prompt: str | None = None,
     orchestrator_prompt: str | None = None,
-    custom_tools: dict | None = None,
+    custom_tools: dict[str, Any] | None = None,
     confidence: bool = False,
 ) -> tuple[RLM, RLMLogger]:
     prompt = orchestrator_prompt or ORCHESTRATOR_PROMPT
@@ -528,7 +530,7 @@ def make_rlm(
     return rlm, logger
 
 
-def load_tasks(filter_type: str | None = None) -> list[dict]:
+def load_tasks(filter_type: str | None = None) -> list[dict[str, Any]]:
     tasks = []
     for task_file in sorted(TASKS_DIR.glob("*.json")):
         if filter_type and filter_type not in task_file.stem:
@@ -545,7 +547,7 @@ def load_tasks(filter_type: str | None = None) -> list[dict]:
     return tasks
 
 
-def run_task(rlm: RLM, task: dict) -> dict:
+def run_task(rlm: RLM, task: dict[str, Any]) -> dict[str, Any]:
     context = task["context"]
     query = task["query"]
     expected = task.get("expected_answer")
@@ -563,7 +565,9 @@ def run_task(rlm: RLM, task: dict) -> dict:
     }
 
 
-def run_corpus_task(task: dict, candidate_name: str, *, timeout: int) -> dict:
+def run_corpus_task(
+    task: dict[str, Any], candidate_name: str, *, timeout: int
+) -> dict[str, Any]:
     """Generate one corpus-NIAH trajectory via the eval Harness (distribution match
     with benchmark.py). Logs per-step to trajectories/raw for convert_to_sft; scores
     3-way + grounding. `correct` == grounded_correct so the SFT filter keeps only
@@ -608,8 +612,8 @@ def run_corpus_task(task: dict, candidate_name: str, *, timeout: int) -> dict:
 
 
 def _candidate_worker(
-    task: dict, task_id: str, candidate_name: str, timeout: int
-) -> dict:
+    task: dict[str, Any], task_id: str, candidate_name: str, timeout: int
+) -> dict[str, Any]:
     """Run one corpus-NIAH candidate under its own wall-clock cap.
 
     Executes in a forked pool worker's MAIN thread, so the SIGALRM cap works
@@ -637,8 +641,12 @@ def _terminate_pool_children() -> None:
 
 
 def _run_candidates_parallel(
-    pool: ProcessPoolExecutor, task: dict, task_id: str, candidates: int, timeout: int
-) -> tuple[list[dict], bool]:
+    pool: ProcessPoolExecutor,
+    task: dict[str, Any],
+    task_id: str,
+    candidates: int,
+    timeout: int,
+) -> tuple[list[dict[str, Any]], bool]:
     """Run all K candidates of one task on the pool.
 
     Returns (results ordered by candidate index, pool_broken). Finish order is
@@ -650,7 +658,7 @@ def _run_candidates_parallel(
         pool.submit(_candidate_worker, task, task_id, f"{task_id}_c{ci}", timeout): ci
         for ci in range(candidates)
     }
-    collected: dict[int, dict] = {}
+    collected: dict[int, dict[str, Any]] = {}
     broken = False
     for fut in as_completed(futs):
         ci = futs[fut]
@@ -726,7 +734,7 @@ def run_all(
     candidates: int = 1,
     confidence: bool = False,
     parallel_candidates: int = 1,
-):
+) -> None:
     TRAJECTORIES_DIR.mkdir(parents=True, exist_ok=True)
     (TRAJECTORIES_DIR / "raw").mkdir(exist_ok=True)
     (TRAJECTORIES_DIR / "results").mkdir(exist_ok=True)
@@ -768,7 +776,7 @@ def run_all(
     pool: ProcessPoolExecutor | None = None
     prev_sigterm = None
 
-    def _sigterm_handler(signum, frame):
+    def _sigterm_handler(signum: int, frame: FrameType | None) -> NoReturn:
         _terminate_pool_children()
         sys.exit(143)
 
@@ -797,7 +805,9 @@ def run_all(
                 )
                 results.extend(ordered)
                 if broken:
-                    pool.shutdown(wait=False, cancel_futures=True)
+                    cast(ProcessPoolExecutor, pool).shutdown(
+                        wait=False, cancel_futures=True
+                    )
                     pool = None  # recreated on next task
                 with open(results_path, "w") as f:
                     json.dump(results, f, indent=2)
@@ -824,7 +834,11 @@ def run_all(
                         f"  {'TIMEOUT' if isinstance(e, TaskTimeout) else 'FAILED'}: "
                         f"{e}"
                     )
-                    entry = {"task_id": task_id, "error": str(e), "correct": False}
+                    entry: dict[str, Any] = {
+                        "task_id": task_id,
+                        "error": str(e),
+                        "correct": False,
+                    }
                     if candidates > 1:
                         entry["candidate"] = ci
                     results.append(entry)
@@ -839,7 +853,7 @@ def run_all(
         # Determine routing once per task (depends on task_id prefix, not candidate).
         # Build make_rlm kwargs reused for each candidate.
         is_mapreduce = task_id.startswith(MAPREDUCE_PREFIXES)
-        rlm_base_kwargs: dict = dict(
+        rlm_base_kwargs: dict[str, Any] = dict(
             verbose=verbose,
             max_depth=max_depth,
             timeout=timeout,
@@ -918,7 +932,7 @@ def run_all(
             except TaskTimeout as e:
                 signal.alarm(0)
                 print(f"  TIMEOUT: {e}")
-                entry: dict = {
+                entry = {
                     "task_id": task_id,
                     "error": str(e),
                     "correct": False,

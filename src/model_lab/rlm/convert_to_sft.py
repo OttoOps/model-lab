@@ -22,6 +22,7 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 TRAJECTORIES_DIR = Path("trajectories")
 
@@ -33,7 +34,7 @@ def _base_task_id(task_id: str) -> str:
     return _CANDIDATE_RE.sub("", task_id)
 
 
-def load_trajectory(jsonl_path: Path) -> dict:
+def load_trajectory(jsonl_path: Path) -> list[dict[str, Any]]:
     entries = []
     with open(jsonl_path) as f:
         for line in f:
@@ -43,7 +44,7 @@ def load_trajectory(jsonl_path: Path) -> dict:
     return entries
 
 
-def _normalize_prompt(prompt) -> tuple[str, str]:
+def _normalize_prompt(prompt: object) -> tuple[str, str]:
     """Split a harness prompt (list of role messages) into (system, user).
 
     The harness sends one system message plus one or more user messages. Gemma's
@@ -71,7 +72,9 @@ def _normalize_prompt(prompt) -> tuple[str, str]:
     return "\n\n".join(system_parts), "\n\n".join(user_parts)
 
 
-def trajectory_to_examples(entries: list[dict]) -> list[list[dict]]:
+def trajectory_to_examples(
+    entries: list[dict[str, Any]],
+) -> list[list[dict[str, Any]]]:
     """Convert a trajectory's JSONL entries into one SFT example per step.
 
     Each example is the exact (system, user, assistant) message list the stateless
@@ -87,7 +90,7 @@ def trajectory_to_examples(entries: list[dict]) -> list[list[dict]]:
         if "prompt" in e and "response" in e and "root_model" not in e
     ]
 
-    examples: list[list[dict]] = []
+    examples: list[list[dict[str, Any]]] = []
     for it in iterations:
         response = it.get("response", "")
         if not response:
@@ -105,7 +108,7 @@ def trajectory_to_examples(entries: list[dict]) -> list[list[dict]]:
     return examples
 
 
-def convert_all(results_path: Path | None = None):
+def convert_all(results_path: Path | None = None) -> None:
     raw_dir = TRAJECTORIES_DIR / "raw"
     sft_dir = TRAJECTORIES_DIR / "sft"
     sft_dir.mkdir(parents=True, exist_ok=True)
@@ -120,13 +123,13 @@ def convert_all(results_path: Path | None = None):
                 correct_task_ids.add(r.get("task_id"))
         print(f"Filtering to {len(correct_task_ids)} verified-correct trajectories")
 
-    all_conversations = []
+    all_conversations: list[dict[str, Any]] = []
     skipped = 0
     trajectories_used = 0
 
     # Group candidates by base task id for best-of-K selection
-    candidates_by_task: dict[str, list[tuple[Path, list[dict], int]]] = defaultdict(
-        list
+    candidates_by_task: dict[str, list[tuple[Path, list[dict[str, Any]], int]]] = (
+        defaultdict(list)
     )
     for jsonl_file in sorted(raw_dir.glob("*.jsonl")):
         task_id = jsonl_file.stem.split("_202")[0]  # strip timestamp
@@ -191,7 +194,7 @@ def convert_all(results_path: Path | None = None):
     # Also write in ShareGPT format (common for Unsloth)
     sharegpt = []
     for conv in all_conversations:
-        sharegpt_conv = {"conversations": []}
+        sharegpt_conv: dict[str, list[dict[str, Any]]] = {"conversations": []}
         for turn in conv["conversations"]:
             role_map = {"system": "system", "user": "human", "assistant": "gpt"}
             sharegpt_conv["conversations"].append(

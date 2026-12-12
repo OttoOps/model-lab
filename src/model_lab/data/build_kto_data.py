@@ -32,7 +32,7 @@ from typing import Any
 
 import model_lab.eval.eval_degradation as ed  # noqa: E402
 from model_lab.data.mine_stutter_pairs import has_stutter, synthesize_stutter  # noqa: E402
-from model_lab.rlm.convert_to_dpo import (  # type: ignore[attr-defined]  # noqa: E402  # convert_to_dpo re-exports prehend's name implicitly
+from model_lab.rlm.convert_to_dpo import (  # noqa: E402
     RLM_SYSTEM_PROMPT,
     extract_task_id,
     load_trajectory,

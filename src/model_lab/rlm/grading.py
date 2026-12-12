@@ -22,7 +22,9 @@ in response[:200]` check fell into:
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 JUDGE_CACHE_PATH = Path("trajectories/judge_cache.json")
 
@@ -111,15 +113,15 @@ def _cache_key(task_id: str, expected: str, answer: str) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _load_cache(path: Path) -> dict:
+def _load_cache(path: Path) -> dict[str, bool]:
     try:
         with open(path) as f:
-            return json.load(f)
+            return cast(dict[str, bool], json.load(f))
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
 
-def _save_cache(path: Path, cache: dict) -> None:
+def _save_cache(path: Path, cache: dict[str, bool]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w") as f:
         json.dump(cache, f, indent=2)
@@ -130,7 +132,7 @@ def grade_answer(
     query: str | None,
     expected: str | None,
     response: str | None,
-    judge_fn=None,
+    judge_fn: Callable[[str, str, str], bool | None] | None = None,
     cache_path: Path = JUDGE_CACHE_PATH,
 ) -> bool | None:
     """Category-aware grader.
@@ -150,7 +152,7 @@ def grade_answer(
     answer = _extract_answer(response)
     if normalize_match(expected, answer):
         return True
-    key = _cache_key(task_id, expected, answer)
+    key = _cache_key(cast(str, task_id), expected, answer)
     cache = _load_cache(cache_path)
     if key in cache:
         return cache[key]

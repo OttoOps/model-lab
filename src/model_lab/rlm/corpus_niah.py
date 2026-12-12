@@ -19,6 +19,8 @@ Outcome (per task, infra excluded by the caller):
 """
 
 import re
+from collections.abc import Mapping, Sequence
+from typing import Any, Protocol, overload
 
 from model_lab.rlm.grading import grade
 
@@ -38,24 +40,31 @@ _REFUSAL = re.compile(
 )
 
 
-class TrackedDocs(dict):
+class TrackedDocs(dict[str, str]):
     """doc id -> text that records key access in order (the grounding ground truth).
     Records docs[id] and docs.get(id); items()/values()/iteration do not record."""
 
-    def __init__(self, data):
+    def __init__(self, data: Mapping[str, str]) -> None:
         super().__init__(data)
         self.accessed: list[str] = []
 
-    def _record(self, key):
+    def _record(self, key: str) -> None:
         if key not in self.accessed:
             self.accessed.append(key)
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: str) -> str:
         v = super().__getitem__(key)
         self._record(key)
         return v
 
-    def get(self, key, default=None):
+    @overload
+    def get(self, key: str, default: None = None) -> str | None: ...
+    @overload
+    def get(self, key: str, default: str) -> str: ...
+    @overload
+    def get[T](self, key: str, default: T) -> str | T: ...
+
+    def get[T](self, key: str, default: T | None = None) -> str | T | None:
         if key in self:
             self._record(key)
         return super().get(key, default)
@@ -88,14 +97,24 @@ def _snippets(body: str, terms: list[str], limit: int) -> list[str]:
     return out
 
 
+class FindFn(Protocol):
+    def __call__(
+        self, query: str, limit: int | None = None
+    ) -> list[dict[str, Any]]: ...
+
+
 def build_find(
-    manifest, docs: TrackedDocs, *, default_limit: int = 8, snippet_lines: int = 3
-):
+    manifest: Sequence[Mapping[str, Any]],
+    docs: TrackedDocs,
+    *,
+    default_limit: int = 8,
+    snippet_lines: int = 3,
+) -> FindFn:
     """Literal grep over doc bodies; records surfaced ids as read so a citation /
     the grounding flag reflect the retrieval."""
     titles = {r["id"]: r.get("title", "") for r in manifest}
 
-    def find(query: str, limit: int | None = None) -> list[dict]:
+    def find(query: str, limit: int | None = None) -> list[dict[str, Any]]:
         terms = [t for t in str(query).lower().split() if t]
         if not terms:
             return []
@@ -126,7 +145,7 @@ def build_find(
     return find
 
 
-def _catalog(manifest) -> str:
+def _catalog(manifest: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join(
         f"[{r['id']}] {r.get('title', '')} ({r.get('char_count', '?')} chars): "
         f"{r.get('summary', '')}"
@@ -167,7 +186,7 @@ _STRAT_STEER = (
 )
 
 
-def render_briefing(manifest, arm: str) -> str:
+def render_briefing(manifest: Sequence[Mapping[str, Any]], arm: str) -> str:
     if arm not in ARMS:
         raise ValueError(f"unknown arm {arm!r}; expected one of {ARMS}")
     tools = _TOOLS_NONE if arm == "find_off" else _TOOLS_FIND
@@ -179,7 +198,9 @@ def render_briefing(manifest, arm: str) -> str:
     return _BASE.format(tools=tools, strategy=strategy, catalog=_catalog(manifest))
 
 
-def build_corpus_tools(corpus: dict, arm: str):
+def build_corpus_tools(
+    corpus: Mapping[str, Any], arm: str
+) -> tuple[dict[str, dict[str, Any]], list[str], str]:
     """Return (custom_tools, accessed_list, briefing) for the prehend Harness/SRLM.
     accessed_list is the live list TrackedDocs appends to - read it after the run
     for the grounding flag."""
@@ -203,7 +224,9 @@ def build_corpus_tools(corpus: dict, arm: str):
     return tools, docs.accessed, render_briefing(manifest, arm)
 
 
-def score_outcome(task: dict, response: str | None, accessed: list[str]) -> dict:
+def score_outcome(
+    task: Mapping[str, Any], response: str | None, accessed: list[str]
+) -> dict[str, Any]:
     """3-way outcome + grounding flag. Caller marks infra failures separately."""
     needle = task["needle"]
     grounded = needle["part_id"] in set(accessed)

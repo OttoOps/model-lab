@@ -10,9 +10,12 @@ finish=stop)."""
 
 import os
 import time
+from collections.abc import Mapping, Sequence
+from typing import Protocol
 
 import httpx
 from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
 
 from model_lab.rlm.grading_judge import judge as _judge
 
@@ -60,12 +63,53 @@ def ensure_loaded(
     raise TimeoutError(f"judge model {model} did not become ready within {timeout}s")
 
 
+class _Message(Protocol):
+    @property
+    def content(self) -> str | None: ...
+
+
+class _Choice(Protocol):
+    @property
+    def message(self) -> _Message: ...
+
+
+class _Completion(Protocol):
+    @property
+    def choices(self) -> Sequence[_Choice]: ...
+
+
+class _Completions(Protocol):
+    def create(
+        self,
+        *,
+        model: str,
+        messages: list[ChatCompletionMessageParam],
+        max_tokens: int,
+        temperature: float,
+        extra_body: Mapping[str, object],
+    ) -> _Completion: ...
+
+
+class _Chat(Protocol):
+    @property
+    def completions(self) -> _Completions: ...
+
+
+class JudgeClient(Protocol):
+    @property
+    def chat(self) -> _Chat: ...
+
+
+class JudgeFn(Protocol):
+    def __call__(self, query: str, expected: str, answer: str) -> bool | None: ...
+
+
 def make_judge_fn(
     base_url: str | None = None,
     model: str = JUDGE_MODEL,
     wait_for_load: bool = True,
-    client=None,
-):
+    client: JudgeClient | None = None,
+) -> JudgeFn:
     """Return judge_fn(query, expected, answer) -> bool|None backed by the 26B CoT
     judge. Pass `client` (an OpenAI-like object) to inject a fake in tests; pass
     wait_for_load=False to skip the model-load wait."""
@@ -85,7 +129,7 @@ def make_judge_fn(
         )
         return resp.choices[0].message.content or ""
 
-    def judge_fn(query: str, expected: str, answer: str):
+    def judge_fn(query: str, expected: str, answer: str) -> bool | None:
         return _judge(query, expected, answer, complete)
 
     return judge_fn

@@ -24,7 +24,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from model_lab.rlm.convert_to_dpo import (  # type: ignore[attr-defined]  # convert_to_dpo re-exports prehend's name implicitly
+from model_lab.rlm.convert_to_dpo import (
     RLM_SYSTEM_PROMPT,
     _base_task_id,
     extract_task_id,

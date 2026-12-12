@@ -23,7 +23,7 @@ def check_answer(response: str, expected: str) -> bool:
     return exp in resp
 
 
-def evaluate(results_path: Path):
+def evaluate(results_path: Path) -> None:
     with open(results_path) as f:
         results = json.load(f)
 

@@ -15,8 +15,9 @@ Output format is compatible with Unsloth/TRL DPO training:
 import json
 import re
 from pathlib import Path
+from typing import Any
 
-from prehend.core.rlm import RLM_SYSTEM_PROMPT
+from prehend.core.rlm import RLM_SYSTEM_PROMPT as RLM_SYSTEM_PROMPT
 
 from model_lab.rlm.grading import grade_answer
 
@@ -31,7 +32,7 @@ def _base_task_id(task_id: str) -> str:
     return _CANDIDATE_RE.sub("", task_id)
 
 
-def _correct_ids(results_path: Path, resp_field: str, want_correct: bool) -> set:
+def _correct_ids(results_path: Path, resp_field: str, want_correct: bool) -> set[str]:
     """Task ids whose trajectory grades correct==want_correct, via the shared grader.
     resp_field is the response key in the records ('rlm_response' for generate,
     'response' for benchmark); expected is read from 'expected_answer' or 'expected'."""
@@ -54,7 +55,7 @@ def _correct_ids(results_path: Path, resp_field: str, want_correct: bool) -> set
     return out
 
 
-def load_trajectory(jsonl_path: Path) -> list[dict]:
+def load_trajectory(jsonl_path: Path) -> list[dict[str, Any]]:
     entries = []
     with open(jsonl_path) as f:
         for line in f:
@@ -70,7 +71,7 @@ def extract_task_id(filename: str) -> str:
     )
 
 
-def trajectory_to_turns(entries: list[dict]) -> list[dict] | None:
+def trajectory_to_turns(entries: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
     iterations = [e for e in entries if "prompt" in e and "response" in e]
     if not iterations:
         return None
@@ -116,10 +117,10 @@ def trajectory_to_turns(entries: list[dict]) -> list[dict] | None:
 def build_dpo_pairs(
     good_dir: Path,
     bad_dir: Path,
-    good_ok_ids: set | None = None,
-    bad_fail_ids: set | None = None,
+    good_ok_ids: set[str] | None = None,
+    bad_fail_ids: set[str] | None = None,
     max_rejected_chars: int | None = 20000,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     # chosen must be a CORRECT teacher trajectory; rejected must be an INCORRECT student
     # one. Without these filters, pairing by task_id alone mislabels student successes
     # as "rejected" and teacher failures as "chosen".
@@ -156,7 +157,7 @@ def build_dpo_pairs(
         # Check that good trajectory reaches a final answer. Old string-protocol
         # trajectories print a "FINAL" marker; the typed-tool orchestrator instead sets
         # answer['ready']=True.
-        def _has_final(turns):
+        def _has_final(turns: list[dict[str, Any]]) -> bool:
             return any(
                 ("FINAL" in t["content"])
                 or ("answer['ready']" in t["content"])
@@ -216,8 +217,8 @@ def build_dpo_pairs(
 
 def build_quality_pairs(
     good_dir: Path,
-    good_ok_ids: set | None = None,
-) -> list[dict]:
+    good_ok_ids: set[str] | None = None,
+) -> list[dict[str, Any]]:
     """Build DPO pairs from multi-candidate correct trajectories.
 
     For tasks with 2+ correct candidates, chosen = shortest trajectory,
@@ -275,7 +276,7 @@ def convert_dpo(
     good_dir: Path | None = None,
     max_rejected_chars: int | None = 20000,
     quality_pairs: bool = False,
-):
+) -> None:
     good_dir = good_dir or (TRAJECTORIES_DIR / "raw")
     bad_dir = bad_dir or (BENCHMARKS_DIR / "mit-oasys_rlm-qwen3-8b-v0.1" / "raw")
 

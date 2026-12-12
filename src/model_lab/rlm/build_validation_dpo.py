@@ -18,6 +18,7 @@ These pairs teach the model:
 import json
 import re
 from pathlib import Path
+from typing import Any, cast
 
 from prehend.core.rlm import RLM_SYSTEM_PROMPT
 
@@ -29,7 +30,7 @@ def extract_task_id(filename: str) -> str:
     return SUFFIX_RE.sub("", Path(filename).stem)
 
 
-def load_trajectory(path: Path) -> list[dict]:
+def load_trajectory(path: Path) -> list[dict[str, Any]]:
     entries = []
     with open(path) as f:
         for line in f:
@@ -38,9 +39,9 @@ def load_trajectory(path: Path) -> list[dict]:
     return entries
 
 
-def entries_to_turns(entries: list[dict]) -> list[dict]:
+def entries_to_turns(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Convert trajectory entries into chat turns."""
-    turns = []
+    turns: list[dict[str, Any]] = []
     for e in entries:
         if "response" not in e:
             continue
@@ -79,19 +80,19 @@ def entries_to_turns(entries: list[dict]) -> list[dict]:
     return turns
 
 
-def get_first_user_message(turns: list[dict]) -> str:
+def get_first_user_message(turns: list[dict[str, Any]]) -> str:
     """Extract the first user message (shared context) from turns."""
     for t in turns:
         if t["role"] == "user":
-            return t["content"]
+            return cast(str, t["content"])
     return ""
 
 
-def get_assistant_turns(turns: list[dict]) -> list[dict]:
+def get_assistant_turns(turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [t for t in turns if t["role"] == "assistant"]
 
 
-def make_prompt(turns: list[dict]) -> list[dict]:
+def make_prompt(turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Build the shared prompt (system + first user message)."""
     prompt = [{"role": "system", "content": RLM_SYSTEM_PROMPT}]
     for t in turns:
@@ -102,8 +103,8 @@ def make_prompt(turns: list[dict]) -> list[dict]:
 
 
 def build_full_trajectory_pairs(
-    good_trajectories: list, bad_trajectories: list
-) -> list[dict]:
+    good_trajectories: list[tuple[Path, str]], bad_trajectories: list[tuple[Path, str]]
+) -> list[dict[str, Any]]:
     """Type 1: Pair each bad trajectory with multiple good ones."""
     pairs = []
     for bad_path, bad_id in bad_trajectories:
@@ -143,8 +144,8 @@ def build_full_trajectory_pairs(
 
 
 def build_first_response_pairs(
-    good_trajectories: list, bad_trajectories: list
-) -> list[dict]:
+    good_trajectories: list[tuple[Path, str]], bad_trajectories: list[tuple[Path, str]]
+) -> list[dict[str, Any]]:
     """Type 2: Compare just the first assistant response (where strategy is chosen)."""
     pairs = []
     for bad_path, bad_id in bad_trajectories:
@@ -177,8 +178,8 @@ def build_first_response_pairs(
 
 
 def build_answer_submission_pairs(
-    good_trajectories: list, bad_trajectories: list
-) -> list[dict]:
+    good_trajectories: list[tuple[Path, str]], bad_trajectories: list[tuple[Path, str]]
+) -> list[dict[str, Any]]:
     """Type 3: For niah_018 pattern - found answer but didn't submit. Pair the moment of
     finding with immediate submission (chosen) vs continuing (rejected)."""
     pairs = []
@@ -252,8 +253,8 @@ def build_answer_submission_pairs(
 
 
 def build_cipher_vs_regex_pairs(
-    good_trajectories: list, bad_trajectories: list
-) -> list[dict]:
+    good_trajectories: list[tuple[Path, str]], bad_trajectories: list[tuple[Path, str]]
+) -> list[dict[str, Any]]:
     """Type 4: For niah_010 pattern - cipher assumption vs regex search.
     Pair cipher-attempting responses with regex-based responses."""
     pairs = []
@@ -314,8 +315,8 @@ def build_cipher_vs_regex_pairs(
 
 
 def build_single_vs_multi_block_pairs(
-    good_trajectories: list, bad_trajectories: list
-) -> list[dict]:
+    good_trajectories: list[tuple[Path, str]], bad_trajectories: list[tuple[Path, str]]
+) -> list[dict[str, Any]]:
     """Type 5: Single code block response vs multi-block response.
     Teaches the model to write one block at a time."""
     pairs = []
@@ -355,7 +356,7 @@ def build_single_vs_multi_block_pairs(
     return pairs
 
 
-def main():
+def main() -> None:
     raw_dir = TRAJECTORIES_DIR / "raw"
     results = json.load(open(TRAJECTORIES_DIR / "results" / "run_results.json"))  # noqa: SIM115  # close errors stay non-fatal until #13
 
@@ -375,7 +376,7 @@ def main():
             wrong_ids.add(tid)
 
     # Map task IDs to trajectory files
-    def find_trajectories(task_ids: set) -> list[tuple[Path, str]]:
+    def find_trajectories(task_ids: set[str]) -> list[tuple[Path, str]]:
         result = []
         for f in sorted(raw_dir.glob("*.jsonl")):
             tid = extract_task_id(f.name)
@@ -445,7 +446,7 @@ def main():
 
     # Summary by type
     print("\nPairs by type:")
-    by_type = {}
+    by_type: dict[str, int] = {}
     for p in all_pairs:
         t = p["type"]
         by_type[t] = by_type.get(t, 0) + 1

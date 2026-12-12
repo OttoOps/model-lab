@@ -26,8 +26,12 @@ import re
 import sys
 import threading
 import time
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from itertools import zip_longest
+from multiprocessing.connection import Connection
+from multiprocessing.context import ForkContext
 from pathlib import Path
+from typing import Any, cast
 
 from prehend import Defaults, Harness, MemoryConfig
 from prehend.logger import RLMLogger
@@ -76,7 +80,7 @@ def _push_eval_metrics(task_id: str) -> None:
 
 
 @contextlib.contextmanager
-def _eval_metrics_pusher(task_id: str):
+def _eval_metrics_pusher(task_id: str) -> Iterator[None]:
     """Push this task's metrics periodically while it runs, not just at the end.
 
     Each task runs in its own forked process that _run_tasks_parallel SIGKILLs
@@ -96,7 +100,7 @@ def _eval_metrics_pusher(task_id: str):
     interval = float(os.environ.get("PREHEND_PUSH_INTERVAL") or 15)
     stop = threading.Event()
 
-    def _loop():
+    def _loop() -> None:
         # Event.wait returns True the instant stop is set, else False on timeout
         # -> push. So a group lands every `interval`s until the task ends.
         while not stop.wait(interval):
@@ -116,7 +120,7 @@ TASKS_DIR = Path("tasks")
 RESULTS_DIR = Path("benchmarks")
 
 
-def _run_one_task(params: dict) -> dict:
+def _run_one_task(params: dict[str, Any]) -> dict[str, Any]:
     """Run a single task in its OWN process and return the result record.
 
     Solves via prehend.Harness, which handles context-length routing (direct LLM
@@ -220,6 +224,9 @@ def _run_one_task(params: dict) -> dict:
     # per-arm briefing instead of a single `context` string. corpus_accessed is the
     # live list TrackedDocs appends to - read after the solve for the grounding flag.
     is_corpus = task.get("type") == "corpus_niah"
+    custom_tools: dict[str, dict[str, Any]] | None
+    corpus_accessed: list[str] | None
+    corpus_context: str | None
     custom_tools = corpus_accessed = corpus_context = None
     if is_corpus:
         from model_lab.rlm import corpus_niah
@@ -279,7 +286,7 @@ def _run_one_task(params: dict) -> dict:
                 # the existing accuracy denominator still reads, with the richer
                 # outcome/grounded/refused recorded for the A/B comparison.
                 corpus_score = corpus_niah.score_outcome(
-                    task, response.response, corpus_accessed
+                    task, response.response, cast(list[str], corpus_accessed)
                 )
                 is_correct = corpus_score["outcome"] == "grounded_correct"
             else:
@@ -320,7 +327,7 @@ def _run_one_task(params: dict) -> dict:
                         "outcome": corpus_score["outcome"],
                         "grounded": corpus_score["grounded"],
                         "refused": corpus_score["refused"],
-                        "trace": list(corpus_accessed),
+                        "trace": list(cast(list[str], corpus_accessed)),
                     }
                 )
             return rec
@@ -335,7 +342,11 @@ def _run_one_task(params: dict) -> dict:
         }
 
 
-def _worker_entry(conn, worker, params) -> None:
+def _worker_entry(
+    conn: Connection,
+    worker: Callable[[dict[str, Any]], dict[str, Any]],
+    params: dict[str, Any],
+) -> None:
     """Run `worker(params)` and send the result record over the pipe. _run_one_task
     catches its own exceptions, but guard the send-side too so a crash here can never
     leave the parent waiting."""
@@ -380,14 +391,14 @@ def _worker_entry(conn, worker, params) -> None:
 
 
 def _run_tasks_parallel(
-    pending,
-    common,
-    concurrency,
-    hard_timeout,
-    worker=_run_one_task,
-    ctx=None,
+    pending: Iterable[tuple[int, dict[str, Any]]],
+    common: Mapping[str, Any],
+    concurrency: int,
+    hard_timeout: float,
+    worker: Callable[[dict[str, Any]], dict[str, Any]] = _run_one_task,
+    ctx: ForkContext | None = None,
     poll: float = 0.5,
-):
+) -> Iterator[dict[str, Any]]:
     """Run each (idx, task) in `pending` in its OWN process, up to `concurrency` at a
     time, yielding each result record as it completes.
 
@@ -403,7 +414,7 @@ def _run_tasks_parallel(
     ctx = ctx or mp.get_context("fork")
     it = iter(pending)
 
-    def spawn(item):
+    def spawn(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
         i, task = item
         parent_conn, child_conn = ctx.Pipe(duplex=False)
         params = {**common, "task": task, "idx": i}
@@ -419,7 +430,7 @@ def _run_tasks_parallel(
             "start": time.time(),
         }
 
-    active = []
+    active: list[dict[str, Any]] = []
     for _ in range(max(1, concurrency)):
         nxt = next(it, None)
         if nxt is None:
@@ -501,7 +512,7 @@ def results_slug(
 
 def load_tasks(
     filter_type: str | None = None, tasks_dir: Path | None = None
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     tasks = []
     for task_file in sorted((tasks_dir or TASKS_DIR).glob("*.json")):
         if filter_type and filter_type not in task_file.stem:
@@ -518,7 +529,7 @@ def load_tasks(
     return tasks
 
 
-def interleave_by_family(tasks: list[dict]) -> list[dict]:
+def interleave_by_family(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Round-robin across task families (id prefix before the trailing _NNN).
 
     Task files load family-sorted, so at concurrency N all N workers used to
@@ -527,11 +538,11 @@ def interleave_by_family(tasks: list[dict]) -> list[dict]:
     per-task timeout. Interleaving pairs heavy tasks with light ones instead.
     Deterministic, and resume-safe because completed ids are skipped by id.
     """
-    groups: dict[str, list[dict]] = {}
+    groups: dict[str, list[dict[str, Any]]] = {}
     for t in tasks:
         fam = t["id"].rsplit("_", 1)[0]
         groups.setdefault(fam, []).append(t)
-    out = []
+    out: list[dict[str, Any]] = []
     for batch in zip_longest(*groups.values()):
         out.extend(t for t in batch if t is not None)
     return out
@@ -641,7 +652,7 @@ def run_benchmark(
     context_signature: bool = False,
     freeze_retrieval: bool = False,
     arm: str | None = None,
-):
+) -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     tasks = load_tasks(filter_type, tasks_dir)
@@ -782,7 +793,7 @@ def run_benchmark(
     _print_summary(model_name, results, results_path, correct, failed, timed_out)
 
 
-def summarize_accuracy(results: list) -> dict:
+def summarize_accuracy(results: list[dict[str, Any]]) -> dict[str, float]:
     """Honest denominator: every attempted task counts, and infra-failures (timeout /
     ctx overflow / worker crash) are reported SEPARATELY from genuine wrong answers -
     never folded into accuracy and never dropped from the denominator (the CPT-v2 "97.5%
@@ -791,7 +802,7 @@ def summarize_accuracy(results: list) -> dict:
     Operates on the real result record shape: {"correct": bool|None, "error": str?}.
     """
 
-    def is_infra(r):
+    def is_infra(r: Mapping[str, Any]) -> bool:
         err = (r.get("error") or "").lower()
         return bool(err) and (
             "timeout" in err or "overflow" in err or "crash" in err or "context" in err
@@ -813,7 +824,14 @@ def summarize_accuracy(results: list) -> dict:
     }
 
 
-def _print_summary(model_name, results, results_path, correct, failed, timed_out):
+def _print_summary(
+    model_name: str,
+    results: list[dict[str, Any]],
+    results_path: Path,
+    correct: int,
+    failed: int,
+    timed_out: int,
+) -> None:
     s = summarize_accuracy(results)
     total = s["attempted"]
     print(f"\n{'=' * 50}")
@@ -832,7 +850,7 @@ def _print_summary(model_name, results, results_path, correct, failed, timed_out
         "[timeout/ctx-ovf/crash, NOT scored as wrong]"
     )
 
-    by_type = {}
+    by_type: dict[str, dict[str, float]] = {}
     for r in results:
         t = r.get("type", "unknown")
         by_type.setdefault(t, {"correct": 0, "total": 0, "time": 0})
