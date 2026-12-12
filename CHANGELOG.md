@@ -23,9 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `build_v05_dataset` and `mine_stutter_pairs` now fail when closing a file
   fails, such as `ENOSPC` on a full disk. Before, they printed an
   ignored-exception warning and exited 0, so a pair file or the
-  `build_confab_negatives` burned-code list could be left truncated, and
-  `build_confab_negatives` and `build_corrected_kto` never closed their
-  `--log` file and could lose its end.
+  `build_confab_negatives` burned-code list could be left truncated.
+  `build_confab_negatives` and `build_corrected_kto` now also close their
+  `--log` file when the run ends, and fail if that close fails.
 
 ## [0.1.1] - 2026-12-10
 
