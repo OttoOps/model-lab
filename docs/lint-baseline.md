@@ -22,6 +22,10 @@ not install: the GPU and training stack (`torch`, `transformers`, `trl`,
 It is not part of the baseline, because the code that imports those packages is
 still checked, and the imports type as `Any`.
 
+A third override does the same for `prehend`. CI installs it, but it ships no
+`py.typed` marker, so mypy will not read its annotations and its imports type
+as `Any` too.
+
 `ruff format` also formats the Python blocks in Markdown files. A block that
 holds a fragment, such as indented method bodies or keyword arguments cut from
 a call, sits between `<!-- fmt: off -->` and `<!-- fmt: on -->` so the

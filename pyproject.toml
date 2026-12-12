@@ -650,3 +650,7 @@ module = [
     "voxcpm.*",
 ]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["prehend.*"]
+ignore_missing_imports = true

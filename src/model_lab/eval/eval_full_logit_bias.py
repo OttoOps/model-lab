@@ -75,7 +75,7 @@ def main() -> None:
         if raw_src.exists():
             shutil.copytree(str(raw_src), str(raw_dst), dirs_exist_ok=True)
 
-    from prehend import RLM  # type: ignore[import-untyped]  # prehend ships no py.typed; the model_lab.rlm PR settles it for every import
+    from prehend import RLM
 
     _orig_init = RLM.__init__
 
