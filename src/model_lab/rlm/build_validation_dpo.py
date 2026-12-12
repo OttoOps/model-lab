@@ -179,8 +179,8 @@ def build_first_response_pairs(
 def build_answer_submission_pairs(
     good_trajectories: list, bad_trajectories: list
 ) -> list[dict]:
-    """Type 3: For niah_018 pattern - found answer but didn't submit.
-    Pair the moment of finding with immediate submission (chosen) vs continuing (rejected)."""
+    """Type 3: For niah_018 pattern - found answer but didn't submit. Pair the moment of
+    finding with immediate submission (chosen) vs continuing (rejected)."""
     pairs = []
 
     for bad_path, bad_id in bad_trajectories:
@@ -236,7 +236,7 @@ def build_answer_submission_pairs(
                 if user_count > found_answer_idx:
                     break
 
-        for good_path, good_id in good_trajectories[:3]:
+        for _good_path, _good_id in good_trajectories[:3]:
             pairs.append(
                 {
                     "type": "answer_submission",
@@ -357,7 +357,7 @@ def build_single_vs_multi_block_pairs(
 
 def main():
     raw_dir = TRAJECTORIES_DIR / "raw"
-    results = json.load(open(TRAJECTORIES_DIR / "results" / "run_results.json"))
+    results = json.load(open(TRAJECTORIES_DIR / "results" / "run_results.json"))  # noqa: SIM115  # close errors stay non-fatal until #13
 
     success_ids = set()
     fail_ids = set()

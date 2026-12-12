@@ -2,20 +2,21 @@
 Shared correctness grader for RLM trajectories.
 
 One grader, used by generate.py (to stamp `correct` on each result at generation time),
-src/model_lab/eval/detect_drift.py (classification), and src/model_lab/eval/score_results.py (backfill) so the three
-never disagree.
+src/model_lab/eval/detect_drift.py (classification), and
+src/model_lab/eval/score_results.py (backfill) so the three never disagree.
 
-Semantics: an answer is correct when the expected phrase appears in the response head as a
-whole token. This is deliberately loose (the orchestrator leads with the answer phrase, grader
-checks the head) but fixes the substring trap that the old `expected[:40] in response[:200]`
-check fell into:
+Semantics: an answer is correct when the expected phrase appears in the response head as
+a whole token. This is deliberately loose (the orchestrator leads with the answer
+phrase, grader checks the head) but fixes the substring trap that the old `expected[:40]
+in response[:200]` check fell into:
 
-- "compliant" is a substring of "non-compliant". A word-boundary match still matches the inner
-  "compliant" inside "non-compliant" (the hyphen is a boundary), so we additionally strip any
-  `non-<label>` negation before accepting a positive label. Expected "compliant" vs a response
-  of "non-compliant" now grades WRONG, as it should; "non-compliant" vs "non-compliant" grades
-  right.
-- digit answers ("7") no longer match inside larger numbers ("17") because `\b` bounds them.
+- "compliant" is a substring of "non-compliant". A word-boundary match still matches the
+  inner "compliant" inside "non-compliant" (the hyphen is a boundary), so we
+  additionally strip any `non-<label>` negation before accepting a positive label.
+  Expected "compliant" vs a response of "non-compliant" now grades WRONG, as it should;
+  "non-compliant" vs "non-compliant" grades right.
+- digit answers ("7") no longer match inside larger numbers ("17") because `\b` bounds
+  them.
 """
 
 import hashlib
@@ -29,24 +30,26 @@ _HEAD = 200  # only the response head is inspected; the answer is expected to le
 
 
 def grade(expected: str | None, response: str | None) -> bool | None:
-    """True/False correctness, or None when there is no ground truth to grade against."""
+    """True/False correctness, or None when there is no ground truth to grade
+    against."""
     exp = (expected or "").strip().lower()
     if not exp:
         return None
     head = (response or "").strip().lower()[:_HEAD]
     pat = r"\b" + re.escape(exp) + r"\b"
     if re.search(pat, head):
-        # Negation guard: a positive label must not be matched only as the tail of a "non-<label>"
-        # negation (the classic compliant / non-compliant collision).
+        # Negation guard: a positive label must not be matched only as the tail of a
+        # "non-<label>" negation (the classic compliant / non-compliant collision).
         if not exp.startswith("non"):
             neg = r"non[\s-]?" + re.escape(exp) + r"\b"
             if re.search(neg, head):
                 cleaned = re.sub(neg, " ", head)
                 return bool(re.search(pat, cleaned))
         return True
-    # Multi-word free-text answers may be reformatted; fall back to a loose head substring there.
-    # Single tokens (labels like "positive", numbers like "7") rely on the word-boundary match
-    # ONLY - a loose substring would let "7" match inside "17" and reinflate the count tasks.
+    # Multi-word free-text answers may be reformatted; fall back to a loose head
+    # substring there. Single tokens (labels like "positive", numbers like "7") rely on
+    # the word-boundary match ONLY - a loose substring would let "7" match inside "17"
+    # and reinflate the count tasks.
     if " " in exp:
         return exp[:40] in head
     return False
@@ -68,8 +71,8 @@ _NUM_WORDS = {
 
 
 def _extract_answer(response: str | None) -> str:
-    """Pull the answer out of a ```json {"answer": ...}``` wrapper if present, else the raw text.
-    Handles both quoted string values and bare numeric values."""
+    """Pull the answer out of a ```json {"answer": ...}``` wrapper if present, else the
+    raw text. Handles both quoted string values and bare numeric values."""
     s = (response or "").strip()
     m = re.search(r'"answer"\s*:\s*(?:"([^"]*)"|([^,}\n]+))', s, re.S)
     if m:
@@ -78,15 +81,17 @@ def _extract_answer(response: str | None) -> str:
 
 
 def _canon(s: str) -> str:
-    """Lowercase, strip punctuation to spaces, map number-words to digits, collapse whitespace."""
+    """Lowercase, strip punctuation to spaces, map number-words to digits, collapse
+    whitespace."""
     s = re.sub(r"[^a-z0-9 ]", " ", (s or "").lower())
     return " ".join(_NUM_WORDS.get(w, w) for w in s.split())
 
 
 def normalize_match(expected: str | None, answer: str | None) -> bool:
-    """Deterministic free-text match, deliberately CONSERVATIVE: only high-confidence matches
-    return True; ambiguous cases return False so they fall through to the judge. Used for the
-    realism (free-text) category where exact phrase-in-head is too strict."""
+    """Deterministic free-text match, deliberately CONSERVATIVE: only high-confidence
+    matches return True; ambiguous cases return False so they fall through to the judge.
+    Used for the realism (free-text) category where exact phrase-in-head is too
+    strict."""
     e, a = _canon(expected or ""), _canon(answer or "")
     if not e or not a:
         return False
@@ -95,12 +100,10 @@ def normalize_match(expected: str | None, answer: str | None) -> bool:
         return True
     if et.issubset(at):  # answer contains everything expected (answer is more verbose)
         return True
-    # answer is a shorter form of expected: trust only when expected adds at most one token
-    # (value + a single unit/descriptor, e.g. "90 days" vs "90", "3 units" vs "3"); larger gaps
-    # are ambiguous and go to the judge.
-    if at.issubset(et) and len(et) - len(at) <= 1:
-        return True
-    return False
+    # answer is a shorter form of expected: trust only when expected adds at most one
+    # token (value + a single unit/descriptor, e.g. "90 days" vs "90", "3 units" vs
+    # "3"); larger gaps are ambiguous and go to the judge.
+    return at.issubset(et) and len(et) - len(at) <= 1
 
 
 def _cache_key(task_id: str, expected: str, answer: str) -> str:
@@ -132,11 +135,12 @@ def grade_answer(
 ) -> bool | None:
     """Category-aware grader.
 
-    Non-realism task ids use the exact-phrase `grade`. `realism_*` (free-text) uses a hybrid:
-    deterministic `normalize_match` first, then a cache-first lookup, then `judge_fn` (the 26B CoT
-    judge) on a miss. `judge_fn(query, expected, answer) -> bool|None`; on judge error or a None
-    verdict, returns the deterministic result (which is False here, since normalize_match already
-    failed); None verdicts are not cached.
+    Non-realism task ids use the exact-phrase `grade`. `realism_*` (free-text) uses a
+    hybrid:
+    deterministic `normalize_match` first, then a cache-first lookup, then `judge_fn`
+    (the 26B CoT judge) on a miss. `judge_fn(query, expected, answer) -> bool|None`; on
+    judge error or a None verdict, returns the deterministic result (which is False
+    here, since normalize_match already failed); None verdicts are not cached.
     """
     cache_path = Path(cache_path)
     if not (task_id or "").startswith("realism_"):

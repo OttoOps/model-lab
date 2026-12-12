@@ -84,41 +84,6 @@ select = [
 
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [tool.ruff.lint.per-file-ignores]
-"src/model_lab/rlm/benchmark.py" = [
-    "E501",
-    "F541",
-    "SIM105",
-    "SIM113",
-]
-"src/model_lab/rlm/build_format_dpo.py" = [
-    "E501",
-    "E702",
-    "E741",
-    "I001",
-]
-"src/model_lab/rlm/build_validation_dpo.py" = [
-    "B007",
-    "E501",
-    "SIM115",
-]
-"src/model_lab/rlm/convert_to_dpo.py" = [
-    "E501",
-    "SIM115",
-]
-"src/model_lab/rlm/convert_to_sft.py" = [
-    "B007",
-    "E501",
-]
-"src/model_lab/rlm/corpus_niah.py" = [
-    "E501",
-]
-"src/model_lab/rlm/evaluate.py" = [
-    "E501",
-]
-"src/model_lab/rlm/fix_trajectories.py" = [
-    "E501",
-    "F541",
-]
 "src/model_lab/gemma4_moe_fused/__init__.py" = [
     "E501",
 ]
@@ -209,28 +174,6 @@ select = [
     "E501",
     "I001",
     "SIM115",
-]
-"src/model_lab/rlm/generate.py" = [
-    "E402",
-    "E501",
-    "I001",
-]
-"src/model_lab/rlm/grading.py" = [
-    "E501",
-    "SIM103",
-]
-"src/model_lab/rlm/grading_judge.py" = [
-    "E501",
-]
-"src/model_lab/rlm/judge_client.py" = [
-    "E501",
-]
-"src/model_lab/rlm/main.py" = [
-    "E501",
-    "I001",
-]
-"src/model_lab/rlm/mapreduce.py" = [
-    "E501",
 ]
 "src/model_lab/qwen35_moe_fused/__init__.py" = [
     "E501",
@@ -333,11 +276,6 @@ select = [
     "I001",
     "UP006",
     "UP035",
-]
-"src/model_lab/rlm/api_smoke.py" = [
-    "E501",
-    "F401",
-    "I001",
 ]
 "tests/conftest.py" = [
     "E501",

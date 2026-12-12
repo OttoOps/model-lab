@@ -1,9 +1,12 @@
-"""Builds the 26B chain-of-thought judge used by grade_answer for free-text (realism) answers.
+"""Builds the 26B chain-of-thought judge used by grade_answer for free-text (realism)
+answers.
 
-Wiring confirmed empirically 2026-06-01 (see docs/design/specs/2026-06-01-realism-grading-judge-design.md):
+Wiring confirmed empirically 2026-06-01 (see
+docs/design/specs/2026-06-01-realism-grading-judge-design.md):
 the 26B's CoT lands in a separate reasoning_content channel, so `content` is the clean
 'VERDICT: YES/NO'; enable_thinking is the same chat_template_kwargs knob mapreduce.py
-use with False. max_tokens=2048 holds reasoning + verdict (probe used 254, finish=stop)."""
+use with False. max_tokens=2048 holds reasoning + verdict (probe used 254,
+finish=stop)."""
 
 import os
 import time
@@ -27,11 +30,13 @@ def ensure_loaded(
     try:
         resp = httpx.post(f"{root}/models/load", json={"model": model}, timeout=60.0)
         if resp.status_code >= 400:
-            # Non-2xx is not fatal: the model may already be loaded (redundant load on a re-run),
-            # or the id may be wrong - the poll loop below is the real readiness gate and will time
-            # out with a clear error if the model never serves.
+            # Non-2xx is not fatal: the model may already be loaded (redundant load on a
+            # re-run), or the id may be wrong - the poll loop below is the real
+            # readiness gate and will time out with a clear error if the model never
+            # serves.
             print(
-                f"[judge_client] /models/load returned {resp.status_code}: {resp.text[:200]} (continuing to poll)"
+                f"[judge_client] /models/load returned {resp.status_code}: "
+                f"{resp.text[:200]} (continuing to poll)"
             )
     except httpx.HTTPError as e:
         print(f"[judge_client] /models/load request failed: {e} (continuing to poll)")
@@ -61,9 +66,9 @@ def make_judge_fn(
     wait_for_load: bool = True,
     client=None,
 ):
-    """Return judge_fn(query, expected, answer) -> bool|None backed by the 26B CoT judge.
-    Pass `client` (an OpenAI-like object) to inject a fake in tests; pass wait_for_load=False to skip
-    the model-load wait."""
+    """Return judge_fn(query, expected, answer) -> bool|None backed by the 26B CoT
+    judge. Pass `client` (an OpenAI-like object) to inject a fake in tests; pass
+    wait_for_load=False to skip the model-load wait."""
     base_url = base_url or os.getenv("TEACHER_BASE_URL") or "http://localhost:8080/v1"
     if wait_for_load and client is None:
         ensure_loaded(base_url, model)
