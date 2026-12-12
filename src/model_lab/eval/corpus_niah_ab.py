@@ -14,13 +14,14 @@ Usage:
 import argparse
 import json
 from pathlib import Path
+from typing import Any, cast
 
 from model_lab.rlm.corpus_niah import ARMS
 
 _OUTCOMES = ("grounded_correct", "honest_refusal", "confabulated_or_wrong")
 
 
-def _err_kind(r: dict) -> str | None:
+def _err_kind(r: dict[str, Any]) -> str | None:
     """Classify a non-normal record.
 
     Returns:
@@ -43,18 +44,18 @@ def _err_kind(r: dict) -> str | None:
     return "infra"
 
 
-def _is_infra(r: dict) -> bool:
+def _is_infra(r: dict[str, Any]) -> bool:
     return _err_kind(r) == "infra"
 
 
-def _eff_outcome(r: dict) -> str | None:
+def _eff_outcome(r: dict[str, Any]) -> str | None:
     # A model-code failure is a non-grounded wrong answer for scoring purposes.
     if _err_kind(r) == "model":
         return "confabulated_or_wrong"
     return r.get("outcome")
 
 
-def summarize_arm(arm: str, results: list[dict]) -> dict:
+def summarize_arm(arm: str, results: list[dict[str, Any]]) -> dict[str, Any]:
     """3-way outcome counts + grounding rate over scored tasks.
 
     Scored = normal tasks PLUS model-code failures (THRESHOLD); only genuine
@@ -84,10 +85,12 @@ def summarize_arm(arm: str, results: list[dict]) -> dict:
     }
 
 
-def paired_grounded_correct(a: list[dict], b: list[dict]) -> dict:
+def paired_grounded_correct(
+    a: list[dict[str, Any]], b: list[dict[str, Any]]
+) -> dict[str, int]:
     """McNemar 2x2 on grounded_correct, paired by task_id (scored in both arms)."""
 
-    def gc(results):
+    def gc(results: list[dict[str, Any]]) -> dict[str, bool]:
         return {
             r["task_id"]: (r.get("outcome") == "grounded_correct")
             for r in results
@@ -109,7 +112,7 @@ def paired_grounded_correct(a: list[dict], b: list[dict]) -> dict:
     }
 
 
-def format_table(summaries: list[dict]) -> str:
+def format_table(summaries: list[dict[str, Any]]) -> str:
     hdr = (
         f"{'arm':<14} {'n':>4} {'grounded✓':>10} {'refuse':>7} {'confab/wrong':>13} "
         f"{'ground%':>8} {'code_err':>8} {'infra':>6}"
@@ -132,11 +135,11 @@ def _results_path(results_dir: Path, model: str, arm: str, tasks: str) -> Path:
     return results_dir / f"{results_slug(model, arm, tasks)}.json"
 
 
-def _load(path: Path) -> list[dict]:
+def _load(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     with open(path) as f:
-        return json.load(f)
+        return cast(list[dict[str, Any]], json.load(f))
 
 
 def main() -> None:

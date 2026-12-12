@@ -37,6 +37,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from model_lab.eval.score_gold_accuracy import answer_matches
 from model_lab.rlm.judge_client import make_judge_fn
@@ -66,6 +67,8 @@ def main() -> None:
 
     judge_fn = make_judge_fn(args.base_url) if args.base_url else make_judge_fn()
 
+    tail: list[tuple[int, dict[str, Any], str, bool | None]]
+    checkable: list[tuple[int, dict[str, Any], str, bool | None]]
     tail, checkable = [], []
     for i, row in enumerate(rows):
         ask = asks[i // reps] if reps else asks[i]

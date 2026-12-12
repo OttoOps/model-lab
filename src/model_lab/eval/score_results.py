@@ -14,6 +14,7 @@ import argparse
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from model_lab.rlm.grading import grade_answer
 
@@ -39,7 +40,7 @@ def main() -> None:
     results = json.load(open(RESULTS_PATH))  # noqa: SIM115  # close errors stay non-fatal until #10
 
     # Dedup by task_id, keeping the latest entry (results are appended in run order).
-    by_id: dict[str, dict] = {}
+    by_id: dict[str, dict[str, Any]] = {}
     for r in results:
         tid = r.get("task_id")
         if tid:
@@ -53,7 +54,7 @@ def main() -> None:
         judge_fn = make_judge_fn()
 
     graded = []
-    buckets: Counter = Counter()
+    buckets: Counter[tuple[str, bool | None]] = Counter()
     for tid in sorted(by_id):
         r = by_id[tid]
         resp = r.get("rlm_response") or r.get("error") or ""

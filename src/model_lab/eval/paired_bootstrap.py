@@ -23,11 +23,13 @@ import argparse
 import json
 import random
 import statistics as st
+from collections.abc import Mapping
+from typing import Any
 
 from model_lab.eval.score_gold_accuracy import answer_matches, base_doc
 
 
-def cluster_key(ask: dict, index: int):
+def cluster_key(ask: dict[str, Any], index: int) -> str | int:
     """The independent unit to resample.
 
     v2 asks the SAME fact twice - once in the document's terminology, once paraphrased -
@@ -39,7 +41,9 @@ def cluster_key(ask: dict, index: int):
     return ask.get("fact_id") or index
 
 
-def per_ask_rates(artifact: dict, asks: list) -> dict:
+def per_ask_rates(
+    artifact: dict[str, Any], asks: list[dict[str, Any]]
+) -> dict[str, dict[int, float]]:
     """{metric: {ask_index: rate}}.
 
     Reps averaged within an ask; uncovered asks excluded.
@@ -50,7 +54,11 @@ def per_ask_rates(artifact: dict, asks: list) -> dict:
         f"{len(rows)} rows not divisible by {len(asks)} asks"
     )
 
-    out: dict = {"gold_recall": {}, "gold_exact": {}, "answer_match": {}}
+    out: dict[str, dict[int, float]] = {
+        "gold_recall": {},
+        "gold_exact": {},
+        "answer_match": {},
+    }
     for ai, ask in enumerate(asks):
         if not ask["covered"]:
             continue
@@ -75,8 +83,12 @@ def per_ask_rates(artifact: dict, asks: list) -> dict:
 
 
 def bootstrap_diff(
-    a: dict, b: dict, resamples: int, seed: int, clusters: dict | None = None
-) -> dict:
+    a: Mapping[int, float],
+    b: Mapping[int, float],
+    resamples: int,
+    seed: int,
+    clusters: Mapping[int, str | int] | None = None,
+) -> dict[str, Any]:
     """95% percentile CI of mean(A) - mean(B), resampling CLUSTERS with replacement.
 
     A cluster is the independent unit: one fact in v2 (its verbatim and paraphrase asks
@@ -87,7 +99,7 @@ def bootstrap_diff(
     shared = sorted(set(a) & set(b))
     if not shared:
         return {}
-    groups: dict = {}
+    groups: dict[str | int, list[float]] = {}
     for i in shared:
         groups.setdefault((clusters or {}).get(i, i), []).append(a[i] - b[i])
     keys = sorted(groups, key=str)
