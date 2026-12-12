@@ -59,7 +59,9 @@ def load_correctness() -> dict[str, tuple[str, str]]:
     out: dict[str, tuple[str, str]] = {}
     if not RESULTS_PATH.exists():
         return out
-    for r in json.load(open(RESULTS_PATH)):  # noqa: SIM115  # close errors stay non-fatal until #10
+    with open(RESULTS_PATH) as f:
+        results = json.load(f)
+    for r in results:
         tid = r.get("task_id")
         if not tid:
             continue
@@ -178,7 +180,8 @@ def main() -> None:
     print(f"\n  {drifted}/{total} trajectories show sub-call drift")
 
     if args.json:
-        json.dump(rows, open(args.json, "w"), indent=2)  # noqa: SIM115  # close errors stay non-fatal until #10
+        with open(args.json, "w") as f:
+            json.dump(rows, f, indent=2)
         print(f"\nWrote per-trajectory report to {args.json}")
 
 

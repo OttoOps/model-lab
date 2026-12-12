@@ -34,9 +34,11 @@ class McNemarResult(TypedDict):
 def gc_map(
     path: int | str | bytes | PathLike[str] | PathLike[bytes],
 ) -> dict[str, bool]:
+    with open(path) as f:
+        rows = json.load(f)
     return {
         r["task_id"]: (r.get("outcome") == "grounded_correct")
-        for r in json.load(open(path))
+        for r in rows
         if not _infra(r)
     }
 

@@ -65,7 +65,8 @@ def main() -> None:
     # benchmark.py's done_ids logic finds them. ---
     if slug_results.exists() and not model_results.exists():
         shutil.copy2(str(slug_results), str(model_results))
-        n = len(json.load(open(slug_results)))  # noqa: SIM115  # close errors stay non-fatal until #10
+        with open(slug_results) as fh:
+            n = len(json.load(fh))
         print(f"Resuming: {n} prior results loaded from {slug_results}")
     if slug_dir.exists() and not model_dir.exists():
         model_dir.mkdir(parents=True, exist_ok=True)
@@ -116,13 +117,14 @@ def main() -> None:
     tool_call_tasks = []
     if raw_dir.exists():
         for logf in raw_dir.glob("*.jsonl"):
-            for line in open(logf):  # noqa: SIM115  # close errors stay non-fatal until #10
-                rec = json.loads(line)
-                if rec.get("type") == "iteration" and "<|tool_call>" in (
-                    rec.get("response") or ""
-                ):
-                    tool_call_tasks.append(logf.stem)
-                    break
+            with open(logf) as fh:
+                for line in fh:
+                    rec = json.loads(line)
+                    if rec.get("type") == "iteration" and "<|tool_call>" in (
+                        rec.get("response") or ""
+                    ):
+                        tool_call_tasks.append(logf.stem)
+                        break
     if tool_call_tasks:
         print(f"\nWARN: {len(tool_call_tasks)} tasks produced <|tool_call>:")
         for t in tool_call_tasks:

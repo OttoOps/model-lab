@@ -24,6 +24,17 @@ from model_lab.data import (
     build_v05_dataset,
     mine_stutter_pairs,
 )
+from model_lab.eval import (
+    detect_drift,
+    eval_degradation,
+    eval_full_logit_bias,
+    eval_logit_bias_smoke,
+    mcnemar_models,
+    paired_bootstrap,
+    score_gold_accuracy,
+    score_results,
+    v05_gate_verdict,
+)
 from model_lab.opsd import gen_traj, killtest
 from model_lab.tasks import augment_tasks
 
@@ -490,3 +501,228 @@ def test_build_v05_dataset_raises_close_error_on_read(
     _fail_close_on(monkeypatch, build_v05_dataset, tmp_path / name, "r")
     with pytest.raises(OSError, match="injected close error"):
         build_v05_dataset.main()
+
+
+_RESULT_ROWS = [
+    {"task_id": "policy_002", "expected_answer": "no", "rlm_response": "yes"},
+    {"task_id": "policy_001", "expected_answer": "yes", "rlm_response": "stale"},
+    {"task_id": "policy_001", "expected_answer": "yes", "rlm_response": "yes"},
+]
+
+
+@pytest.fixture
+def run_results(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    path = tmp_path / "run_results.json"
+    path.write_text(json.dumps(_RESULT_ROWS))
+    monkeypatch.setattr(score_results, "RESULTS_PATH", path)
+    monkeypatch.setattr(sys, "argv", ["score_results", "--no-judge"])
+    return path
+
+
+@pytest.mark.parametrize("mode", ["r", "w"])
+def test_score_results_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, run_results: Path, mode: str
+) -> None:
+    _fail_close_on(monkeypatch, score_results, run_results, mode)
+    with pytest.raises(OSError, match="injected close error"):
+        score_results.main()
+
+
+def test_score_results_rewrites_results_in_place(run_results: Path) -> None:
+    score_results.main()
+    graded = [
+        {**_RESULT_ROWS[2], "correct": True},
+        {**_RESULT_ROWS[0], "correct": False},
+    ]
+    assert run_results.read_text() == json.dumps(graded, indent=2)
+
+
+@pytest.fixture
+def drift_inputs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    raw = tmp_path / "raw"
+    _write_jsonl(raw / "policy_001.jsonl", [{"type": "iteration"}])
+    results = tmp_path / "run_results.json"
+    results.write_text(json.dumps(_RESULT_ROWS))
+    monkeypatch.setattr(detect_drift, "RAW_DIR", raw)
+    monkeypatch.setattr(detect_drift, "RESULTS_PATH", results)
+    monkeypatch.setattr(
+        sys, "argv", ["detect_drift", "--json", str(tmp_path / "drift.json")]
+    )
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("name", "mode"), [("drift.json", "w"), ("run_results.json", "r")]
+)
+def test_detect_drift_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, drift_inputs: Path, name: str, mode: str
+) -> None:
+    _fail_close_on(monkeypatch, detect_drift, drift_inputs / name, mode)
+    with pytest.raises(OSError, match="injected close error"):
+        detect_drift.main()
+
+
+def test_eval_degradation_raises_close_error_on_write(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    out = tmp_path / "card.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "--raw", str(tmp_path), "--json", str(out), "--quiet"],
+    )
+    _fail_close_on(monkeypatch, eval_degradation, out, "w")
+    with pytest.raises(OSError, match="injected close error"):
+        eval_degradation.main()
+
+
+@pytest.fixture
+def gate_inputs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    pct = {
+        "ground_cite_pct": 70.0,
+        "refusal_correct_pct": 80.0,
+        "fabrication_pct": 0.0,
+        "degenerate_pct": 0.0,
+    }
+    (tmp_path / "eval.json").write_text(json.dumps({**pct, "rows": []}))
+    (tmp_path / "base.json").write_text(json.dumps(pct))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "x",
+            "--eval",
+            str(tmp_path / "eval.json"),
+            "--baseline",
+            str(tmp_path / "base.json"),
+        ],
+    )
+    return tmp_path
+
+
+@pytest.mark.parametrize("name", ["eval.json", "base.json"])
+def test_v05_gate_verdict_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, gate_inputs: Path, name: str
+) -> None:
+    _fail_close_on(monkeypatch, v05_gate_verdict, gate_inputs / name, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        v05_gate_verdict.main()
+
+
+def test_v05_strategy_mix_skips_trace_whose_close_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    good = tmp_path / "good.txt"
+    bad = tmp_path / "bad.txt"
+    good.write_text("llm_query(x) context[0]")
+    bad.write_text("llm_query(y) llm_query(z)")
+    rows = [{"raw": {"trace_file": str(p)}} for p in (good, bad)]
+    _fail_close_on(monkeypatch, v05_gate_verdict, bad, "r")
+    assert v05_gate_verdict.strategy_mix(rows) == {
+        "direct_ops": 1,
+        "llm_query_calls": 1,
+    }
+
+
+@pytest.mark.parametrize("name", ["asks.json", "artifact.json"])
+def test_score_gold_accuracy_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    for f in ("asks.json", "artifact.json"):
+        (tmp_path / f).write_text("[]")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "x",
+            "--asks",
+            str(tmp_path / "asks.json"),
+            "--artifact",
+            str(tmp_path / "artifact.json"),
+        ],
+    )
+    _fail_close_on(monkeypatch, score_gold_accuracy, tmp_path / name, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        score_gold_accuracy.main()
+
+
+@pytest.mark.parametrize("name", ["asks.json", "a.json", "b.json"])
+def test_paired_bootstrap_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    for f in ("asks.json", "a.json", "b.json"):
+        (tmp_path / f).write_text("[]")
+    monkeypatch.setattr(paired_bootstrap, "per_ask_rates", lambda a, asks: {})
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "x",
+            "--asks",
+            str(tmp_path / "asks.json"),
+            "--a",
+            str(tmp_path / "a.json"),
+            "--b",
+            str(tmp_path / "b.json"),
+        ],
+    )
+    _fail_close_on(monkeypatch, paired_bootstrap, tmp_path / name, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        paired_bootstrap.main()
+
+
+def test_mcnemar_gc_map_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "results.json"
+    path.write_text(json.dumps([{"task_id": "t", "outcome": "grounded_correct"}]))
+    _fail_close_on(monkeypatch, mcnemar_models, path, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        mcnemar_models.gc_map(path)
+
+
+@pytest.fixture
+def logit_bias_results(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    slug = f"{eval_full_logit_bias.MODEL}-logit-bias-full"
+    (tmp_path / f"{slug}.json").write_text("[]")
+    _write_jsonl(tmp_path / slug / "raw" / "t.jsonl", [{"type": "iteration"}])
+    monkeypatch.setattr(eval_full_logit_bias, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(eval_full_logit_bias, "run_benchmark", lambda **kw: None)
+    monkeypatch.setattr(sys, "argv", ["x"])
+    return tmp_path / slug
+
+
+@pytest.mark.parametrize("name", ["results", "raw"])
+def test_eval_full_logit_bias_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, logit_bias_results: Path, name: str
+) -> None:
+    target = (
+        logit_bias_results.with_suffix(".json")
+        if name == "results"
+        else logit_bias_results / "raw" / "t.jsonl"
+    )
+    _fail_close_on(monkeypatch, eval_full_logit_bias, target, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        eval_full_logit_bias.main()
+
+
+def test_eval_logit_bias_smoke_raises_close_error_on_raw_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    m = eval_logit_bias_smoke
+    raw = tmp_path / f"{m.MODEL}-logit-bias-smoke" / "raw" / "t.jsonl"
+    _write_jsonl(raw, [{"type": "iteration"}])
+    smoke_dir = tmp_path / "smoke"
+
+    def redirect(p: str) -> Path:
+        return smoke_dir if p == "/tmp/eval_smoke_tasks" else Path(p)
+
+    monkeypatch.setattr(m, "Path", redirect)
+    monkeypatch.setattr(m, "EVAL_DIR", tmp_path / "tasks")
+    monkeypatch.setattr(m, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(m, "run_benchmark", lambda **kw: None)
+    monkeypatch.setattr(sys, "argv", ["x"])
+    _fail_close_on(monkeypatch, m, raw, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        m.main()
+    assert (smoke_dir / "smoke.json").read_text() == "[]"

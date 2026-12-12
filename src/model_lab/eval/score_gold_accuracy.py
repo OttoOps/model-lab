@@ -213,8 +213,11 @@ def main() -> None:
     ap.add_argument("--artifact", required=True)
     ap.add_argument("--show-misses", type=int, default=0)
     args = ap.parse_args()
-    asks = json.loads(open(args.asks).read())  # noqa: SIM115  # close errors stay non-fatal until #10
-    out = rescore(json.loads(open(args.artifact).read()), asks)  # noqa: SIM115  # close errors stay non-fatal until #10
+    with open(args.asks) as f:
+        asks = json.loads(f.read())
+    with open(args.artifact) as f:
+        artifact = json.loads(f.read())
+    out = rescore(artifact, asks)
     misses = out.pop("misses")
     print(json.dumps(out, indent=2))
     for m in misses[: args.show_misses]:

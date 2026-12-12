@@ -129,13 +129,14 @@ def main() -> None:
     tool_call_tasks = []
     if target_raw.exists():
         for logf in target_raw.glob("*.jsonl"):
-            for line in open(logf):  # noqa: SIM115  # close errors stay non-fatal until #10
-                rec = json.loads(line)
-                if rec.get("type") == "iteration" and "<|tool_call>" in (
-                    rec.get("response") or ""
-                ):
-                    tool_call_tasks.append(logf.stem)
-                    break
+            with open(logf) as f:
+                for line in f:
+                    rec = json.loads(line)
+                    if rec.get("type") == "iteration" and "<|tool_call>" in (
+                        rec.get("response") or ""
+                    ):
+                        tool_call_tasks.append(logf.stem)
+                        break
     if tool_call_tasks:
         print(f"\nWARN: {len(tool_call_tasks)} tasks still produced <|tool_call>:")
         for t in tool_call_tasks:

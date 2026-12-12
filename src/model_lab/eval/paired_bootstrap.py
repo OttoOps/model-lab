@@ -143,9 +143,12 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    asks = json.loads(open(args.asks).read())  # noqa: SIM115  # close errors stay non-fatal until #10
-    ra = per_ask_rates(json.loads(open(args.a).read()), asks)  # noqa: SIM115  # close errors stay non-fatal until #10
-    rb = per_ask_rates(json.loads(open(args.b).read()), asks)  # noqa: SIM115  # close errors stay non-fatal until #10
+    with open(args.asks) as f:
+        asks = json.loads(f.read())
+    with open(args.a) as f:
+        ra = per_ask_rates(json.loads(f.read()), asks)
+    with open(args.b) as f:
+        rb = per_ask_rates(json.loads(f.read()), asks)
 
     keep = {
         i
