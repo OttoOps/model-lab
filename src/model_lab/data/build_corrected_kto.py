@@ -29,6 +29,7 @@ import glob
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 from model_lab.experiments.probe_output_conditioning import assert_heldout  # noqa: E402
 
@@ -46,13 +47,13 @@ OUT_293 = ROOT / "trajectories" / "sft" / "kto_data_corpus_b2_fixed.jsonl"
 EVAL_GLOB = "benchmarks/v04-late__icd10_niah__baseline/raw/*.jsonl"
 
 
-def sha(s):
+def sha(s: str) -> str:
     return hashlib.sha1(s.encode()).hexdigest()[:12]
 
 
-def canonical_system():
+def canonical_system() -> str:
     """The exact system string EVAL serves; assert all eval transcripts agree."""
-    seen = {}
+    seen: dict[str, str] = {}
     for f in sorted(glob.glob(str(ROOT / EVAL_GLOB))):
         for line in open(f):  # noqa: SIM115  # close errors stay non-fatal until #7
             d = json.loads(line)
@@ -69,7 +70,7 @@ def canonical_system():
     return canon
 
 
-def rewrite_system(example, canon):
+def rewrite_system(example: dict[str, Any], canon: str) -> dict[str, Any]:
     """Return a copy with prompt[0] (system) replaced by canon; everything else
     identical."""
     msgs = example["prompt"]
@@ -81,7 +82,7 @@ def rewrite_system(example, canon):
     }
 
 
-def verify(path, canon):
+def verify(path: Path, canon: str) -> dict[str, Any]:
     rows = [json.loads(line) for line in open(path) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
     ph = sum("{custom_tools_section}" in r["prompt"][0]["content"] for r in rows)
     nondoc = sum(
@@ -107,18 +108,19 @@ def verify(path, canon):
     }
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--log", default="/tmp/build_corrected_kto.log")
     args = ap.parse_args()
     log = open(args.log, "a")  # noqa: SIM115  # close errors stay non-fatal until #7
 
-    def say(m):
+    def say(m: str) -> None:
         print(m, flush=True)
         log.write(m + "\n")
         log.flush()
 
-    assert_heldout()  # originals still disjoint from current eval
+    # originals still disjoint from current eval
+    assert_heldout()  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
     canon = canonical_system()
 
     orig = [json.loads(line) for line in open(ORIG) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7

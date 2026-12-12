@@ -19,6 +19,7 @@ import glob
 import json
 import os
 import re
+from typing import Any
 
 # A stutter is one or more empty-call '()' immediately following an empty call.
 _STUTTER = re.compile(r"\(\)(?:\(\))+")
@@ -50,8 +51,8 @@ def collapse_stutter(text: str) -> str:
     return _STUTTER.sub("()", text)
 
 
-def mine_file(path: str, max_chars: int = 20_000):
-    pairs = []
+def mine_file(path: str, max_chars: int = 20_000) -> list[dict[str, Any]]:
+    pairs: list[dict[str, Any]] = []
     with open(path) as f:
         for line in f:
             line = line.strip()
@@ -79,7 +80,7 @@ def mine_file(path: str, max_chars: int = 20_000):
     return pairs
 
 
-def synthesize_stutter(text: str):
+def synthesize_stutter(text: str) -> str | None:
     """Inject one '()' after a real zero-arg method call to mimic the decode stutter.
 
     Returns the corrupted text (minimal-contrast: differs from `text` by exactly '()'),
@@ -88,7 +89,7 @@ def synthesize_stutter(text: str):
     """
     if has_stutter(text):
         return None
-    chosen = None
+    chosen: re.Match[str] | None = None
     for m in _ZEROARG.finditer(text):
         name = m.group(0)[1:-2]  # strip leading '.' and trailing '()'
         if name in _STRING_METHODS:
@@ -101,9 +102,11 @@ def synthesize_stutter(text: str):
     return text[: chosen.end()] + "()" + text[chosen.end() :]
 
 
-def mine_synthetic_candidates(path: str, max_chars: int = 20_000):
+def mine_synthetic_candidates(
+    path: str, max_chars: int = 20_000
+) -> list[dict[str, Any]]:
     """From CLEAN (non-stuttered) turns, synthesize minimal-contrast negatives."""
-    out = []
+    out: list[dict[str, Any]] = []
     with open(path) as f:
         for line in f:
             line = line.strip()
@@ -131,7 +134,9 @@ def mine_synthetic_candidates(path: str, max_chars: int = 20_000):
     return out
 
 
-def _trim_prompt(prompt, max_chars: int, max_system_chars: int = 0):
+def _trim_prompt(
+    prompt: list[dict[str, Any]], max_chars: int, max_system_chars: int = 0
+) -> list[dict[str, Any]]:
     """Bound a prompt to ~max_chars by keeping the first (system/task) turn plus the
     most-recent turns that fit in the budget.
 
@@ -157,7 +162,7 @@ def _trim_prompt(prompt, max_chars: int, max_system_chars: int = 0):
     head_cap = max_system_chars if max_system_chars > 0 else max_chars
     head = {**first, "content": (first.get("content") or "")[:head_cap]}
     budget = max_chars - len(head["content"])
-    kept_rev = []
+    kept_rev: list[dict[str, Any]] = []
     for m in reversed(prompt[1:]):
         c = m.get("content") or ""
         if kept_rev and len(c) > budget:
@@ -172,7 +177,7 @@ def _trim_prompt(prompt, max_chars: int, max_system_chars: int = 0):
     return [head] + tail
 
 
-def _has_empty_message(pair) -> bool:
+def _has_empty_message(pair: dict[str, Any]) -> bool:
     """True if any message in prompt/chosen/rejected has empty or whitespace-only
     content."""
     for key in ("prompt", "chosen", "rejected"):
@@ -183,7 +188,9 @@ def _has_empty_message(pair) -> bool:
     return False
 
 
-def _dedup(pairs):
+def _dedup(pairs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str]]
+    out: list[dict[str, Any]]
     seen, out = set(), []
     for p in pairs:
         key = (json.dumps(p["prompt"], sort_keys=True), p["rejected"][0]["content"])
@@ -194,7 +201,7 @@ def _dedup(pairs):
     return out
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--globs", nargs="+", default=["/tmp/kb-ask-tests/traj/*.jsonl"])
     ap.add_argument("--out", default="trajectories/orpo/stutter_pairs.json")
@@ -228,7 +235,7 @@ def main():
 
     files = sorted({f for g in args.globs for f in glob.glob(g)})
     print(f"scanning {len(files)} trajectory files")
-    all_pairs = []
+    all_pairs: list[dict[str, Any]] = []
     for path in files:
         got = mine_file(path, args.max_chars)
         if got:
@@ -243,7 +250,7 @@ def main():
 
     if args.synthetic_topup > 0:
         # gather synthetic candidates per file for round-robin diversity
-        per_file = []
+        per_file: list[list[dict[str, Any]]] = []
         for path in files:
             cands = [
                 c

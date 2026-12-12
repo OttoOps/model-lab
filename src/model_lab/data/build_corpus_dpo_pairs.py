@@ -22,8 +22,9 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
-from model_lab.rlm.convert_to_dpo import (
+from model_lab.rlm.convert_to_dpo import (  # type: ignore[attr-defined]  # convert_to_dpo re-exports prehend's name implicitly
     RLM_SYSTEM_PROMPT,
     _base_task_id,
     extract_task_id,
@@ -40,7 +41,7 @@ GROUNDED = "grounded_correct"
 CONFAB = "confabulated_or_wrong"
 
 
-def _has_final(turns) -> bool:
+def _has_final(turns: list[dict[str, Any]]) -> bool:
     return any(
         ("FINAL" in t["content"])
         or ("answer['ready']" in t["content"])
@@ -54,21 +55,25 @@ def _traj_len(path: Path) -> int:
     return len(load_trajectory(path))
 
 
-def build(results_path: Path, raw_dir: Path, max_rejected_chars: int = 20000):
-    outcome_by_tid = {}
+def build(
+    results_path: Path, raw_dir: Path, max_rejected_chars: int = 20000
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    outcome_by_tid: dict[str, str] = {}
     for r in json.load(open(results_path)):  # noqa: SIM115  # close errors stay non-fatal until #7
         tid = r.get("task_id")
         if tid and r.get("outcome"):
             outcome_by_tid[tid] = r["outcome"]
 
     # map each corpus task_id -> its raw trajectory file (first match wins)
-    file_by_tid = {}
+    file_by_tid: dict[str, Path] = {}
     for f in sorted(raw_dir.glob("corpus_niah_*.jsonl")):
         tid = extract_task_id(f.name)
         file_by_tid.setdefault(tid, f)
 
     # group candidate task_ids by base
-    cands_by_base = defaultdict(lambda: {"grounded": [], "confab": []})
+    cands_by_base: defaultdict[str, dict[str, list[str]]] = defaultdict(
+        lambda: {"grounded": [], "confab": []}
+    )
     for tid, outcome in outcome_by_tid.items():
         if tid not in file_by_tid:
             continue
@@ -77,6 +82,8 @@ def build(results_path: Path, raw_dir: Path, max_rejected_chars: int = 20000):
         elif outcome == CONFAB:
             cands_by_base[_base_task_id(tid)]["confab"].append(tid)
 
+    pairs: list[dict[str, Any]]
+    dropped_runaway: list[tuple[str, int]]
     pairs, dropped_runaway, no_final = [], [], 0
     for base in sorted(cands_by_base):
         g_ids, b_ids = cands_by_base[base]["grounded"], cands_by_base[base]["confab"]

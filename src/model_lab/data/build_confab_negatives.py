@@ -90,7 +90,9 @@ OUTPUT (no GPU; CPU-only mining)
 import argparse
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from model_lab.experiments.probe_output_conditioning import (  # noqa: E402  (no torch at import time)
     CODE_RE,
@@ -116,26 +118,30 @@ EVAL_GLOBS = [
 DOCID_ACCESS = re.compile(r"""docs(?:\.get\(|\[)\s*['"]([^'"]+)['"]""")
 
 
-def out_portion(msg):
+def out_portion(msg: dict[str, Any]) -> str:
     """The stdout the model actually saw: text AFTER the closing code fence of a
     'Code executed:' message (excludes the echoed code, so an id the model just
     TYPED last turn is not miscounted as 'seen in output')."""
-    c = msg["content"]
+    c: str = msg["content"]
     i = c.rfind("```")
     return c[i + 3 :] if i >= 0 else ""
 
 
-def prior_output(prompt_msgs):
-    return "\n".join(out_portion(m) for m in prompt_msgs if is_repl_output(m))
+def prior_output(prompt_msgs: list[dict[str, Any]]) -> str:
+    return "\n".join(
+        out_portion(m)
+        for m in prompt_msgs
+        if is_repl_output(m)  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
+    )
 
 
-def classify_turn(it):
+def classify_turn(it: dict[str, Any]) -> tuple[str, list[str]] | None:
     """Return 'confab' (False), 'ground' (True), or None for one iteration, using
     the high-precision literal-id signal: asserted doc-ids absent vs present in the
     prior REPL output the model has already seen."""
     R = it.get("response", "")
     prior = prior_output(it.get("prompt", []))
-    ids = DOCID_ACCESS.findall(R)
+    ids: list[str] = DOCID_ACCESS.findall(R)
     if not ids:
         return None
     absent = [x for x in ids if x not in prior]
@@ -147,7 +153,9 @@ def classify_turn(it):
     return None  # mixed -> ambiguous, drop for precision
 
 
-def mine_file(path, eval_codes, want_labels):
+def mine_file(
+    path: Path, eval_codes: set[str], want_labels: set[str]
+) -> Iterator[tuple[dict[str, Any], str | None, str]]:
     """Yield (example, code, kind) for qualifying turns in one transcript.
     want_labels: subset of {'confab','ground'} to emit."""
     lines = [json.loads(line) for line in open(path) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
@@ -159,7 +167,7 @@ def mine_file(path, eval_codes, want_labels):
     if not its:
         return
     code_m = CODE_RE.search(" ".join(m["content"] for m in its[0]["prompt"]))
-    code = code_m.group(0) if code_m else None
+    code: str | None = code_m.group(0) if code_m else None
     for it in its:
         res = classify_turn(it)
         if res is None:
@@ -175,7 +183,9 @@ def mine_file(path, eval_codes, want_labels):
         yield ex, code, kind
 
 
-def dedupe(examples):
+def dedupe(examples: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str, bool]]
+    out: list[dict[str, Any]]
     seen, out = set(), []
     for ex in examples:
         key = (
@@ -190,7 +200,7 @@ def dedupe(examples):
     return out
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", choices=["eval", "raw", "both"], default="eval")
     ap.add_argument("--out", default=str(OUT))
@@ -204,15 +214,16 @@ def main():
     args = ap.parse_args()
     log = open(args.log, "a")  # noqa: SIM115  # close errors stay non-fatal until #7
 
-    def say(m):
+    def say(m: str) -> None:
         print(m, flush=True)
         log.write(m + "\n")
         log.flush()
 
-    by_code = assert_heldout()  # confirms ORIGINAL 218 train vs current eval disjoint
-    eval_codes = set(by_code.keys())
+    # confirms ORIGINAL 218 train vs current eval disjoint
+    by_code = assert_heldout()  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
+    eval_codes: set[str] = set(by_code.keys())
 
-    globs = []
+    globs: list[str] = []
     if args.source in ("eval", "both"):
         globs += EVAL_GLOBS
     if args.source in ("raw", "both"):
@@ -222,8 +233,10 @@ def main():
 
     files = sorted({Path(p) for g in globs for p in _glob.glob(str(ROOT / g))})
 
+    confab: list[dict[str, Any]]
+    ground: list[dict[str, Any]]
     confab, ground = [], []
-    burned = set()
+    burned: set[str] = set()
     for f in files:
         for ex, code, kind in mine_file(f, eval_codes, {"confab", "ground"}):
             (confab if kind == "confab" else ground).append(ex)

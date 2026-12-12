@@ -26,11 +26,13 @@ first-user]; completion = the assistant turns).
 
 import argparse
 import json
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import model_lab.eval.eval_degradation as ed  # noqa: E402
 from model_lab.data.mine_stutter_pairs import has_stutter, synthesize_stutter  # noqa: E402
-from model_lab.rlm.convert_to_dpo import (  # noqa: E402
+from model_lab.rlm.convert_to_dpo import (  # type: ignore[attr-defined]  # noqa: E402  # convert_to_dpo re-exports prehend's name implicitly
     RLM_SYSTEM_PROMPT,
     extract_task_id,
     load_trajectory,
@@ -45,7 +47,9 @@ OUT = ROOT / "trajectories" / "sft" / "kto_data_corpus.jsonl"
 GROUNDED, CONFAB = "grounded_correct", "confabulated_or_wrong"
 
 
-def _prompt_completion(turns):
+def _prompt_completion(
+    turns: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | None:
     """[system, first-user] prompt + assistant-turn completion, like the DPO builder."""
     first_user = next((t for t in turns if t["role"] == "user"), None)
     if first_user is None:
@@ -57,23 +61,30 @@ def _prompt_completion(turns):
     return prompt, completion
 
 
-def _completion_chars(completion):
+def _completion_chars(completion: list[dict[str, Any]]) -> int:
     return len("\n\n".join(t["content"] for t in completion))
 
 
 def build(
-    results_path, raw_dir, max_chars, neg_dir, synth_stutter, prefixes=("corpus_niah",)
-):
+    results_path: Path,
+    raw_dir: Path,
+    max_chars: int,
+    neg_dir: str | None,
+    synth_stutter: int,
+    prefixes: Iterable[str] = ("corpus_niah",),
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     outcome_by_tid = {
         r["task_id"]: r["outcome"]
         for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
         if r.get("task_id") and r.get("outcome")
     }
-    file_by_tid = {}
+    file_by_tid: dict[str, Path] = {}
     for prefix in prefixes:
         for f in sorted(Path(raw_dir).glob(f"{prefix}_*.jsonl")):
             file_by_tid.setdefault(extract_task_id(f.name), f)
 
+    examples: list[dict[str, Any]]
+    audit: dict[str, Any]
     examples, audit = (
         [],
         {
@@ -85,7 +96,9 @@ def build(
             "synth_stutter": 0,
         },
     )
-    clean_desirable_turns = []  # for synthetic-stutter topup
+    clean_desirable_turns: list[
+        tuple[list[dict[str, Any]], list[dict[str, Any]]]
+    ] = []  # for synthetic-stutter topup
 
     for tid, outcome in outcome_by_tid.items():
         if outcome not in (GROUNDED, CONFAB) or tid not in file_by_tid:
@@ -135,6 +148,7 @@ def build(
     for prompt, completion in clean_desirable_turns:
         if audit["synth_stutter"] >= synth_stutter:
             break
+        corrupted: list[dict[str, Any]]
         corrupted, changed = [], False
         for t in completion:
             c = synthesize_stutter(t["content"])
@@ -150,7 +164,7 @@ def build(
     return examples, audit
 
 
-def weight_guidance(n_des, n_und):
+def weight_guidance(n_des: int, n_und: int) -> dict[str, float | list[float]]:
     """Ethayarajh 2402.01306 Eq 9: lambda_D*n_D / (lambda_U*n_U) in [1, 3/2].
     With lambda_U=1 that puts lambda_D in [n_U/n_D, 1.5*n_U/n_D]; recommend
     mid-window."""
@@ -163,7 +177,7 @@ def weight_guidance(n_des, n_und):
     }
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default=str(RESULTS))
     ap.add_argument("--raw", default=str(RAW))

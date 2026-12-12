@@ -31,6 +31,7 @@ import json
 import random
 import re
 from pathlib import Path
+from typing import Any
 
 # The three id-bearing contexts. Each captures the surrounding syntax + the base id +
 # dot, so the replacement can swap only the base and rebuild the token verbatim.
@@ -43,10 +44,10 @@ _ID_PATTERNS = (_BRACKET, _QUOTED, _DOCPREF)
 _REFUSAL = re.compile(r"no information was found", re.I)
 
 
-def build_id_remap(text: str, seed: int) -> dict:
+def build_id_remap(text: str, seed: int) -> dict[str, str]:
     """Bijective remap of every base doc-id (in an id-bearing context) to a fresh
     3-digit id."""
-    bases = set()
+    bases: set[str] = set()
     for pat in _ID_PATTERNS:
         bases.update(m.group("base") for m in pat.finditer(text))
     rng = random.Random(seed)
@@ -55,12 +56,12 @@ def build_id_remap(text: str, seed: int) -> dict:
     return {b: pool[i] for i, b in enumerate(sorted(bases))}
 
 
-def apply_id_remap(text: str, remap: dict) -> str:
+def apply_id_remap(text: str, remap: dict[str, str]) -> str:
     """Swap every id-context base for its remap, preserving quotes/brackets and dotted
     suffix."""
 
-    def repl(m: re.Match) -> str:
-        gd = m.groupdict()
+    def repl(m: re.Match[str]) -> str:
+        gd = m.groupdict(default="")
         base = remap.get(gd["base"], gd["base"]) + (gd.get("dot") or "")
         if "q" in gd and gd.get("q"):  # quoted form
             return gd["q"] + base + gd["q"]
@@ -73,7 +74,7 @@ def apply_id_remap(text: str, remap: dict) -> str:
     return text
 
 
-def shuffle_example(ex: dict, seed: int) -> dict:
+def shuffle_example(ex: dict[str, Any], seed: int) -> dict[str, Any]:
     """Apply one consistent id remap across the whole example (prompt + completion)."""
     joined = ex["prompt"] + "\n" + ex["completion"]
     remap = build_id_remap(joined, seed=seed)
@@ -84,7 +85,7 @@ def shuffle_example(ex: dict, seed: int) -> dict:
     }
 
 
-def classify(ex: dict) -> dict:
+def classify(ex: dict[str, Any]) -> dict[str, bool]:
     """Bucket an example by the behavior its completion demonstrates (for the audit)."""
     c = ex["completion"]
     return {
@@ -95,13 +96,16 @@ def classify(ex: dict) -> dict:
     }
 
 
-def build_dataset(src: list, variants: int = 2, seed: int = 0):
+def build_dataset(
+    src: list[dict[str, Any]], variants: int = 2, seed: int = 0
+) -> tuple[list[dict[str, str]], dict[str, float]]:
     """id-shuffle every source example into `variants` copies; refusals carried through.
 
     Returns (out_examples, audit). `true_id_leak` counts variants whose
     prompt+completion came out byte-identical to the source despite the source
     containing ids - i.e. the shuffle failed to change anything (should be 0).
     """
+    out: list[dict[str, str]]
     out, leak = [], 0
     for i, ex in enumerate(src):
         joined = ex["prompt"] + ex["completion"]
@@ -119,7 +123,7 @@ def build_dataset(src: list, variants: int = 2, seed: int = 0):
     tags = [classify(e) for e in out]
     n = len(out) or 1
     src_tags = [classify(e) for e in src]
-    audit = {
+    audit: dict[str, float] = {
         "src_n": len(src),
         "n": len(out),
         "variants": variants,

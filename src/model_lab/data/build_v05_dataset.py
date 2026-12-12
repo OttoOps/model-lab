@@ -11,23 +11,29 @@ import argparse
 import json
 import random
 from pathlib import Path
+from typing import Any
 
 ROOT = Path.cwd()
 
 
-def combine(swap_pairs, engagement_pairs, cap_ratio=1.0, seed=71):
+def combine(
+    swap_pairs: list[dict[str, Any]],
+    engagement_pairs: list[dict[str, Any]],
+    cap_ratio: float = 1.0,
+    seed: int = 71,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     cap = int(cap_ratio * len(swap_pairs))
     dropped = max(0, len(engagement_pairs) - cap)
     eng = engagement_pairs
     if dropped:
         eng = random.Random(seed).sample(engagement_pairs, cap)
-    combined = []
+    combined: list[dict[str, Any]] = []
     for i in range(max(len(swap_pairs), len(eng))):
         if i < len(swap_pairs):
             combined.append(swap_pairs[i])
         if i < len(eng):
             combined.append(eng[i])
-    audit = {
+    audit: dict[str, Any] = {
         "swap": len(swap_pairs),
         "engagement": len(eng),
         "engagement_dropped_by_cap": dropped,
@@ -36,7 +42,7 @@ def combine(swap_pairs, engagement_pairs, cap_ratio=1.0, seed=71):
     return combined, audit
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--swap", default=str(ROOT / "trajectories/sft/dpo_pairs_confab_span_v05.json")

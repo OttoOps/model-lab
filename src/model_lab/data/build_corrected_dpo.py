@@ -20,6 +20,7 @@ build_corrected_kto.canonical_system (sha 50cc142d50d6, len 13384, documents the
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
 
@@ -28,7 +29,7 @@ ORIG = ROOT / "trajectories" / "sft" / "dpo_pairs_corpus.json"
 OUT = ROOT / "trajectories" / "sft" / "dpo_pairs_corpus_fixed.json"
 
 
-def rewrite_system(pair, canon):
+def rewrite_system(pair: dict[str, Any], canon: str) -> dict[str, Any]:
     """Copy with prompt[0] (system) replaced by canon; everything else identical."""
     new_prompt = [{"role": "system", "content": canon}] + pair["prompt"][1:]
     return {
@@ -39,7 +40,7 @@ def rewrite_system(pair, canon):
     }
 
 
-def verify(pairs, canon):
+def verify(pairs: list[dict[str, Any]], canon: str) -> dict[str, Any]:
     ph = sum("{custom_tools_section}" in p["prompt"][0]["content"] for p in pairs)
     nondoc = sum(
         not (
@@ -59,7 +60,7 @@ def verify(pairs, canon):
     }
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--orig", default=str(ORIG))
     ap.add_argument("--out", default=str(OUT))

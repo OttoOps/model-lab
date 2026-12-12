@@ -16,21 +16,24 @@ only by the `[:20000]` slice. Teaches "slice docs before extraction, never send 
 import argparse
 import json
 import re
+from typing import Any
 
 MAX_TOK = 5120
 _SLICE = re.compile(r"(docs\[[^\]]+\])\[:\d+\]")  # docs[i][:20000] -> group(1)=docs[i]
 
 
-def comp(r):
+def comp(r: dict[str, Any]) -> str:
     return r.get("completion") or r.get("response") or ""
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     rows = [json.loads(line) for line in open(args.src)]  # noqa: SIM115  # close errors stay non-fatal until #7
+    pairs: list[dict[str, str]]
+    seen: set[tuple[str, str]]
     pairs, seen = [], set()
     for r in rows:
         c = comp(r)

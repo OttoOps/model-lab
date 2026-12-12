@@ -16,7 +16,9 @@ deterministic candidate choice (lowest _c index first).
 
 import argparse
 import json
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from model_lab.data.confab_spans import is_repl_output
 from model_lab.data.engagement_turns import first_engaged_turn, is_no_engagement
@@ -34,28 +36,36 @@ OUT = ROOT / "trajectories" / "sft" / "dpo_pairs_engagement.json"
 NEGATIVE_OUTCOMES = ("confabulated_or_wrong", "honest_refusal")
 
 
-def build(results_path, raw_dir, prefixes, canon=None):
+def build(
+    results_path: Path,
+    raw_dir: Path,
+    prefixes: Iterable[str],
+    canon: str | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     canon = canonical_system() if canon is None else canon
     outcome = {
         r["task_id"]: r["outcome"]
         for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
         if r.get("task_id") and r.get("outcome")
     }
-    files = {}
+    files: dict[str, Path] = {}
     for prefix in prefixes:
         for f in sorted(Path(raw_dir).glob(f"{prefix}_*.jsonl")):
             files.setdefault(extract_task_id(f.name), f)
 
-    by_base = {}
+    by_base: dict[str, list[tuple[str, Path]]] = {}
     for tid, f in files.items():
         by_base.setdefault(_base_task_id(tid), []).append((tid, f))
 
-    pairs = []
-    audit = {
+    pairs: list[dict[str, Any]] = []
+    audit: dict[str, Any] = {
         "dropped_no_positive": 0,
         "dropped_no_negative": 0,
         "dropped_no_first_user": 0,
     }
+    chosen_turn: dict[str, Any] | None
+    rejected_turn: dict[str, Any] | None
+    first_user: dict[str, Any] | None
     for base, cands in sorted(by_base.items()):
         chosen_turn = rejected_turn = first_user = None
         for tid, f in sorted(cands):  # deterministic: lowest _c first
@@ -112,7 +122,7 @@ def build(results_path, raw_dir, prefixes, canon=None):
     return pairs, audit
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--results", default=str(ROOT / "trajectories/results/run_results.json")

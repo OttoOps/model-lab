@@ -128,13 +128,13 @@ FALLBACK = {
 }
 
 
-def line_key(s):
+def line_key(s: str) -> str:
     """Dedup key: neutralize per-trajectory placeholders so two paraphrases that
     differ only in {n}/{ids} positions are still compared on their prose."""
     return s.replace("{n}", "").replace("{ids}", "").strip()
 
 
-def valid(cand, pool_name, existing_keys):
+def valid(cand: str, pool_name: str, existing_keys: set[str]) -> bool:
     cand = cand.strip()
     if "\n" in cand or len(cand) < 60 or len(cand) > 340:
         return False
@@ -150,12 +150,11 @@ def valid(cand, pool_name, existing_keys):
     return line_key(cand) not in existing_keys
 
 
-def ask_teacher(pool_name, existing, k):
+def ask_teacher(pool_name: str, existing: list[str], k: int) -> list[str]:
     req = REQUIRED.get(pool_name, [])
     ph_rule = (
         f" Keep the literal tokens {' and '.join(req)} exactly as written (they are "
-        f"filled "
-        f"in later) and put them where the count and id-list belong."
+        f"filled in later) and put them where the count and id-list belong."
         if req
         else ""
     )
@@ -188,8 +187,8 @@ def ask_teacher(pool_name, existing, k):
     )
     with urllib.request.urlopen(r, timeout=240) as resp:
         out = json.load(resp)
-    text = out["choices"][0]["message"]["content"]
-    lines = []
+    text: str = out["choices"][0]["message"]["content"]
+    lines: list[str] = []
     for ln in text.splitlines():
         t = ln.strip().lstrip("-*0123456789. ").strip().strip('"')
         if t:
@@ -197,7 +196,7 @@ def ask_teacher(pool_name, existing, k):
     return lines
 
 
-def main():
+def main() -> None:
     data = json.loads(OUT.read_text())
     pools = data["pools"]
     src = "seeds"
