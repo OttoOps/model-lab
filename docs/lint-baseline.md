@@ -9,12 +9,30 @@ it already passed.
 
 | Gate | Baseline | Where it lives |
 | --- | --- | --- |
-| `ruff format --check` | 149 Python files and 8 Markdown files | `[tool.ruff.format] exclude` |
-| `ruff check` | 147 files with per-file rule exemptions | `[tool.ruff.lint.per-file-ignores]` |
-| `mypy --strict` | 156 modules with `ignore_errors` | one `[[tool.mypy.overrides]]` block |
+| `ruff format --check` | 128 Python files | `[tool.ruff.format] exclude` |
+| `ruff check` | 122 files with per-file rule exemptions | `[tool.ruff.lint.per-file-ignores]` |
+| `mypy --strict` | 133 modules with `ignore_errors` | one `[[tool.mypy.overrides]]` block |
 
 Every other module is type-checked under `strict = true`. The lint rules are
 `E`, `F`, `I`, `UP`, `B` and `SIM` at 88 columns.
+
+A second mypy override sets `ignore_missing_imports` for the packages CI does
+not install: the GPU and training stack (`torch`, `transformers`, `trl`,
+`peft`, `bitsandbytes`, `safetensors` and the rest) and the optional extras.
+It is not part of the baseline, because the code that imports those packages is
+still checked, and the imports type as `Any`.
+
+`ruff format` also formats the Python blocks in Markdown files. A block that
+holds a fragment, such as indented method bodies or keyword arguments cut from
+a call, sits between `<!-- fmt: off -->` and `<!-- fmt: on -->` so the
+formatter leaves it as written.
+
+The model cards under `models/<model>/<version>/` sit in `[tool.ruff]
+extend-exclude` instead. A published version directory is immutable, and its
+`model-card.md` is the Hugging Face README at that tag, so no formatter may
+change its bytes. `force-exclude = true` keeps ruff off them, and off every
+file in the baseline exclude list, even when a command or an editor names the
+file directly.
 
 ## Shrinking it
 
