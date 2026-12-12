@@ -145,9 +145,7 @@ HuggingFace-style training:
 
 ```python
 def format_for_cpt(examples, tokenizer):
-    return {
-        "text": [doc + tokenizer.eos_token for doc in examples["text"]]
-    }
+    return {"text": [doc + tokenizer.eos_token for doc in examples["text"]]}
 ```
 
 **Do NOT** use chat templates or instruction formatting for CPT data. This is raw next-token
@@ -399,20 +397,29 @@ model, tokenizer = FastLanguageModel.from_pretrained(
 # 2. Add LoRA - include embeddings for CPT
 model = FastLanguageModel.get_peft_model(
     model,
-    r=128,              # high rank for CPT
+    r=128,  # high rank for CPT
     lora_alpha=32,
-    use_rslora=True,    # rank-stabilized for high r
+    use_rslora=True,  # rank-stabilized for high r
     target_modules=[
-        "q_proj", "k_proj", "v_proj", "o_proj",
-        "gate_proj", "up_proj", "down_proj",
-        "embed_tokens", "lm_head",  # CRITICAL for CPT
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj",
+        "embed_tokens",
+        "lm_head",  # CRITICAL for CPT
     ],
 )
 
 # 3. Prepare data - raw text + EOS
 EOS_TOKEN = tokenizer.eos_token
+
+
 def format_cpt(examples):
     return {"text": [doc + EOS_TOKEN for doc in examples["text"]]}
+
 
 dataset = dataset.map(format_cpt, batched=True)
 

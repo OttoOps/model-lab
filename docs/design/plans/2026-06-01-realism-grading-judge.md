@@ -50,15 +50,23 @@ def test_normalize_match_number_word():
 
 
 def test_normalize_match_trailing_punct_and_case():
-    assert grading.normalize_match(
-        "A one-week (rolling 7-day) window.",
-        "a one-week (rolling 7-day) window",
-    ) is True
+    assert (
+        grading.normalize_match(
+            "A one-week (rolling 7-day) window.",
+            "a one-week (rolling 7-day) window",
+        )
+        is True
+    )
 
 
 def test_normalize_match_rejects_wrong():
     # genuine misses must NOT pass
-    assert grading.normalize_match("Under the FQHC section.", "https://www.cchpca.org/topic/pps-rate/") is False
+    assert (
+        grading.normalize_match(
+            "Under the FQHC section.", "https://www.cchpca.org/topic/pps-rate/"
+        )
+        is False
+    )
     assert grading.normalize_match("38-52 minutes", '{"box_2d": [696, 39]}') is False
 
 
@@ -78,8 +86,17 @@ Append to `src/model_lab/rlm/grading.py` (after the existing `grade` function; t
 
 ```python
 _NUM_WORDS = {
-    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
-    "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
 }
 
 
@@ -218,39 +235,59 @@ def test_grade_answer_nonrealism_delegates_to_grade():
     # numeric exact-match path unchanged
     assert grading.grade_answer("niah_kb_001", "q", "353", "The answer is 353.") is True
     # negation guard preserved for labels
-    assert grading.grade_answer("policy_kb_001", "q", "compliant", "This is non-compliant") is False
+    assert (
+        grading.grade_answer("policy_kb_001", "q", "compliant", "This is non-compliant")
+        is False
+    )
 
 
 def test_grade_answer_realism_normalize_hit_skips_judge(tmp_path):
     def boom(*a):
         raise AssertionError("judge must not be called on a normalize hit")
+
     out = grading.grade_answer(
-        "realism_demo_001", "q", "90 days", '```json\n{"answer": "90"}\n```',
-        judge_fn=boom, cache_path=tmp_path / "c.json",
+        "realism_demo_001",
+        "q",
+        "90 days",
+        '```json\n{"answer": "90"}\n```',
+        judge_fn=boom,
+        cache_path=tmp_path / "c.json",
     )
     assert out is True
 
 
 def test_grade_answer_realism_paraphrase_routes_to_judge(tmp_path):
     calls = []
+
     def fake(query, expected, answer):
-        calls.append((query, expected, answer)); return True
+        calls.append((query, expected, answer))
+        return True
+
     out = grading.grade_answer(
-        "realism_demo_062", "what is a summary of benefits?",
+        "realism_demo_062",
+        "what is a summary of benefits?",
         "They spell out what the health plan covers and the patient's responsibilities.",
         "clear and concise, detailing plan coverage and patient cost-sharing",
-        judge_fn=fake, cache_path=tmp_path / "c.json",
+        judge_fn=fake,
+        cache_path=tmp_path / "c.json",
     )
     assert out is True and len(calls) == 1
 
 
 def test_grade_answer_cache_prevents_second_judge_call(tmp_path):
     calls = []
+
     def fake(query, expected, answer):
-        calls.append(1); return True
+        calls.append(1)
+        return True
+
     p = tmp_path / "c.json"
-    args = ("realism_demo_062", "q", "long reference phrase here",
-            "totally different wording that needs the judge")
+    args = (
+        "realism_demo_062",
+        "q",
+        "long reference phrase here",
+        "totally different wording that needs the judge",
+    )
     a = grading.grade_answer(*args, judge_fn=fake, cache_path=p)
     b = grading.grade_answer(*args, judge_fn=fake, cache_path=p)
     assert a is True and b is True and len(calls) == 1
@@ -259,8 +296,12 @@ def test_grade_answer_cache_prevents_second_judge_call(tmp_path):
 def test_grade_answer_offline_degrades_to_deterministic(tmp_path):
     # judge_fn None on a normalize miss -> deterministic False, no raise
     out = grading.grade_answer(
-        "realism_demo_062", "q", "long reference phrase here",
-        "different wording", judge_fn=None, cache_path=tmp_path / "c.json",
+        "realism_demo_062",
+        "q",
+        "long reference phrase here",
+        "different wording",
+        judge_fn=None,
+        cache_path=tmp_path / "c.json",
     )
     assert out is False
 
@@ -268,17 +309,25 @@ def test_grade_answer_offline_degrades_to_deterministic(tmp_path):
 def test_grade_answer_judge_error_degrades(tmp_path):
     def boom(*a):
         raise RuntimeError("endpoint down")
+
     out = grading.grade_answer(
-        "realism_demo_062", "q", "long reference phrase here",
-        "different wording", judge_fn=boom, cache_path=tmp_path / "c.json",
+        "realism_demo_062",
+        "q",
+        "long reference phrase here",
+        "different wording",
+        judge_fn=boom,
+        cache_path=tmp_path / "c.json",
     )
     assert out is False
 
 
 def test_grade_answer_judge_none_not_cached(tmp_path):
     calls = []
+
     def fake(*a):
-        calls.append(1); return None  # unparseable verdict
+        calls.append(1)
+        return None  # unparseable verdict
+
     p = tmp_path / "c.json"
     args = ("realism_demo_062", "q", "long reference phrase here", "different wording")
     grading.grade_answer(*args, judge_fn=fake, cache_path=p)
@@ -327,7 +376,9 @@ def grade_answer(
     try:
         verdict = judge_fn(query or "", expected, answer)
     except Exception as e:  # endpoint down / timeout: never crash the pool gate
-        print(f"[grade_answer] judge error for {task_id}, using deterministic result: {e}")
+        print(
+            f"[grade_answer] judge error for {task_id}, using deterministic result: {e}"
+        )
         return False
     if verdict is None:
         return False
@@ -365,22 +416,38 @@ import model_lab.rlm.judge_client
 
 
 class _FakeMsg:
-    def __init__(self, content): self.content = content
+    def __init__(self, content):
+        self.content = content
+
+
 class _FakeChoice:
-    def __init__(self, content): self.message = _FakeMsg(content)
+    def __init__(self, content):
+        self.message = _FakeMsg(content)
+
+
 class _FakeResp:
-    def __init__(self, content): self.choices = [_FakeChoice(content)]
+    def __init__(self, content):
+        self.choices = [_FakeChoice(content)]
 
 
 class _FakeCompletions:
-    def __init__(self, content): self.content = content; self.kwargs = None
+    def __init__(self, content):
+        self.content = content
+        self.kwargs = None
+
     def create(self, **kwargs):
         self.kwargs = kwargs
         return _FakeResp(self.content)
+
+
 class _FakeChat:
-    def __init__(self, content): self.completions = _FakeCompletions(content)
+    def __init__(self, content):
+        self.completions = _FakeCompletions(content)
+
+
 class _FakeClient:
-    def __init__(self, content): self.chat = _FakeChat(content)
+    def __init__(self, content):
+        self.chat = _FakeChat(content)
 
 
 def test_make_judge_fn_uses_confirmed_wiring_and_parses_verdict():
@@ -417,6 +484,7 @@ Wiring confirmed empirically 2026-06-01 (see docs/design/specs/2026-06-01-realis
 the 26B's CoT lands in a separate reasoning_content channel, so `content` is the clean
 'VERDICT: YES/NO'; enable_thinking is the same chat_template_kwargs knob src/model_lab/rlm/mapreduce.py
 use with False. max_tokens=2048 holds reasoning + verdict (probe used 254, finish=stop)."""
+
 import os
 import time
 
@@ -429,7 +497,9 @@ JUDGE_MODEL = "google/gemma-4-26b-a4b"
 _EXTRA_BODY = {"chat_template_kwargs": {"enable_thinking": True}}
 
 
-def ensure_loaded(base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.0) -> None:
+def ensure_loaded(
+    base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.0
+) -> None:
     """POST /models/load and poll a tiny chat until it returns 200 (cold load ~150s)."""
     root = base_url.rstrip("/")
     if root.endswith("/v1"):
@@ -440,7 +510,11 @@ def ensure_loaded(base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.
         try:
             r = httpx.post(
                 f"{root}/v1/chat/completions",
-                json={"model": model, "messages": [{"role": "user", "content": "hi"}], "max_tokens": 4},
+                json={
+                    "model": model,
+                    "messages": [{"role": "user", "content": "hi"}],
+                    "max_tokens": 4,
+                },
                 timeout=30.0,
             )
             if r.status_code == 200:
@@ -451,8 +525,12 @@ def ensure_loaded(base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.
     raise TimeoutError(f"judge model {model} did not become ready within {timeout}s")
 
 
-def make_judge_fn(base_url: str | None = None, model: str = JUDGE_MODEL,
-                  ensure_loaded: bool = True, client=None):
+def make_judge_fn(
+    base_url: str | None = None,
+    model: str = JUDGE_MODEL,
+    ensure_loaded: bool = True,
+    client=None,
+):
     """Return judge_fn(query, expected, answer) -> bool|None backed by the 26B CoT judge.
     Pass `client` (an OpenAI-like object) to inject a fake in tests; pass ensure_loaded=False to skip
     the model-load wait."""
@@ -526,13 +604,17 @@ from model_lab.rlm.grading import grade_answer
 
 In `run_task`, change:
 
+<!-- fmt: off -->
 ```python
         "correct": grade(expected, response.response),
 ```
+<!-- fmt: on -->
 to:
+<!-- fmt: off -->
 ```python
         "correct": grade_answer(task.get("id", "unknown"), query, expected, response.response),
 ```
+<!-- fmt: on -->
 
 (`judge_fn` defaults to None: generation stamps the deterministic result on the dpo with no mid-run model swap; `score_results.py` runs the judge pass afterward.)
 
@@ -573,15 +655,18 @@ from model_lab.rlm.grading import grade_answer
 
 In `main()`, after `args = ap.parse_args()` add the flag definition before parse:
 
+<!-- fmt: off -->
 ```python
     ap.add_argument("--no-judge", action="store_true",
                     help="Skip the 26B judge pass; realism graded by deterministic normalize only")
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 2: Build the judge_fn and use grade_answer**
 
 In `main()`, after the dedup loop builds `by_id` and before the grading loop, add:
 
+<!-- fmt: off -->
 ```python
     judge_fn = None
     if not args.no_judge and any(t.startswith("realism_") for t in by_id):
@@ -589,16 +674,21 @@ In `main()`, after the dedup loop builds `by_id` and before the grading loop, ad
         print("Loading 26B judge for realism (cold load ~150s)...")
         judge_fn = make_judge_fn()
 ```
+<!-- fmt: on -->
 
 Change the stamp line:
 
+<!-- fmt: off -->
 ```python
         r["correct"] = grade(r.get("expected_answer"), resp)
 ```
+<!-- fmt: on -->
 to:
+<!-- fmt: off -->
 ```python
         r["correct"] = grade_answer(tid, r.get("query", ""), r.get("expected_answer"), resp, judge_fn=judge_fn)
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 3: Verify it parses and the dry-run path works offline**
 
@@ -639,13 +729,16 @@ from model_lab.rlm.grading import grade_answer
 
 Change:
 
+<!-- fmt: off -->
 ```python
         expected = r.get("expected_answer") or r.get("expected")
         resp = r.get(resp_field) or r.get("error") or ""
         if (grade(expected, resp) is True) == want_correct:
             out.add(tid)
 ```
+<!-- fmt: on -->
 to:
+<!-- fmt: off -->
 ```python
         expected = r.get("expected_answer") or r.get("expected")
         resp = r.get(resp_field) or r.get("error") or ""
@@ -655,6 +748,7 @@ to:
         if (grade_answer(tid, r.get("query", ""), expected, resp) is True) == want_correct:
             out.add(tid)
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 3: Verify it parses and imports**
 

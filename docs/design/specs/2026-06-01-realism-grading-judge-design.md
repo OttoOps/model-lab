@@ -58,11 +58,13 @@ three gate sites call instead of bare `grade()`:
 The judge calls `google/gemma-4-26b-a4b` (the model `src/model_lab/rlm/grading_judge.py` documents) on
 `localhost:8080` with:
 
+<!-- fmt: off -->
 ```python
 extra_body={"chat_template_kwargs": {"enable_thinking": True}}
 max_tokens=2048
 temperature=0
 ```
+<!-- fmt: on -->
 
 Confirmed by probe on realism_demo_062's paraphrase case:
 

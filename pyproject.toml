@@ -68,7 +68,9 @@ src = [
 extend-exclude = [
     "docs/research/*/scripts",
     "docs/research/*/snapshots",
+    "models/*/*/model-card.md",
 ]
+force-exclude = true
 
 [tool.ruff.lint]
 select = [
@@ -718,12 +720,6 @@ known-first-party = [
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [tool.ruff.format]
 exclude = [
-    "docs/blog/moe-4bit-agent-playbook.md",
-    "docs/design/plans/2026-05-27-recursive-rlm-refactor.md",
-    "docs/design/plans/2026-06-01-realism-grading-judge.md",
-    "docs/design/plans/2026-07-03-trajectory-studio.md",
-    "docs/design/specs/2026-06-01-realism-grading-judge-design.md",
-    "docs/guides/continued-pretraining-guide.md",
     "experiments/voxcpm-pacelab/band_prop.py",
     "experiments/voxcpm-pacelab/band_trend.py",
     "experiments/voxcpm-pacelab/py/frame-dump-capture.py",
@@ -731,8 +727,6 @@ exclude = [
     "experiments/voxcpm-pacelab/py/merge-voxcpm-lora.py",
     "experiments/voxcpm-pacelab/py/steer-capture.py",
     "experiments/voxcpm-pacelab/py/steer_select.py",
-    "models/gnosis-medpolicy/v0.3/model-card.md",
-    "models/gnosis-medpolicy/v0.4/model-card.md",
     "src/model_lab/data/build_citation_pairs.py",
     "src/model_lab/data/build_confab_negatives.py",
     "src/model_lab/data/build_confab_span_dpo_pairs.py",

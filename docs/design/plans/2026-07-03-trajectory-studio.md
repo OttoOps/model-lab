@@ -43,9 +43,11 @@ import pytest
 from model_lab.studio.jsonl_index import LineIndex, get_index, invalidate
 
 REPO = Path(__file__).resolve().parents[1]
-RAW_FILES = sorted((REPO / "trajectories" / "raw").glob("*.jsonl")) if (
-    REPO / "trajectories" / "raw"
-).is_dir() else []
+RAW_FILES = (
+    sorted((REPO / "trajectories" / "raw").glob("*.jsonl"))
+    if (REPO / "trajectories" / "raw").is_dir()
+    else []
+)
 
 
 def _write(p: Path, text: bytes) -> Path:
@@ -300,9 +302,7 @@ def test_parse_line_bad_json_returns_none():
 def test_detect_dialects():
     assert detect_dialect({"type": "metadata", "root_model": "m"}) == "raw_trajectory"
     assert detect_dialect({"type": "iteration", "iteration": 1}) == "raw_trajectory"
-    assert (
-        detect_dialect({"prompt": [], "completion": [], "label": True}) == "kto"
-    )
+    assert detect_dialect({"prompt": [], "completion": [], "label": True}) == "kto"
     assert detect_dialect({"messages": []}) == "sft_messages"
     assert detect_dialect({"anything": 1}) == "generic"
     assert detect_dialect(None) == "generic"
@@ -364,9 +364,11 @@ def test_resolve_pointer():
         resolve_pointer(obj, "/a/9/b")
 
 
-RAW_FILES = sorted((REPO / "trajectories" / "raw").glob("*.jsonl")) if (
-    REPO / "trajectories" / "raw"
-).is_dir() else []
+RAW_FILES = (
+    sorted((REPO / "trajectories" / "raw").glob("*.jsonl"))
+    if (REPO / "trajectories" / "raw").is_dir()
+    else []
+)
 KTO = REPO / "trajectories" / "sft" / "kto_data_v05.jsonl"
 
 
@@ -740,14 +742,18 @@ def tree(tmp_path):
         "\n".join(json.dumps(r) for r in traj) + "\n"
     )
     kto = [
-        {"prompt": [{"role": "user", "content": "q"}],
-         "completion": [{"role": "assistant", "content": "a"}], "label": True},
-        {"prompt": [{"role": "user", "content": "q2"}],
-         "completion": [{"role": "assistant", "content": "a2"}], "label": False},
+        {
+            "prompt": [{"role": "user", "content": "q"}],
+            "completion": [{"role": "assistant", "content": "a"}],
+            "label": True,
+        },
+        {
+            "prompt": [{"role": "user", "content": "q2"}],
+            "completion": [{"role": "assistant", "content": "a2"}],
+            "label": False,
+        },
     ]
-    (tmp_path / "kto.jsonl").write_text(
-        "\n".join(json.dumps(r) for r in kto) + "\n"
-    )
+    (tmp_path / "kto.jsonl").write_text("\n".join(json.dumps(r) for r in kto) + "\n")
     with gzip.open(tmp_path / "old.jsonl.gz", "wb") as fh:
         fh.write(b'{"messages": [{"role": "user", "content": "hi"}]}\n')
     (tmp_path / "kto.jsonl.tmp.999").write_text("stale")
@@ -998,7 +1004,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         offset = max(0, int(q.get("offset", 0)))
         length = min(int(q.get("length", 262144)), 1 << 20)
         self._send_json(
-            {"total": len(value), "offset": offset, "chunk": value[offset : offset + length]}
+            {
+                "total": len(value),
+                "offset": offset,
+                "chunk": value[offset : offset + length],
+            }
         )
 
 
@@ -1066,9 +1076,14 @@ def _mutate(base, method, url, body=None):
 
 def test_put_replaces_record(base):
     m, s = _stats(base, "kto.jsonl")
-    new = {"prompt": [{"role": "user", "content": "q"}],
-           "completion": [{"role": "assistant", "content": "EDITED"}], "label": True}
-    r = _mutate(base, "PUT", f"/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}", new)
+    new = {
+        "prompt": [{"role": "user", "content": "q"}],
+        "completion": [{"role": "assistant", "content": "EDITED"}],
+        "label": True,
+    }
+    r = _mutate(
+        base, "PUT", f"/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}", new
+    )
     assert r["ok"] is True
     got = _get(f"{base}/api/record?path=kto.jsonl&i=0&full=1")
     assert got["record"]["completion"][0]["content"] == "EDITED"
@@ -1076,8 +1091,12 @@ def test_put_replaces_record(base):
 
 def test_stale_write_409(base):
     with pytest.raises(HTTPError) as e:
-        _mutate(base, "PUT", "/api/record?path=kto.jsonl&i=0&mtime_ns=1&size=1",
-                {"prompt": [], "completion": [], "label": False})
+        _mutate(
+            base,
+            "PUT",
+            "/api/record?path=kto.jsonl&i=0&mtime_ns=1&size=1",
+            {"prompt": [], "completion": [], "label": False},
+        )
     assert e.value.code == 409
 
 
@@ -1085,7 +1104,9 @@ def test_put_invalid_json_400(base):
     m, s = _stats(base, "kto.jsonl")
     req = urllib.request.Request(
         f"{base}/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}",
-        data=b"{broken", method="PUT")
+        data=b"{broken",
+        method="PUT",
+    )
     with pytest.raises(HTTPError) as e:
         urllib.request.urlopen(req)
     assert e.value.code == 400
@@ -1099,7 +1120,11 @@ def test_delete_record(base):
 
 def test_kto_label_flip(base):
     m, s = _stats(base, "kto.jsonl")
-    _mutate(base, "POST", f"/api/kto_label?path=kto.jsonl&i=0&label=false&mtime_ns={m}&size={s}")
+    _mutate(
+        base,
+        "POST",
+        f"/api/kto_label?path=kto.jsonl&i=0&label=false&mtime_ns={m}&size={s}",
+    )
     got = _get(f"{base}/api/record?path=kto.jsonl&i=0&full=1")
     assert got["record"]["label"] is False
 
@@ -1108,7 +1133,9 @@ def test_restore(base):
     m, s = _stats(base, "kto.jsonl")
     orig = _get(f"{base}/api/record?path=kto.jsonl&i=0&full=1")["record"]
     flipped = dict(orig, label=not orig["label"])
-    _mutate(base, "PUT", f"/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}", flipped)
+    _mutate(
+        base, "PUT", f"/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}", flipped
+    )
     _mutate(base, "POST", "/api/restore?path=kto.jsonl")
     got = _get(f"{base}/api/record?path=kto.jsonl&i=0&full=1")
     assert got["record"]["label"] == orig["label"]
@@ -1131,6 +1158,7 @@ Expected: FAIL with HTTP 501 ("Unsupported method") wrapped as HTTPError
 
 Add to `StudioHandler` in `src/model_lab/studio/server.py` (and add `from . import editor` plus `from .jsonl_index import invalidate` imports; `records` already imported):
 
+<!-- fmt: off -->
 ```python
     def _check_stale(self, q: dict[str, str], idx: LineIndex) -> None:
         m, s = q.get("mtime_ns"), q.get("size")
@@ -1212,6 +1240,7 @@ Add to `StudioHandler` in `src/model_lab/studio/server.py` (and add `from . impo
         editor.splice_write(idx, i, json.dumps(rec, ensure_ascii=False).encode())
         self._send_json(self._fresh_stats(p))
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 4: Run the full API suite**
 
