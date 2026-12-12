@@ -16,20 +16,18 @@ for the pattern rationale.
 
 import argparse
 import json
-import random
-import re
-import sys
 from pathlib import Path
 
 from model_lab.data.build_v13_sft_data import (
     _ID_PATTERNS,
-    build_id_remap,
     apply_id_remap,
+    build_id_remap,
 )
 
 
 def shuffle_example(ex: dict, seed: int) -> dict:
-    """Return a copy of ex with a per-example id-remap applied to every conversations.value."""
+    """Return a copy of ex with a per-example id-remap applied to every
+    conversations.value."""
     joined = "\n".join(t.get("value", "") for t in ex["conversations"])
     remap = build_id_remap(joined, seed=seed)
     if not remap:

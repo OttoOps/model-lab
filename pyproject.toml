@@ -274,65 +274,6 @@ select = [
     "B007",
     "E501",
 ]
-"src/model_lab/data/build_citation_pairs.py" = [
-    "E501",
-    "E741",
-    "SIM115",
-]
-"src/model_lab/data/build_confab_negatives.py" = [
-    "E501",
-    "E702",
-    "E741",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/data/build_confab_span_dpo_pairs.py" = [
-    "E501",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/data/build_corpus_dpo_pairs.py" = [
-    "E501",
-    "SIM115",
-]
-"src/model_lab/data/build_corrected_dpo.py" = [
-    "E501",
-    "SIM115",
-]
-"src/model_lab/data/build_corrected_kto.py" = [
-    "E501",
-    "E702",
-    "E741",
-    "SIM115",
-]
-"src/model_lab/data/build_engagement_dpo_pairs.py" = [
-    "E501",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/data/build_kto_data.py" = [
-    "E501",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/data/build_slicing_pairs.py" = [
-    "E741",
-    "SIM115",
-]
-"src/model_lab/data/build_v05_dataset.py" = [
-    "E501",
-    "SIM115",
-]
-"src/model_lab/data/build_v05_sft_blend.py" = [
-    "E741",
-]
-"src/model_lab/data/build_v13_sft_data.py" = [
-    "E501",
-    "E741",
-]
-"src/model_lab/data/confab_spans.py" = [
-    "E501",
-]
 "src/model_lab/eval/corpus_niah_ab.py" = [
     "E501",
     "E731",
@@ -365,24 +306,12 @@ select = [
 "src/model_lab/eval/eval_report.py" = [
     "E501",
 ]
-"src/model_lab/data/gen_thought_pools.py" = [
-    "E501",
-]
-"src/model_lab/data/id_shuffle_sharegpt.py" = [
-    "E501",
-    "F401",
-    "I001",
-]
 "src/model_lab/eval/mcnemar_models.py" = [
     "E501",
 ]
 "src/model_lab/eval/memory_cold_warm.py" = [
     "E501",
     "I001",
-]
-"src/model_lab/data/mine_stutter_pairs.py" = [
-    "E501",
-    "SIM115",
 ]
 "src/model_lab/eval/paired_bootstrap.py" = [
     "E501",

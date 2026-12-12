@@ -2,25 +2,28 @@
 
 Per the v13 SFT lever spec (corrected 2026-06-15):
 
-  (b) id-shuffle: remap the doc-id namespace per example so content <-> id is decorrelated
-      and the only learnable citation strategy is "copy the id from the context you were
-      handed". shuffle-all (no example keeps true ids), 2 variants per source example.
+  (b) id-shuffle: remap the doc-id namespace per example so content <-> id is
+      decorrelated and the only learnable citation strategy is "copy the id from the
+      context you were handed". shuffle-all (no example keeps true ids), 2 variants
+      per source example.
   (c) refusal/uncovered examples are carried through unchanged.
 
-Transform (a) (deterministic delegate+cite reshape) was DROPPED after verification showed the
-"delegation/citation overlap = 0" was a per-step splitting artifact and the verbosity it
-targeted was CPT-induced, not present in the SFT data. See the spec for the refutation.
+Transform (a) (deterministic delegate+cite reshape) was DROPPED after verification
+showed the "delegation/citation overlap = 0" was a per-step splitting artifact and the
+verbosity it targeted was CPT-induced, not present in the SFT data. See the spec for the
+refutation.
 
 Doc-ids must be remapped ONLY where they appear as ids, never as bare prose numbers. The
 real data (measured 2026-06-15) presents a doc-id in exactly three syntactic forms:
-  - bracket citation: `[094]`, `[094.3]`, `[Doc 094]`                  (1003 occurrences)
+  - bracket citation: `[094]`, `[094.3]`, `[Doc 094]`       (1003 occurrences)
   - quoted string:    `'094'` / `"094"` (manifest dict values, code id-lists)  (2196)
-  - Doc-prefixed:     `Doc 094` / `Document 094`                       (rare)
+  - Doc-prefixed:     `Doc 094` / `Document 094`            (rare)
 Bare 1-3 digit numbers in prose (8692 of them: `15 sessions`, `60 days`, `365-day`) are
 QUANTITIES, not ids, and are left untouched - remapping them corrupts the facts.
 
-An id is a 1-3 digit base, optionally a dotted part (`094`, `094.3`). The base is remapped;
-the dotted suffix rides along so sibling parts stay siblings under the new base.
+An id is a 1-3 digit base, optionally a dotted part (`094`, `094.3`). The base is
+remapped; the dotted suffix rides along so sibling parts stay siblings under the new
+base.
 """
 
 import argparse
@@ -29,8 +32,8 @@ import random
 import re
 from pathlib import Path
 
-# The three id-bearing contexts. Each captures the surrounding syntax + the base id + dot,
-# so the replacement can swap only the base and rebuild the token verbatim.
+# The three id-bearing contexts. Each captures the surrounding syntax + the base id +
+# dot, so the replacement can swap only the base and rebuild the token verbatim.
 _BRACKET = re.compile(
     r"(?P<pre>\[(?:Doc\s+)?)(?P<base>\d{1,3})(?P<dot>\.\d+)?(?P<post>\])"
 )
@@ -41,7 +44,8 @@ _REFUSAL = re.compile(r"no information was found", re.I)
 
 
 def build_id_remap(text: str, seed: int) -> dict:
-    """Bijective remap of every base doc-id (in an id-bearing context) to a fresh 3-digit id."""
+    """Bijective remap of every base doc-id (in an id-bearing context) to a fresh
+    3-digit id."""
     bases = set()
     for pat in _ID_PATTERNS:
         bases.update(m.group("base") for m in pat.finditer(text))
@@ -52,7 +56,8 @@ def build_id_remap(text: str, seed: int) -> dict:
 
 
 def apply_id_remap(text: str, remap: dict) -> str:
-    """Swap every id-context base for its remap, preserving quotes/brackets and dotted suffix."""
+    """Swap every id-context base for its remap, preserving quotes/brackets and dotted
+    suffix."""
 
     def repl(m: re.Match) -> str:
         gd = m.groupdict()
@@ -93,9 +98,9 @@ def classify(ex: dict) -> dict:
 def build_dataset(src: list, variants: int = 2, seed: int = 0):
     """id-shuffle every source example into `variants` copies; refusals carried through.
 
-    Returns (out_examples, audit). `true_id_leak` counts variants whose prompt+completion
-    came out byte-identical to the source despite the source containing ids - i.e. the
-    shuffle failed to change anything (should be 0).
+    Returns (out_examples, audit). `true_id_leak` counts variants whose
+    prompt+completion came out byte-identical to the source despite the source
+    containing ids - i.e. the shuffle failed to change anything (should be 0).
     """
     out, leak = [], 0
     for i, ex in enumerate(src):
@@ -118,7 +123,8 @@ def build_dataset(src: list, variants: int = 2, seed: int = 0):
         "src_n": len(src),
         "n": len(out),
         "variants": variants,
-        # disjointness in the SOURCE (documents the per-step artifact, not a target to fix)
+        # disjointness in the SOURCE (documents the per-step artifact, not a target to
+        # fix)
         "src_delegates": sum(t["delegates"] for t in src_tags),
         "src_cites": sum(t["cites"] for t in src_tags),
         "src_delegate_and_cite": sum(t["delegates"] and t["cites"] for t in src_tags),
@@ -140,7 +146,11 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
-    src = [json.loads(l) for l in Path(args.src).read_text().splitlines() if l.strip()]
+    src = [
+        json.loads(line)
+        for line in Path(args.src).read_text().splitlines()
+        if line.strip()
+    ]
     out, audit = build_dataset(src, variants=args.variants, seed=args.seed)
     Path(args.out).write_text("\n".join(json.dumps(e) for e in out) + "\n")
     print(json.dumps(audit, indent=2))

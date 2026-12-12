@@ -1,15 +1,17 @@
 """Build self-distillation DPO pairs for the corpus-NIAH grounding objective.
 
-Unlike convert_to_dpo.py (chosen=teacher file vs rejected=student file, paired by task_id),
-this pairs WITHIN ONE model's own candidates: for each base task that produced both a
-grounded_correct candidate and a confabulated_or_wrong candidate, chosen = the grounded
-trajectory, rejected = the confab trajectory. Same base task, same model -> the only thing the
-preference teaches is "ground via the REPL instead of answering from the parametric prior".
+Unlike convert_to_dpo.py (chosen=teacher file vs rejected=student file, paired by
+task_id), this pairs WITHIN ONE model's own candidates: for each base task that produced
+both a grounded_correct candidate and a confabulated_or_wrong candidate, chosen = the
+grounded trajectory, rejected = the confab trajectory. Same base task, same model -> the
+only thing the preference teaches is "ground via the REPL instead of answering from the
+parametric prior".
 
-Source of truth for outcomes: trajectories/results/corpus_only_results.json (per-candidate
-outcome). Trajectories themselves: trajectories/raw/<task_id>_<ts>_<hash>.jsonl. Reuses
-convert_to_dpo's verified trajectory_to_turns + the runaway-rejected filter so the on-disk
-pair schema matches what model_lab.gemma4_unified.train_dpo consumes ({prompt, chosen, rejected} message
+Source of truth for outcomes: trajectories/results/corpus_only_results.json
+(per-candidate outcome). Trajectories themselves:
+trajectories/raw/<task_id>_<ts>_<hash>.jsonl. Reuses convert_to_dpo's verified
+trajectory_to_turns + the runaway-rejected filter so the on-disk pair schema matches
+what model_lab.gemma4_unified.train_dpo consumes ({prompt, chosen, rejected} message
 lists; prompt = [system, first-user-with-context]).
 
     .venv/bin/python -m model_lab.data.build_corpus_dpo_pairs
@@ -54,7 +56,7 @@ def _traj_len(path: Path) -> int:
 
 def build(results_path: Path, raw_dir: Path, max_rejected_chars: int = 20000):
     outcome_by_tid = {}
-    for r in json.load(open(results_path)):
+    for r in json.load(open(results_path)):  # noqa: SIM115  # close errors stay non-fatal until #7
         tid = r.get("task_id")
         if tid and r.get("outcome"):
             outcome_by_tid[tid] = r["outcome"]
@@ -92,9 +94,10 @@ def build(results_path: Path, raw_dir: Path, max_rejected_chars: int = 20000):
             no_final += 1
             continue
 
-        # The corpus trajectories carry their own system turn, so good_turns[0] is system, not
-        # the first user turn (unlike the teacher data convert_to_dpo's build_dpo_pairs assumed).
-        # Grab the first USER turn (context) for the shared DPO prompt.
+        # The corpus trajectories carry their own system turn, so good_turns[0] is
+        # system, not the first user turn (unlike the teacher data convert_to_dpo's
+        # build_dpo_pairs assumed). Grab the first USER turn (context) for the shared
+        # DPO prompt.
         first_user = next((t for t in good_turns if t["role"] == "user"), None)
         if first_user is None:
             continue

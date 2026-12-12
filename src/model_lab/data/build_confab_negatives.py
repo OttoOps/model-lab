@@ -4,10 +4,10 @@ output-conditioning probe isolated, and emit an augmented KTO dataset.
 ================================================================================
 WHY (probe result -> B2)
 ================================================================================
-The teacher-forcing probe (src/model_lab/experiments/probe_output_conditioning.py) REFUTED RC1's
-"output-blind training -> output-blind model" hypothesis: the Gnosis model conditions
-strongly on REPL output (copied-token NLL 0.112 with output vs 3.218 without).
-So confabulation is BEHAVIORAL -- the model asserts an id/value from its
+The teacher-forcing probe (src/model_lab/experiments/probe_output_conditioning.py)
+REFUTED RC1's "output-blind training -> output-blind model" hypothesis: the Gnosis model
+conditions strongly on REPL output (copied-token NLL 0.112 with output vs 3.218
+without). So confabulation is BEHAVIORAL -- the model asserts an id/value from its
 parametric prior instead of reading output it could use -- not a representational
 inability. B1 (masked-interleave retrain) was shelved.
 
@@ -83,8 +83,8 @@ OUTPUT (no GPU; CPU-only mining)
   stdout/--log: counts (orig/new desirable+undesirable), totals, ratio,
                 recommended --desirable-weight.
 
-  python -m model_lab.data.build_confab_negatives                 # default --source eval
-  python -m model_lab.data.build_confab_negatives --source raw    # strict held-out
+  python -m model_lab.data.build_confab_negatives               # default --source eval
+  python -m model_lab.data.build_confab_negatives --source raw  # strict held-out
 """
 
 import argparse
@@ -93,9 +93,9 @@ import re
 from pathlib import Path
 
 from model_lab.experiments.probe_output_conditioning import (  # noqa: E402  (no torch at import time)
+    CODE_RE,
     assert_heldout,
     is_repl_output,
-    CODE_RE,
 )
 
 ROOT = Path.cwd()
@@ -150,11 +150,11 @@ def classify_turn(it):
 def mine_file(path, eval_codes, want_labels):
     """Yield (example, code, kind) for qualifying turns in one transcript.
     want_labels: subset of {'confab','ground'} to emit."""
-    lines = [json.loads(l) for l in open(path) if l.strip()]
+    lines = [json.loads(line) for line in open(path) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
     its = [
-        l
-        for l in lines
-        if l.get("type") == "iteration" and isinstance(l.get("prompt"), list)
+        rec
+        for rec in lines
+        if rec.get("type") == "iteration" and isinstance(rec.get("prompt"), list)
     ]
     if not its:
         return
@@ -202,7 +202,7 @@ def main():
     )
     ap.add_argument("--log", default="/tmp/build_confab_negatives.log")
     args = ap.parse_args()
-    log = open(args.log, "a")
+    log = open(args.log, "a")  # noqa: SIM115  # close errors stay non-fatal until #7
 
     def say(m):
         print(m, flush=True)
@@ -235,7 +235,7 @@ def main():
         ground = ground[: args.max_desirable]
 
     # original 218, verbatim
-    orig = [json.loads(l) for l in open(ORIG) if l.strip()]
+    orig = [json.loads(line) for line in open(ORIG) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
     o_des = sum(1 for e in orig if e["label"])
     o_und = len(orig) - o_des
 
@@ -244,7 +244,7 @@ def main():
     with open(args.out, "w") as fh:
         for e in augmented:
             fh.write(json.dumps(e) + "\n")
-    json.dump(sorted(burned), open(BURNED, "w"), indent=1)
+    json.dump(sorted(burned), open(BURNED, "w"), indent=1)  # noqa: SIM115  # close errors stay non-fatal until #7
     with open(SAMPLE, "w") as fh:
         for e in confab[:10] + ground[:6]:
             fh.write(json.dumps(e) + "\n")
@@ -255,7 +255,8 @@ def main():
     say("================ B2 MINING ================")
     say(f"source={args.source}  files_scanned={len(files)}")
     say(
-        f"mined confab (undesirable) = {len(confab)}   mined grounding (desirable) = {len(ground)}"
+        f"mined confab (undesirable) = {len(confab)}   mined grounding (desirable) = "
+        f"{len(ground)}"
     )
     say(f"original: desirable={o_des} undesirable={o_und} (total {len(orig)})")
     say(
@@ -266,8 +267,9 @@ def main():
     say(f"burned eval codes (exclude from the NEW eval): {len(burned)} -> {BURNED}")
     if args.source in ("eval", "both"):
         say(
-            "HELD-OUT NOTE: --source eval puts current-eval codes into training PROMPTS; "
-            "VALIDATE B2 on a freshly generated eval (new codes), NOT the old n=60 sweep."
+            "HELD-OUT NOTE: --source eval puts current-eval codes into training "
+            "PROMPTS; VALIDATE B2 on a freshly generated eval (new codes), NOT the "
+            "old n=60 sweep."
         )
     say(f"wrote {args.out}  (+ sample {SAMPLE})")
 

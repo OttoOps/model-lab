@@ -38,11 +38,11 @@ B2 = ROOT / "trajectories" / "sft" / "kto_data_corpus_b2.jsonl"
 OUT_218 = ROOT / "trajectories" / "sft" / "kto_data_corpus_fixed.jsonl"
 OUT_293 = ROOT / "trajectories" / "sft" / "kto_data_corpus_b2_fixed.jsonl"
 # canonical_system() pins to a CURRENT eval raw dir - the canon must be the prompt eval
-# serves NOW, not a historical one. Repointed 2026-07-01 (was kto-s27__corpus_niah, whose
-# raw dir got archived AND whose prompt predates the prehend solver->inference-server
-# wording change; v04-late raw dirs all agree on the new prompt, sha b63bf1c44470-era).
-# If this dir is ever archived, repoint to the newest kept baseline raw dir and re-verify
-# all its transcripts agree.
+# serves NOW, not a historical one. Repointed 2026-07-01 (was kto-s27__corpus_niah,
+# whose raw dir got archived AND whose prompt predates the prehend
+# solver->inference-server wording change; v04-late raw dirs all agree on the new
+# prompt, sha b63bf1c44470-era). If this dir is ever archived, repoint to the newest
+# kept baseline raw dir and re-verify all its transcripts agree.
 EVAL_GLOB = "benchmarks/v04-late__icd10_niah__baseline/raw/*.jsonl"
 
 
@@ -54,8 +54,8 @@ def canonical_system():
     """The exact system string EVAL serves; assert all eval transcripts agree."""
     seen = {}
     for f in sorted(glob.glob(str(ROOT / EVAL_GLOB))):
-        for l in open(f):
-            d = json.loads(l)
+        for line in open(f):  # noqa: SIM115  # close errors stay non-fatal until #7
+            d = json.loads(line)
             if d.get("type") == "iteration" and isinstance(d.get("prompt"), list):
                 s = d["prompt"][0]["content"]
                 seen.setdefault(sha(s), s)
@@ -70,7 +70,8 @@ def canonical_system():
 
 
 def rewrite_system(example, canon):
-    """Return a copy with prompt[0] (system) replaced by canon; everything else identical."""
+    """Return a copy with prompt[0] (system) replaced by canon; everything else
+    identical."""
     msgs = example["prompt"]
     new_prompt = [{"role": "system", "content": canon}] + msgs[1:]
     return {
@@ -81,7 +82,7 @@ def rewrite_system(example, canon):
 
 
 def verify(path, canon):
-    rows = [json.loads(l) for l in open(path) if l.strip()]
+    rows = [json.loads(line) for line in open(path) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
     ph = sum("{custom_tools_section}" in r["prompt"][0]["content"] for r in rows)
     nondoc = sum(
         not (
@@ -110,7 +111,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--log", default="/tmp/build_corrected_kto.log")
     args = ap.parse_args()
-    log = open(args.log, "a")
+    log = open(args.log, "a")  # noqa: SIM115  # close errors stay non-fatal until #7
 
     def say(m):
         print(m, flush=True)
@@ -120,7 +121,7 @@ def main():
     assert_heldout()  # originals still disjoint from current eval
     canon = canonical_system()
 
-    orig = [json.loads(l) for l in open(ORIG) if l.strip()]
+    orig = [json.loads(line) for line in open(ORIG) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
     assert all(
         len(e["prompt"]) == 2 and e["prompt"][0]["role"] == "system" for e in orig
     ), "unexpected original prompt structure (expected [system, first_user])"
@@ -130,7 +131,7 @@ def main():
             fh.write(json.dumps(e) + "\n")
 
     # mined 75 = b2 file minus the original 218; normalise their system to canon too
-    b2 = [json.loads(l) for l in open(B2) if l.strip()]
+    b2 = [json.loads(line) for line in open(B2) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
     mined = [rewrite_system(e, canon) for e in b2[len(orig) :]]
     corrected_293 = corrected_218 + mined
     with open(OUT_293, "w") as fh:

@@ -66,7 +66,7 @@ def main():
     args = ap.parse_args()
 
     canon = canonical_system()
-    orig = json.load(open(args.orig))
+    orig = json.load(open(args.orig))  # noqa: SIM115  # close errors stay non-fatal until #7
     assert all(
         len(p["prompt"]) == 2 and p["prompt"][0]["role"] == "system" for p in orig
     ), "unexpected DPO prompt structure (expected [system, first_user])"

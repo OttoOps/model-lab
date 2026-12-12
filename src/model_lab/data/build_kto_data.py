@@ -12,29 +12,30 @@ trajectory independently, unlocking the full set:
 Optionally folds in DEGRADATION negatives so the preference also pushes away from the
 capability damage we are trying to avoid:
   - mined stutter / invalid-python turns from a degraded-model benchmark dir (--neg-dir)
-  - synthetic stutter negatives injected into clean desirable completions (--synth-stutter N)
+  - synthetic stutter negatives injected into clean desirable completions
+    (--synth-stutter N)
 
 Output: trajectories/sft/kto_data_corpus.jsonl  -- one {prompt, completion, label} per
 line, the schema trl KTOTrainer / our hand-rolled KTO loop consumes (prompt = [system,
 first-user]; completion = the assistant turns).
 
     python -m model_lab.data.build_kto_data
-    python -m model_lab.data.build_kto_data --neg-dir benchmarks/<degraded>/raw --synth-stutter 30
+    python -m model_lab.data.build_kto_data \\
+        --neg-dir benchmarks/<degraded>/raw --synth-stutter 30
 """
 
 import argparse
 import json
 from pathlib import Path
 
-
+import model_lab.eval.eval_degradation as ed  # noqa: E402
+from model_lab.data.mine_stutter_pairs import has_stutter, synthesize_stutter  # noqa: E402
 from model_lab.rlm.convert_to_dpo import (  # noqa: E402
     RLM_SYSTEM_PROMPT,
     extract_task_id,
     load_trajectory,
     trajectory_to_turns,
 )
-import model_lab.eval.eval_degradation as ed  # noqa: E402
-from model_lab.data.mine_stutter_pairs import has_stutter, synthesize_stutter  # noqa: E402
 
 ROOT = Path.cwd()
 RAW = ROOT / "trajectories" / "raw"
@@ -65,7 +66,7 @@ def build(
 ):
     outcome_by_tid = {
         r["task_id"]: r["outcome"]
-        for r in json.load(open(results_path))
+        for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
         if r.get("task_id") and r.get("outcome")
     }
     file_by_tid = {}
@@ -151,7 +152,8 @@ def build(
 
 def weight_guidance(n_des, n_und):
     """Ethayarajh 2402.01306 Eq 9: lambda_D*n_D / (lambda_U*n_U) in [1, 3/2].
-    With lambda_U=1 that puts lambda_D in [n_U/n_D, 1.5*n_U/n_D]; recommend mid-window."""
+    With lambda_U=1 that puts lambda_D in [n_U/n_D, 1.5*n_U/n_D]; recommend
+    mid-window."""
     if not (n_des and n_und):
         return {}
     lo = n_und / n_des

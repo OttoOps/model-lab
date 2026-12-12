@@ -1,8 +1,9 @@
 """Build span-masked confab DPO pairs (v0.4, generator (a) swap-id ONLY).
 
-chosen = a grounded-correct trajectory (extractive: asserts a doc-id that is present in its own
-REPL output). rejected = the SAME assistant turns with that id swapped for a plausible id ABSENT
-from the trajectory -> a minimal pair whose only difference is the confabulated id span.
+chosen = a grounded-correct trajectory (extractive: asserts a doc-id that is present in
+its own REPL output). rejected = the SAME assistant turns with that id swapped for a
+plausible id ABSENT from the trajectory -> a minimal pair whose only difference is the
+confabulated id span.
 
     .venv/bin/python -m model_lab.data.build_confab_span_dpo_pairs \
         --results trajectories/results/run_results.json
@@ -18,14 +19,13 @@ from model_lab.data.confab_spans import DOCID_RE, is_repl_output, prior_output_t
 
 ROOT = Path.cwd()
 
+from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
 from model_lab.rlm.convert_to_dpo import (  # noqa: E402
     _base_task_id,
     extract_task_id,
     load_trajectory,
     trajectory_to_turns,
 )
-
-from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
 
 RESULTS = ROOT / "trajectories" / "results" / "run_results.json"
 RAW = ROOT / "trajectories" / "raw"
@@ -49,7 +49,8 @@ def grounded_id_in(assistant_turns, output_text):
 def absent_docid(real_id, forbidden_text):
     """A DOCID_RE-valid id != real_id and absent from forbidden_text. Deterministic:
     walk candidates in a fixed order (preserve the '.' shape so it stays plausible), and
-    preserve real_id's whole-part digit length so digit-count isn't a confab shortcut."""
+    preserve real_id's whole-part digit length so digit-count isn't a confab
+    shortcut."""
     has_dot = "." in real_id
     whole_len = len(real_id.split(".", 1)[0])
     whole_range = {2: range(10, 100), 3: range(100, 1000)}[whole_len]
@@ -81,26 +82,27 @@ def swap_final_id(assistant_turns, real_id, fake_id):
 def build(results_path, raw_dir, prefixes=("corpus_niah",)):
     """Assemble minimal swap-id DPO pairs from grounded-correct trajectories.
 
-    Grounding-in-prompt construction: `trajectory_to_turns` repeats [system, context-user]
-    before EACH step, so "all turns except the last assistant turn" is NOT a valid prompt
-    (multiple system turns). Instead we build a clean interleaved flow of just the
-    assistant + "[REPL Output]:" turns (in order), drop the repeated system/context-user
-    turns, and split it at the FINAL assistant turn: everything before that split
-    (including the REPL output that grounds the asserted id) becomes the prompt tail;
-    the final assistant turn alone becomes chosen/rejected. For corpus_niah the corpus is
-    offloaded by-reference, so the grounded doc-id appears ONLY in a REPL-output turn --
-    never in first_user or earlier assistant turns -- so this grounding context MUST be in
-    the prompt, or span-masked DPO trains ungrounded id recall.
+    Grounding-in-prompt construction: `trajectory_to_turns` repeats [system,
+    context-user] before EACH step, so "all turns except the last assistant turn" is NOT
+    a valid prompt (multiple system turns). Instead we build a clean interleaved flow of
+    just the assistant + "[REPL Output]:" turns (in order), drop the repeated
+    system/context-user turns, and split it at the FINAL assistant turn: everything
+    before that split (including the REPL output that grounds the asserted id) becomes
+    the prompt tail; the final assistant turn alone becomes chosen/rejected. For
+    corpus_niah the corpus is offloaded by-reference, so the grounded doc-id appears
+    ONLY in a REPL-output turn -- never in first_user or earlier assistant turns -- so
+    this grounding context MUST be in the prompt, or span-masked DPO trains ungrounded
+    id recall.
 
     chosen = the trajectory's own final assistant assertion (already grounded/correct).
     rejected = that same turn with its asserted doc-id swapped for an absent one.
-    Only extractive trajectories (grounded_id_in finds a hit) produce a pair; everything else
-    is counted in the audit and dropped.
+    Only extractive trajectories (grounded_id_in finds a hit) produce a pair; everything
+    else is counted in the audit and dropped.
     """
     canon = canonical_system()
     outcome = {
         r["task_id"]: r["outcome"]
-        for r in json.load(open(results_path))
+        for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
         if r.get("task_id") and r.get("outcome")
     }
     file_by_tid = {}
@@ -129,8 +131,9 @@ def build(results_path, raw_dir, prefixes=("corpus_niah",)):
         first_user = next(
             (t for t in turns if t["role"] == "user" and not is_repl_output(t)), None
         )
-        # assistant + [REPL Output] turns, in order, with the repeated system/context-user
-        # turns dropped -- this is the clean interleaved conditioning flow.
+        # assistant + [REPL Output] turns, in order, with the repeated
+        # system/context-user turns dropped -- this is the clean interleaved
+        # conditioning flow.
         flow = [t for t in turns if t["role"] == "assistant" or is_repl_output(t)]
         last_asst_idx = max(
             (i for i, t in enumerate(flow) if t["role"] == "assistant"), default=None
