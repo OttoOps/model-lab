@@ -274,49 +274,6 @@ select = [
     "B007",
     "E501",
 ]
-"src/model_lab/eval/corpus_niah_ab.py" = [
-    "E501",
-    "E731",
-]
-"src/model_lab/eval/detect_drift.py" = [
-    "E501",
-    "F841",
-    "SIM115",
-]
-"src/model_lab/eval/eval_compare.py" = [
-    "E501",
-]
-"src/model_lab/eval/eval_degradation.py" = [
-    "E501",
-    "SIM115",
-]
-"src/model_lab/eval/eval_full_logit_bias.py" = [
-    "E501",
-    "F541",
-    "SIM115",
-]
-"src/model_lab/eval/eval_logit_bias_smoke.py" = [
-    "E501",
-    "F401",
-    "F541",
-    "F841",
-    "SIM105",
-    "SIM115",
-]
-"src/model_lab/eval/eval_report.py" = [
-    "E501",
-]
-"src/model_lab/eval/mcnemar_models.py" = [
-    "E501",
-]
-"src/model_lab/eval/memory_cold_warm.py" = [
-    "E501",
-    "I001",
-]
-"src/model_lab/eval/paired_bootstrap.py" = [
-    "E501",
-    "SIM115",
-]
 "src/model_lab/experiments/probe_output_conditioning.py" = [
     "E501",
     "E702",
@@ -331,32 +288,12 @@ select = [
     "E501",
     "SIM115",
 ]
-"src/model_lab/eval/retrieval_bakeoff.py" = [
-    "E501",
-]
-"src/model_lab/eval/score_answer_judge.py" = [
-    "B007",
-    "E501",
-    "I001",
-]
-"src/model_lab/eval/score_gold_accuracy.py" = [
-    "E501",
-    "E731",
-    "SIM115",
-]
-"src/model_lab/eval/score_results.py" = [
-    "E501",
-    "SIM115",
-]
 "src/model_lab/experiments/spill_experiment.py" = [
     "E501",
     "E701",
     "E702",
     "E741",
     "I001",
-    "SIM115",
-]
-"src/model_lab/eval/v05_gate_verdict.py" = [
     "SIM115",
 ]
 "src/model_lab/experiments/verify_dpo_grad.py" = [

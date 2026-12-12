@@ -1,28 +1,30 @@
 """BM25 vs dense vs hybrid, scored separately on verbatim and paraphrased questions.
 
-WHY SPLIT BY STYLE. v1's gold labels were built by substring-matching answer text back to docs,
-and its questions were written from that same text - so question-to-doc vocabulary overlap was
-high BY CONSTRUCTION (measured on v2: 0.896 verbatim vs 0.686 paraphrase). Any lexical retriever
-scores inflated on such a set. v2 asks every fact TWICE, once in the document's terminology and
-once in a practitioner's words, which turns that confound into a measurable contrast.
+WHY SPLIT BY STYLE. v1's gold labels were built by substring-matching answer text back
+to docs, and its questions were written from that same text - so question-to-doc
+vocabulary overlap was high BY CONSTRUCTION (measured on v2: 0.896 verbatim vs 0.686
+paraphrase). Any lexical retriever scores inflated on such a set. v2 asks every fact
+TWICE, once in the document's terminology and once in a practitioner's words, which
+turns that confound into a measurable contrast.
 
-It matters. BM25's recall@1 falls 72.7% -> 38.2% between the two styles; dense falls 58.7% ->
-49.1%. The "BM25 beats embeddings" reading of v1 was substantially an artifact of how v1 was
-built. Neither retriever dominates: BM25 wins when the vocabulary matches, dense wins when it
-does not, and RRF fusion wins at the depth the RLM actually reads (top ~19; it reads a mean of
-14.3 docs per ask).
+It matters. BM25's recall@1 falls 72.7% -> 38.2% between the two styles; dense falls
+58.7% -> 49.1%. The "BM25 beats embeddings" reading of v1 was substantially an artifact
+of how v1 was built. Neither retriever dominates: BM25 wins when the vocabulary matches,
+dense wins when it does not, and RRF fusion wins at the depth the RLM actually reads
+(top ~19; it reads a mean of 14.3 docs per ask).
 
 TWO BUGS THIS SCRIPT EXISTS TO NOT REPEAT:
-  1. RRF over TRUNCATED rankings. With k=60 and 30-long lists, "present in both lists" swamps
-     rank entirely and the fused top-1 becomes a doc neither retriever ranked highly (measured:
-     recall@1 collapsed to 10%). RRF assumes full rankings.
-  2. RRF over UN-DEDUPED rankings. /category ranks doc PARTS (002.1, 002.2, ...), so mapping to
-     base ids leaves a many-part doc appearing many times - and RRF then sums one reciprocal-rank
-     term PER PART. The 542k-char taxonomy doc, split into many parts, buries everything else
-     (recall@1 4.7%). Dedupe to best-rank-per-doc before fusing.
+  1. RRF over TRUNCATED rankings. With k=60 and 30-long lists, "present in both lists"
+     swamps rank entirely and the fused top-1 becomes a doc neither retriever ranked
+     highly (measured: recall@1 collapsed to 10%). RRF assumes full rankings.
+  2. RRF over UN-DEDUPED rankings. /category ranks doc PARTS (002.1, 002.2, ...), so
+     mapping to base ids leaves a many-part doc appearing many times - and RRF then sums
+     one reciprocal-rank term PER PART. The 542k-char taxonomy doc, split into many
+     parts, buries everything else (recall@1 4.7%). Dedupe to best-rank-per-doc before
+     fusing.
 
-Prereqs: librarian on :8800 (BM25), bge-m3 embed server on :8084, and a corpus embedding cache
-at /tmp/bge_corpus_cache.npz.
+Prereqs: librarian on :8800 (BM25), bge-m3 embed server on :8084, and a corpus embedding
+cache at /tmp/bge_corpus_cache.npz.
 
 Usage: python -m model_lab.eval.retrieval_bakeoff --asks ASKS.json
 """

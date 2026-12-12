@@ -15,8 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
-import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -91,7 +89,6 @@ def main():
 
     def _patched_run(model_name, base_url, **kw):
         # Swap the slug in RESULTS_DIR only; the RLM still sends the real model_name
-        orig_results_dir = bm.RESULTS_DIR
         # We'll use the slug for file output, but the real model for the server
         # Easiest: just rename the output after
         _orig_run(model_name, base_url, **kw)
@@ -122,7 +119,7 @@ def main():
             shutil.rmtree(target_raw)
         orig_raw.rename(target_raw)
         # Clean up empty parent
-        try:
+        try:  # noqa: SIM105  # suppress() also strips OSError out of an ExceptionGroup
             orig_raw.parent.rmdir()
         except OSError:
             pass
@@ -131,7 +128,7 @@ def main():
     tool_call_tasks = []
     if target_raw.exists():
         for logf in target_raw.glob("*.jsonl"):
-            for line in open(logf):
+            for line in open(logf):  # noqa: SIM115  # close errors stay non-fatal until #10
                 rec = json.loads(line)
                 if rec.get("type") == "iteration" and "<|tool_call>" in (
                     rec.get("response") or ""
@@ -143,7 +140,7 @@ def main():
         for t in tool_call_tasks:
             print(f"  - {t}")
     else:
-        print(f"\nNo <|tool_call> occurrences in any task - logit bias effective.")
+        print("\nNo <|tool_call> occurrences in any task - logit bias effective.")
 
 
 if __name__ == "__main__":

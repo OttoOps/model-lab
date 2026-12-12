@@ -1,6 +1,6 @@
 """Paired McNemar on grounded_correct between TWO MODELS' result files (same task set +
-arm). corpus_niah_ab pairs arms within one model; promotion gates pair models (v0.5 gate:
-candidate vs the v0.4 reference on icd10xl_niah, spec 2026-07-01 §8).
+arm). corpus_niah_ab pairs arms within one model; promotion gates pair models (v0.5
+gate: candidate vs the v0.4 reference on icd10xl_niah, spec 2026-07-01 §8).
 
     PYTHONPATH=. .venv/bin/python -m model_lab.eval.mcnemar_models \
         benchmarks/v04-late__icd10xl_niah__baseline.json \

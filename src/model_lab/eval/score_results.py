@@ -1,10 +1,11 @@
 """
 Backfill `correct` on trajectory results using the shared grader.
 
-run_task historically wrote `correct: None`, which made convert_to_sft's verified-correct filter a
-no-op (it silently included every trajectory, good or bad). This re-grades run_results.json with
-grading.grade, dedups by task_id (keeping the latest run), and writes the result back so SFT
-conversion trains only on verified-correct trajectories.
+run_task historically wrote `correct: None`, which made convert_to_sft's
+verified-correct filter a no-op (it silently included every trajectory, good or bad).
+This re-grades run_results.json with grading.grade, dedups by task_id (keeping the
+latest run), and writes the result back so SFT conversion trains only on
+verified-correct trajectories.
 
 Usage: python -m model_lab.eval.score_results [--dry-run]
 """
@@ -35,7 +36,7 @@ def main() -> None:
         print(f"No results file at {RESULTS_PATH}")
         return
 
-    results = json.load(open(RESULTS_PATH))
+    results = json.load(open(RESULTS_PATH))  # noqa: SIM115  # close errors stay non-fatal until #10
 
     # Dedup by task_id, keeping the latest entry (results are appended in run order).
     by_id: dict[str, dict] = {}
@@ -80,7 +81,7 @@ def main() -> None:
     if args.dry_run:
         print("(dry run, not written)")
         return
-    json.dump(graded, open(RESULTS_PATH, "w"), indent=2)
+    json.dump(graded, open(RESULTS_PATH, "w"), indent=2)  # noqa: SIM115  # close errors stay non-fatal until #10
     print(f"Wrote {RESULTS_PATH}")
 
 

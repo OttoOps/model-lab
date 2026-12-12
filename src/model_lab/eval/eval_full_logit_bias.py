@@ -7,7 +7,8 @@ delegates to benchmark.run_benchmark with the real model name. Supports resume:
 benchmark.py skips task IDs already in the results JSON.
 
 Usage:
-    PYTHONPATH=. .venv/bin/python -m model_lab.eval.eval_full_logit_bias [--bias -10] [--concurrency 2]
+    PYTHONPATH=. .venv/bin/python -m model_lab.eval.eval_full_logit_bias \\
+        [--bias -10] [--concurrency 2]
 
 Resume after interruption:
     Same command - it reads the saved results and picks up where it left off.
@@ -49,11 +50,13 @@ def main():
     model_dir = RESULTS_DIR / MODEL.replace("/", "_")
 
     print(
-        f"Full eval: all eval_tasks/ with logit_bias {args.bias} on token {TOOL_CALL_TOKEN_ID}"
+        f"Full eval: all eval_tasks/ with logit_bias {args.bias} "
+        f"on token {TOOL_CALL_TOKEN_ID}"
     )
     print(f"model: {MODEL}, concurrency: {args.concurrency}")
     print(
-        f"max_depth: {args.max_depth}, max_iterations: {args.max_iterations}, timeout: {args.timeout}s"
+        f"max_depth: {args.max_depth}, max_iterations: {args.max_iterations}, "
+        f"timeout: {args.timeout}s"
     )
     print(f"results -> {slug_results}\n")
 
@@ -61,7 +64,7 @@ def main():
     # benchmark.py's done_ids logic finds them. ---
     if slug_results.exists() and not model_results.exists():
         shutil.copy2(str(slug_results), str(model_results))
-        n = len(json.load(open(slug_results)))
+        n = len(json.load(open(slug_results)))  # noqa: SIM115  # close errors stay non-fatal until #10
         print(f"Resuming: {n} prior results loaded from {slug_results}")
     if slug_dir.exists() and not model_dir.exists():
         model_dir.mkdir(parents=True, exist_ok=True)
@@ -112,7 +115,7 @@ def main():
     tool_call_tasks = []
     if raw_dir.exists():
         for logf in raw_dir.glob("*.jsonl"):
-            for line in open(logf):
+            for line in open(logf):  # noqa: SIM115  # close errors stay non-fatal until #10
                 rec = json.loads(line)
                 if rec.get("type") == "iteration" and "<|tool_call>" in (
                     rec.get("response") or ""
@@ -124,7 +127,7 @@ def main():
         for t in tool_call_tasks:
             print(f"  - {t}")
     else:
-        print(f"\nZero <|tool_call> occurrences across all tasks.")
+        print("\nZero <|tool_call> occurrences across all tasks.")
 
 
 if __name__ == "__main__":

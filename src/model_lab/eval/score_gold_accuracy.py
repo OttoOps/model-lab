@@ -1,33 +1,35 @@
 """Post-hoc strict scoring for kb_ask_eval artifacts.
 
-`kb_ask_eval.score_result` never reads `gold_ids`: its `ground_cite` means "completed, cited
-at least one doc, and cited nothing from training". It does NOT check the cited doc is the
-right one, nor that the answer is correct. Two arms can tie on ground_cite while one cites
-the correct document and the other cites whatever it happened to read.
+`kb_ask_eval.score_result` never reads `gold_ids`: its `ground_cite` means "completed,
+cited at least one doc, and cited nothing from training". It does NOT check the cited
+doc is the right one, nor that the answer is correct. Two arms can tie on ground_cite
+while one cites the correct document and the other cites whatever it happened to read.
 
-This rescorer runs offline over stored rows (every row keeps raw.answer + raw.citations), so
-it costs no GPU and applies identically to any past artifact.
+This rescorer runs offline over stored rows (every row keeps raw.answer +
+raw.citations), so it costs no GPU and applies identically to any past artifact.
 
-Citations carry a chunk-part suffix ("002.1" is part 1 of doc 002) because CorpusStore splits
-oversized docs in memory; the suffix is stripped before comparison or every chunked citation
-would score as wrong.
+Citations carry a chunk-part suffix ("002.1" is part 1 of doc 002) because CorpusStore
+splits oversized docs in memory; the suffix is stripped before comparison or every
+chunked citation would score as wrong.
 
-  gold_recall   - covered asks: every gold doc was cited (extra citations allowed). This is
-                  "did it find the right document", the question ground_cite pretends to ask.
+  gold_recall   - covered asks: every gold doc was cited (extra citations allowed). This
+                  is "did it find the right document", the question ground_cite pretends
+                  to ask.
   gold_exact    - covered asks: cited set == gold set. Recall AND no padding.
-  citation_prec - mean |cited & gold| / |cited| over rows that cited anything. Recall and
-                  precision are reported apart because they fail apart: a run that cites six
-                  docs when one is gold has perfect recall and 0.17 precision, and calling
-                  that a single number hides which behavior changed.
-  no_citation   - covered asks answered with zero citations (refusal or degeneration on an
-                  ask the corpus does cover) - the cost side of refusal tuning.
-  answer_match  - covered asks: heuristic. Every salient token of expected_answer (numbers,
-                  number-words mapped to digits, alphanumeric codes) appears in the answer.
-                  Reported with `answer_match_unscorable` so a caller can see how much of the
-                  set the heuristic declined to judge rather than silently scoring it False.
+  citation_prec - mean |cited & gold| / |cited| over rows that cited anything. Recall
+                  and precision are reported apart because they fail apart: a run that
+                  cites six docs when one is gold has perfect recall and 0.17 precision,
+                  and calling that a single number hides which behavior changed.
+  no_citation   - covered asks answered with zero citations (refusal or degeneration on
+                  an ask the corpus does cover) - the cost side of refusal tuning.
+  answer_match  - covered asks: heuristic. Every salient token of expected_answer
+                  (numbers, number-words mapped to digits, alphanumeric codes) appears
+                  in the answer. Reported with `answer_match_unscorable` so a caller can
+                  see how much of the set the heuristic declined to judge rather than
+                  silently scoring it False.
 
-Rows are emitted by run_eval in (ask, rep) order, so ask index = row_index // reps. That is
-asserted against the stored 60-char question prefix rather than trusted.
+Rows are emitted by run_eval in (ask, rep) order, so ask index = row_index // reps. That
+is asserted against the stored 60-char question prefix rather than trusted.
 """
 
 import argparse
@@ -52,12 +54,13 @@ _NUMWORDS = {
     "sixty": "60",
     "ninety": "90",
 }
-# A salient token is a number (12, 16.41, 0450), or a code with a digit (1-800-555-0100,
-# G0137). Bare words are not salient: "services"/"days" carry no discriminating information.
+# A salient token is a number (12, 16.41, 0450), or a code with a digit
+# (1-800-555-0100, G0137). Bare words are not salient: "services"/"days" carry no
+# discriminating information.
 _TOKEN = re.compile(r"[A-Za-z]*\d[\w.\-]*")
-# Inline citations are metadata, not answer content. "[002.1]" tokenizes to "0021" and can
-# only ever *add* to the answer's token set, so leaving it in silently satisfies a gold token
-# whenever a doc id happens to contain its digits.
+# Inline citations are metadata, not answer content. "[002.1]" tokenizes to "0021"
+# and can only ever *add* to the answer's token set, so leaving it in silently
+# satisfies a gold token whenever a doc id happens to contain its digits.
 _CITE = re.compile(r"\[[^\]]*\]")
 
 
@@ -79,9 +82,9 @@ def salient_tokens(expected: str) -> set:
     """Discriminating tokens of a gold answer, normalized to digit strings.
 
     Digit literals win over number-words. "A one-week (rolling 7-day) window" states one
-    quantity twice; spelling out both would demand the answer repeat the gloss, so a correct
-    "rolling 7-day window" would score False. Number-words are only consulted when the
-    expected answer has no digit literal at all ("Nine visits").
+    quantity twice; spelling out both would demand the answer repeat the gloss, so a
+    correct "rolling 7-day window" would score False. Number-words are only consulted
+    when the expected answer has no digit literal at all ("Nine visits").
     """
     text = expected.lower()
     literal = _tokens(text)
@@ -127,7 +130,8 @@ def rescore(artifact: dict, asks: list) -> dict:
         ask = asks[i // reps]
         # trust nothing: run_eval stores question[:60]
         assert ask["question"].startswith(row["question"][:40]), (
-            f"row {i} question mismatch: {row['question']!r} vs {ask['question'][:60]!r}"
+            f"row {i} question mismatch: {row['question']!r} "
+            f"vs {ask['question'][:60]!r}"
         )
         raw = row.get("raw") or {}
         if raw.get("elapsed_s"):
@@ -180,7 +184,10 @@ def rescore(artifact: dict, asks: list) -> dict:
         }
 
     scorable = match_yes + match_no
-    pct = lambda k, d: round(100 * k / d, 1) if d else None
+
+    def pct(k: int, d: int) -> float | None:
+        return round(100 * k / d, 1) if d else None
+
     return {
         "n_rows": len(rows),
         "reps": reps,
@@ -205,8 +212,8 @@ def main() -> None:
     ap.add_argument("--artifact", required=True)
     ap.add_argument("--show-misses", type=int, default=0)
     args = ap.parse_args()
-    asks = json.loads(open(args.asks).read())
-    out = rescore(json.loads(open(args.artifact).read()), asks)
+    asks = json.loads(open(args.asks).read())  # noqa: SIM115  # close errors stay non-fatal until #10
+    out = rescore(json.loads(open(args.artifact).read()), asks)  # noqa: SIM115  # close errors stay non-fatal until #10
     misses = out.pop("misses")
     print(json.dumps(out, indent=2))
     for m in misses[: args.show_misses]:

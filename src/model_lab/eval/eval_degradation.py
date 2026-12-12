@@ -19,7 +19,8 @@ A v13 baseline run sets the no-degradation reference; a candidate is gated by NO
 regressing syntax_valid_pct / (stutter|repetition)_pct beyond tolerance vs v13.
 
     python -m model_lab.eval.eval_degradation --raw benchmarks/<slug>/raw
-    python -m model_lab.eval.eval_degradation --raw benchmarks/<slug>/raw --json out.json
+    python -m model_lab.eval.eval_degradation --raw benchmarks/<slug>/raw \\
+        --json out.json
 """
 
 import argparse
@@ -173,7 +174,8 @@ def score_dir(raw_dir: str) -> dict:
             "repetition_responses",
         )
     }
-    # task-level: a trajectory is "degraded" if it has any invalid block, stutter, or repetition
+    # task-level: a trajectory is "degraded" if it has any invalid block, stutter,
+    # or repetition
     degraded_tasks = sum(
         1
         for r in per_file
@@ -203,7 +205,7 @@ def main() -> None:
     card = score_dir(args.raw)
     if args.json:
         os.makedirs(os.path.dirname(args.json) or ".", exist_ok=True)
-        json.dump(card, open(args.json, "w"), indent=2)
+        json.dump(card, open(args.json, "w"), indent=2)  # noqa: SIM115  # close errors stay non-fatal until #10
     if not args.quiet:
         print(
             f"{card['raw_dir']}  ({card['n_trajectories']} trajectories, "

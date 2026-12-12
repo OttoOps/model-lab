@@ -21,8 +21,10 @@ warm. It has no default: pick a set of single-valued queries over distinct
 documents, or the comparison measures repeats instead of memory.
 
 Usage:
-    python -m model_lab.eval.memory_cold_warm cold --out runs/mem-YYYYMMDD --tasks-dir <dir> [--bank-dir runs/banks/v1]
-    python -m model_lab.eval.memory_cold_warm warm --out runs/mem-YYYYMMDD --tasks-dir <dir> [--bank-dir runs/banks/v1]
+    python -m model_lab.eval.memory_cold_warm cold --out runs/mem-YYYYMMDD \\
+        --tasks-dir <dir> [--bank-dir runs/banks/v1]
+    python -m model_lab.eval.memory_cold_warm warm --out runs/mem-YYYYMMDD \\
+        --tasks-dir <dir> [--bank-dir runs/banks/v1]
     python -m model_lab.eval.memory_cold_warm compare --out runs/mem-YYYYMMDD
 
 The chat+reflect model is served on --url; the embedding model on --embed-url.
@@ -34,10 +36,10 @@ import os
 import pathlib
 import sys
 
-# Running `python -m model_lab.eval.memory_cold_warm` puts scripts/ on sys.path, not
-# the repo root, so make benchmark.py importable regardless of launch dir.
-
 from model_lab.rlm import benchmark
+
+# isort: split
+# benchmark imports prehend.metrics, which registers its collectors before Bank loads.
 from prehend.memory.bank import Bank
 
 _REPO_ROOT = pathlib.Path.cwd()
@@ -126,7 +128,8 @@ def _run(phase: str, out: pathlib.Path, args) -> None:
         n = len(Bank(bank_dir).load()) if bank_dir.exists() else 0
         if n == 0:
             sys.exit(
-                f"warm needs a populated bank; {bank_dir} has {n} entries (run cold first)"
+                f"warm needs a populated bank; {bank_dir} has {n} entries "
+                "(run cold first)"
             )
         print(f"warm: retrieving against bank with {n} experiences")
     else:

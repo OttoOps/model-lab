@@ -52,10 +52,12 @@ def _twobar(label, before, after, direction):
     b, a = _pct(before), _pct(after)
     return (
         f'<div class="cmprow"><span class="lbl">{html.escape(label)}</span>'
-        f'<span class="track"><span class="fill old" style="width:{b:.0f}%"></span></span>'
+        f'<span class="track"><span class="fill old" style="width:{b:.0f}%">'
+        f"</span></span>"
         f'<span class="val">{b:.1f}</span>'
         f'<span class="arrow">&rarr;</span>'
-        f'<span class="track"><span class="fill new" style="width:{a:.0f}%"></span></span>'
+        f'<span class="track"><span class="fill new" style="width:{a:.0f}%">'
+        f"</span></span>"
         f'<span class="val">{a:.1f}</span>'
         f"{_delta_html(before, after, direction)}</div>"
     )
@@ -131,7 +133,7 @@ def librarian_section(before, after):
     <div class="card"><h3>Headline metrics (before &rarr; after &middot; &Delta;)</h3>{bars}
       <p class="note">Green &Delta; = improvement (completion/cite/refusal up; fabrication/infra down).</p></div>
     <div class="card"><h3>Latency &mdash; the soft-budget caps the slow tail</h3>{_lat_table(before, after)}</div>
-    """
+    """  # noqa: E501  # page HTML kept byte-identical
 
 
 def benchmark_section(before, after):
@@ -160,7 +162,8 @@ def benchmark_section(before, after):
         acca = 100 * a["correct"] / a["n"] if a["n"] else None
         rows.append(
             _twobar(f"{s}", accb, acca, "up")
-            + f'<div class="subnote">timeouts {b["timeout"]} &rarr; {a["timeout"]}</div>'
+            + f'<div class="subnote">timeouts {b["timeout"]} &rarr; '
+            f"{a['timeout']}</div>"
         )
     tb = sum(d["correct"] for d in db.values()), sum(d["n"] for d in db.values())
     ta = sum(d["correct"] for d in da.values()), sum(d["n"] for d in da.values())
@@ -169,7 +172,7 @@ def benchmark_section(before, after):
     return f"""
     <h2>benchmark.py kb_* &mdash; overall {ob:.1f}% ({tb[0]}/{tb[1]}) &rarr; {oa:.1f}% ({ta[0]}/{ta[1]})</h2>
     <div class="card"><h3>Per-suite accuracy before &rarr; after</h3>{"".join(rows)}</div>
-    """
+    """  # noqa: E501  # page HTML kept byte-identical
 
 
 CSS = """
@@ -190,7 +193,7 @@ h3{font-size:14px;margin:0 0 10px}
 table{border-collapse:collapse;width:auto;font-size:12px;margin:4px 0}
 th,td{border:1px solid #e5e7eb;padding:3px 10px;text-align:left} th{background:#f3f4f6}
 .meta{color:#6b7280;font-size:12px}
-"""
+"""  # noqa: E501  # page HTML kept byte-identical
 
 
 def _load(path):
