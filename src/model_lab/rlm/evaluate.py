@@ -67,7 +67,11 @@ def evaluate(results_path: Path):
 
 
 if __name__ == "__main__":
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else TRAJECTORIES_DIR / "results" / "run_results.json"
+    path = (
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else TRAJECTORIES_DIR / "results" / "run_results.json"
+    )
     if not path.exists():
         print(f"No results file at {path}. Run generate.py first.")
         sys.exit(1)

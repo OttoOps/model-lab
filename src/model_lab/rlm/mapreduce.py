@@ -84,9 +84,14 @@ def _text_call(prompt: str, max_tokens: int = 500) -> str:
     return (resp.choices[0].message.content or "").strip()
 
 
-def _structured_call(prompt: str, schema: dict, name: str, max_tokens: int = 800) -> dict:
+def _structured_call(
+    prompt: str, schema: dict, name: str, max_tokens: int = 800
+) -> dict:
     """One schema-constrained LM call. Returns parsed dict; retries once on parse failure."""
-    rf = {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
+    rf = {
+        "type": "json_schema",
+        "json_schema": {"name": name, "strict": True, "schema": schema},
+    }
     last_err = None
     if _LEAF_THINK:
         max_tokens = max(max_tokens, 4000)
@@ -111,6 +116,7 @@ def _structured_call(prompt: str, schema: dict, name: str, max_tokens: int = 800
 
 # --- by-reference helpers ----------------------------------------------------------------
 
+
 def _write_lines(scratch_dir: str, lines: list[str]) -> dict:
     """Write claim/relation lines to a uuid file in the shared scratch dir, return a ClaimsRef."""
     os.makedirs(scratch_dir, exist_ok=True)
@@ -126,6 +132,7 @@ def _read_ref(ref: dict) -> str:
 
 
 # --- typed tools (exposed to the orchestrator REPL) --------------------------------------
+
 
 def _is_meaningful(field: str) -> bool:
     """Real entity field vs random-token filler. The synthetic chains use capitalized names
@@ -154,11 +161,18 @@ def _extract_policy_blocks(context: str, question: str) -> list[str]:
     only spans the judge needs; pooling filler claims would only dilute them."""
     blocks = []
     for sec in re.findall(r"[Ss]ection (\d+\.\d+)", question):
-        m = re.search(r"(?ims)^SECTION " + re.escape(sec) + r":.*?(?=^SECTION |^~~~|\Z)", context)
+        m = re.search(
+            r"(?ims)^SECTION " + re.escape(sec) + r":.*?(?=^SECTION |^~~~|\Z)", context
+        )
         if m:
             blocks.append(m.group(0).strip())
     for case in re.findall(r"[Cc]ase #(\d+)", question):
-        m = re.search(r"(?ims)^Case #" + re.escape(case) + r":.*?(?=^Case #|^~~~|^The auditor|\Z)", context)
+        m = re.search(
+            r"(?ims)^Case #"
+            + re.escape(case)
+            + r":.*?(?=^Case #|^~~~|^The auditor|\Z)",
+            context,
+        )
         if m:
             blocks.append(m.group(0).strip())
     return blocks
@@ -264,8 +278,11 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
 
         with ThreadPoolExecutor(max_workers=MAX_CONCURRENCY) as pool:
             filtered = list(pool.map(_filter_batch, batches))
-        _log("find_multihop_filter", f"{len(batches)} batches, question={question}",
-             [len(f) for f in filtered])
+        _log(
+            "find_multihop_filter",
+            f"{len(batches)} batches, question={question}",
+            [len(f) for f in filtered],
+        )
 
         relevant = "\n".join(f for f in filtered if f.strip().upper() != "NONE")
         prompt = (
@@ -285,7 +302,10 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         prompt = (
             "Given these claims and a candidate answer, reply on the FIRST line with the correct "
             "final answer (lead with the direct answer phrase, copied verbatim from the claims). If "
-            "the candidate is already right, repeat it.\n\nCandidate: " + cand + "\n\nClaims:\n" + claims
+            "the candidate is already right, repeat it.\n\nCandidate: "
+            + cand
+            + "\n\nClaims:\n"
+            + claims
         )
         text = _text_call(prompt, max_tokens=1500)
         first = text.split("\n", 1)[0].strip()
@@ -309,7 +329,9 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         pos = neg = mix = 0
         for line in text.split("\n"):
             low = line.strip().lower()
-            if not re.search(r"\d", low):  # a review line carries its number; skip stray prose
+            if not re.search(
+                r"\d", low
+            ):  # a review line carries its number; skip stray prose
                 continue
             if "negative" in low:
                 neg += 1
@@ -343,7 +365,11 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         blocks = _extract_policy_blocks(context, question)
         text = "\n\n".join(blocks) if blocks else context[:4000]
         ref = _write_lines(scratch_dir, _dedup_lines(text))
-        _log("locate_sections", question, {"path": ref["path"], "n": ref["n"], "blocks": len(blocks)})
+        _log(
+            "locate_sections",
+            question,
+            {"path": ref["path"], "n": ref["n"], "blocks": len(blocks)},
+        )
         return ref
 
     def judge_compliance(sections_ref: dict, question: str) -> dict:
@@ -359,7 +385,11 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         )
         text = _text_call(prompt, max_tokens=1200)
         first = text.split("\n", 1)[0].strip().lower()
-        if "non-compliant" in first or "non compliant" in first or "noncompliant" in first:
+        if (
+            "non-compliant" in first
+            or "non compliant" in first
+            or "noncompliant" in first
+        ):
             answer = "non-compliant"
         elif "compliant" in first:
             answer = "compliant"
@@ -370,27 +400,63 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
 
     if task_type == "contradiction":
         tools = {
-            "merge_refs": {"tool": merge_refs, "description": "merge_refs(refs:list[ClaimsRef]) -> ClaimsRef. Pool claim files, dedup across chunks."},
-            "verify_answer": {"tool": verify_answer, "description": "verify_answer(candidate:dict, claims_ref:ClaimsRef) -> {correct, final_answer}."},
-            "extract_claims": {"tool": extract_claims, "description": "extract_claims(chunk:str) -> ClaimsRef. Distinct statements in a chunk."},
-            "find_contradiction": {"tool": find_contradiction, "description": "find_contradiction(claims_ref:ClaimsRef) -> {found, statement_a, statement_b, answer}."},
+            "merge_refs": {
+                "tool": merge_refs,
+                "description": "merge_refs(refs:list[ClaimsRef]) -> ClaimsRef. Pool claim files, dedup across chunks.",
+            },
+            "verify_answer": {
+                "tool": verify_answer,
+                "description": "verify_answer(candidate:dict, claims_ref:ClaimsRef) -> {correct, final_answer}.",
+            },
+            "extract_claims": {
+                "tool": extract_claims,
+                "description": "extract_claims(chunk:str) -> ClaimsRef. Distinct statements in a chunk.",
+            },
+            "find_contradiction": {
+                "tool": find_contradiction,
+                "description": "find_contradiction(claims_ref:ClaimsRef) -> {found, statement_a, statement_b, answer}.",
+            },
         }
     elif task_type == "multihop":
         tools = {
-            "merge_refs": {"tool": merge_refs, "description": "merge_refs(refs:list[ClaimsRef]) -> ClaimsRef. Pool claim files, dedup across chunks."},
-            "verify_answer": {"tool": verify_answer, "description": "verify_answer(candidate:dict, claims_ref:ClaimsRef) -> {correct, final_answer}."},
-            "extract_relations": {"tool": extract_relations, "description": "extract_relations(chunk:str) -> ClaimsRef. Entity-relation triples in a chunk."},
-            "find_multihop": {"tool": find_multihop, "description": "find_multihop(claims_ref:ClaimsRef, question:str) -> {answer, hop_path}."},
+            "merge_refs": {
+                "tool": merge_refs,
+                "description": "merge_refs(refs:list[ClaimsRef]) -> ClaimsRef. Pool claim files, dedup across chunks.",
+            },
+            "verify_answer": {
+                "tool": verify_answer,
+                "description": "verify_answer(candidate:dict, claims_ref:ClaimsRef) -> {correct, final_answer}.",
+            },
+            "extract_relations": {
+                "tool": extract_relations,
+                "description": "extract_relations(chunk:str) -> ClaimsRef. Entity-relation triples in a chunk.",
+            },
+            "find_multihop": {
+                "tool": find_multihop,
+                "description": "find_multihop(claims_ref:ClaimsRef, question:str) -> {answer, hop_path}.",
+            },
         }
     elif task_type == "sentiment":
         tools = {
-            "score_chunk": {"tool": score_chunk, "description": "score_chunk(chunk:str, question:str) -> {positive, negative, mixed, n}. Per-review counts for one chunk."},
-            "tally_sentiment": {"tool": tally_sentiment, "description": "tally_sentiment(counts_list:list) -> {answer, totals}. Sum counts, pick majority label."},
+            "score_chunk": {
+                "tool": score_chunk,
+                "description": "score_chunk(chunk:str, question:str) -> {positive, negative, mixed, n}. Per-review counts for one chunk.",
+            },
+            "tally_sentiment": {
+                "tool": tally_sentiment,
+                "description": "tally_sentiment(counts_list:list) -> {answer, totals}. Sum counts, pick majority label.",
+            },
         }
     elif task_type == "policy":
         tools = {
-            "locate_sections": {"tool": locate_sections, "description": "locate_sections(context:str, question:str) -> SectionsRef {path,n}. Pull the named SECTION/Case blocks."},
-            "judge_compliance": {"tool": judge_compliance, "description": "judge_compliance(sections_ref:SectionsRef, question:str) -> {answer, detail}."},
+            "locate_sections": {
+                "tool": locate_sections,
+                "description": "locate_sections(context:str, question:str) -> SectionsRef {path,n}. Pull the named SECTION/Case blocks.",
+            },
+            "judge_compliance": {
+                "tool": judge_compliance,
+                "description": "judge_compliance(sections_ref:SectionsRef, question:str) -> {answer, detail}.",
+            },
         }
     else:
         raise ValueError(f"unknown task_type: {task_type}")
@@ -398,6 +464,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
 
 
 # --- orchestrator prompts (give exact REPL code; Gemma improvises badly) -----------------
+
 
 def _fmt(raw: str) -> str:
     """Escape literal braces (the RLM library .format()s the system prompt) and append the

@@ -53,8 +53,17 @@ def grade(expected: str | None, response: str | None) -> bool | None:
 
 
 _NUM_WORDS = {
-    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
-    "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
 }
 
 
@@ -82,9 +91,9 @@ def normalize_match(expected: str | None, answer: str | None) -> bool:
     if not e or not a:
         return False
     et, at = set(e.split()), set(a.split())
-    if et == at:                          # same tokens (punctuation/case/number-word/reorder diffs)
+    if et == at:  # same tokens (punctuation/case/number-word/reorder diffs)
         return True
-    if et.issubset(at):                   # answer contains everything expected (answer is more verbose)
+    if et.issubset(at):  # answer contains everything expected (answer is more verbose)
         return True
     # answer is a shorter form of expected: trust only when expected adds at most one token
     # (value + a single unit/descriptor, e.g. "90 days" vs "90", "3 units" vs "3"); larger gaps
@@ -146,7 +155,9 @@ def grade_answer(
     try:
         verdict = judge_fn(query or "", expected, answer)
     except Exception as e:
-        print(f"[grade_answer] judge error for {task_id}, using deterministic result: {e}")
+        print(
+            f"[grade_answer] judge error for {task_id}, using deterministic result: {e}"
+        )
         return False
     if verdict is None:
         return False

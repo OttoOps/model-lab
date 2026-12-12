@@ -56,8 +56,11 @@ PARAPHRASE_VERBOSE = (
 # Prompt PHRASINGS = system-message compositions the model must be robust to. The first is the rlms
 # DEFAULT (what benchmark.py sends - the one that exposed the bug); others vary composition/wording.
 PHRASINGS: dict[str, list[str]] = {
-    "default_rlm_only": [RLM_SYSTEM_PROMPT],                       # benchmark.py default (breaker)
-    "train_rlm_plus_orch": [RLM_SYSTEM_PROMPT, ORCHESTRATOR_PROMPT],  # training composition
+    "default_rlm_only": [RLM_SYSTEM_PROMPT],  # benchmark.py default (breaker)
+    "train_rlm_plus_orch": [
+        RLM_SYSTEM_PROMPT,
+        ORCHESTRATOR_PROMPT,
+    ],  # training composition
     "orch_only": [ORCHESTRATOR_PROMPT],
     "rlm_plus_comprehension": [RLM_SYSTEM_PROMPT, COMPREHENSION_PROMPT],
     "paraphrase_terse": [PARAPHRASE_TERSE],
@@ -85,6 +88,7 @@ def is_valid_first_move(text: str) -> bool:
 
 # ---- Negatives: corrupt a valid `code` body / its ```repl block into each structure failure ----
 
+
 def neg_tool_call_wrap(code: str) -> str:
     one = " ".join(code.split())
     return f'<|tool_call>call:repl{{code: "{one}"}}<tool_call|>'
@@ -104,8 +108,10 @@ def neg_no_fence(code: str) -> str:
 
 
 def neg_thinking_only(code: str) -> str:
-    return ("Let me think about how to approach this. I should examine the structure of the context "
-            "first and decide on a chunking strategy before writing any code.")
+    return (
+        "Let me think about how to approach this. I should examine the structure of the context "
+        "first and decide on a chunking strategy before writing any code."
+    )
 
 
 # NOTE: "block + trailing chatter" is intentionally NOT a negative - the harness still extracts and
@@ -156,7 +162,11 @@ def harvest_real_negatives() -> list[str]:
             resp = str(r.get("response", "")).strip()
             if not resp or is_valid_first_move(resp):
                 continue
-            if "<|tool_call" in resp or "call:repl{" in resp or len(parse_repl_blocks(resp)) != 1:
+            if (
+                "<|tool_call" in resp
+                or "call:repl{" in resp
+                or len(parse_repl_blocks(resp)) != 1
+            ):
                 key = resp[:200]
                 if key not in seen:
                     seen.add(key)
@@ -202,7 +212,9 @@ def build(target: int, default_frac: float = 0.6) -> list[dict]:
     real_negs = harvest_real_negatives()
     if not positives:
         raise SystemExit(f"no valid teacher first moves found in {RAW_DIR}")
-    print(f"positives: {len(positives)} teacher first-moves | real harvested negatives: {len(real_negs)}")
+    print(
+        f"positives: {len(positives)} teacher first-moves | real harvested negatives: {len(real_negs)}"
+    )
 
     # Enumerate candidates per phrasing (positive x negative-type), tagged by cat|negative-type.
     by_phrasing: dict[str, list] = {p: [] for p in PHRASINGS}
@@ -214,10 +226,14 @@ def build(target: int, default_frac: float = 0.6) -> list[dict]:
                 rej = fn(code)
                 if rej.strip() == chosen_text.strip():
                     continue
-                by_phrasing[pname].append((f"{cat}|{cname}", make_pair(phrasing, chosen_text, rej)))
+                by_phrasing[pname].append(
+                    (f"{cat}|{cname}", make_pair(phrasing, chosen_text, rej))
+                )
             if real_negs:  # one real harvested negative per (task,phrasing), rotated
                 rej = real_negs[(hash(task_id) ^ hash(pname)) % len(real_negs)]
-                by_phrasing[pname].append((f"{cat}|harvested", make_pair(phrasing, chosen_text, rej)))
+                by_phrasing[pname].append(
+                    (f"{cat}|harvested", make_pair(phrasing, chosen_text, rej))
+                )
 
     # Phrasing budgets: default_rlm_only gets default_frac; the other phrasings split the remainder.
     n_default = round(target * default_frac)
@@ -239,25 +255,36 @@ def selfcheck(pairs: list[dict]) -> None:
         c = p["chosen"][0]["content"]
         r = p["rejected"][0]["content"]
         if not is_valid_first_move(c):
-            print("  BAD chosen (not a single valid ```repl):", repr(c[:80])); bad += 1
+            print("  BAD chosen (not a single valid ```repl):", repr(c[:80]))
+            bad += 1
         if is_valid_first_move(r):
-            print("  BAD rejected (parses as valid ```repl):", repr(r[:80])); bad += 1
+            print("  BAD rejected (parses as valid ```repl):", repr(r[:80]))
+            bad += 1
         if c.strip() == r.strip():
-            print("  BAD chosen==rejected"); bad += 1
+            print("  BAD chosen==rejected")
+            bad += 1
     if bad:
         raise SystemExit(f"selfcheck FAILED: {bad} bad pairs")
-    print(f"selfcheck OK: {len(pairs)} pairs, all chosen valid / rejected invalid / distinct")
+    print(
+        f"selfcheck OK: {len(pairs)} pairs, all chosen valid / rejected invalid / distinct"
+    )
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--target", type=int, default=90, help="number of format pairs to emit (~content count)")
+    ap.add_argument(
+        "--target",
+        type=int,
+        default=90,
+        help="number of format pairs to emit (~content count)",
+    )
     args = ap.parse_args()
 
     pairs = build(args.target)
 
     # Strata report (phrasing x negative-type) for balance review.
     from collections import Counter
+
     phr = Counter()
     neg = Counter()
     for p in pairs:
@@ -277,8 +304,10 @@ def main() -> None:
             neg["trailing_chatter"] += 1
         else:
             neg["other"] += 1
-    print("=== negative-type strata ==="); [print(f"  {k}: {v}") for k, v in neg.most_common()]
-    print("=== phrasing strata (n_sys_msgs, head) ==="); [print(f"  {k}: {v}") for k, v in phr.most_common()]
+    print("=== negative-type strata ===")
+    [print(f"  {k}: {v}") for k, v in neg.most_common()]
+    print("=== phrasing strata (n_sys_msgs, head) ===")
+    [print(f"  {k}: {v}") for k, v in phr.most_common()]
 
     selfcheck(pairs)
     OUT_FORMAT.write_text(json.dumps(pairs, indent=2))
@@ -288,7 +317,9 @@ def main() -> None:
     combined = content + pairs
     random.Random(SEED).shuffle(combined)
     OUT_COMBINED.write_text(json.dumps(combined, indent=2))
-    print(f"wrote {len(combined)} combined pairs ({len(content)} content + {len(pairs)} format) -> {OUT_COMBINED}")
+    print(
+        f"wrote {len(combined)} combined pairs ({len(content)} content + {len(pairs)} format) -> {OUT_COMBINED}"
+    )
 
 
 if __name__ == "__main__":

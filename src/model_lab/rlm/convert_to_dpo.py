@@ -47,7 +47,9 @@ def _correct_ids(results_path: Path, resp_field: str, want_correct: bool) -> set
         # judge_fn=None: offline. On a realism normalize-miss this reads the verdict cache that
         # score_results.py populated, so it agrees with the stamped `correct` instead of reverting
         # to the deterministic ceiling.
-        if (grade_answer(tid, r.get("query", ""), expected, resp) is True) == want_correct:
+        if (
+            grade_answer(tid, r.get("query", ""), expected, resp) is True
+        ) == want_correct:
             out.add(tid)
     return out
 
@@ -63,7 +65,9 @@ def load_trajectory(jsonl_path: Path) -> list[dict]:
 
 
 def extract_task_id(filename: str) -> str:
-    return re.sub(r"_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[0-9a-f]+$", "", Path(filename).stem)
+    return re.sub(
+        r"_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[0-9a-f]+$", "", Path(filename).stem
+    )
 
 
 def trajectory_to_turns(entries: list[dict]) -> list[dict] | None:
@@ -98,8 +102,13 @@ def trajectory_to_turns(entries: list[dict]) -> list[dict] | None:
                 repl_output += f"\n[stderr]: {stderr}"
             if repl_output.strip():
                 if len(repl_output) > 2000:
-                    repl_output = repl_output[:2000] + f"\n... (truncated, {len(repl_output)} chars total)"
-                turns.append({"role": "user", "content": f"[REPL Output]:\n{repl_output}"})
+                    repl_output = (
+                        repl_output[:2000]
+                        + f"\n... (truncated, {len(repl_output)} chars total)"
+                    )
+                turns.append(
+                    {"role": "user", "content": f"[REPL Output]:\n{repl_output}"}
+                )
 
     return turns
 
@@ -148,9 +157,13 @@ def build_dpo_pairs(
         # a "FINAL" marker; the typed-tool orchestrator instead sets answer['ready']=True.
         def _has_final(turns):
             return any(
-                ("FINAL" in t["content"]) or ("answer['ready']" in t["content"]) or ('answer["ready"]' in t["content"])
-                for t in turns if t["role"] == "assistant"
+                ("FINAL" in t["content"])
+                or ("answer['ready']" in t["content"])
+                or ('answer["ready"]' in t["content"])
+                for t in turns
+                if t["role"] == "assistant"
             )
+
         if not _has_final(good_turns):
             continue
 
@@ -178,16 +191,22 @@ def build_dpo_pairs(
                 dropped_runaway.append((task_id, rej_chars))
                 continue
 
-        pairs.append({
-            "task_id": task_id,
-            "prompt": prompt,
-            "chosen": chosen,
-            "rejected": rejected,
-        })
+        pairs.append(
+            {
+                "task_id": task_id,
+                "prompt": prompt,
+                "chosen": chosen,
+                "rejected": rejected,
+            }
+        )
 
     if dropped_runaway:
-        print(f"Dropped {len(dropped_runaway)} runaway-rejected pairs (>{max_rejected_chars} chars): "
-              + ", ".join(f"{t}({n})" for t, n in sorted(dropped_runaway, key=lambda x: -x[1])))
+        print(
+            f"Dropped {len(dropped_runaway)} runaway-rejected pairs (>{max_rejected_chars} chars): "
+            + ", ".join(
+                f"{t}({n})" for t, n in sorted(dropped_runaway, key=lambda x: -x[1])
+            )
+        )
 
     return pairs
 
@@ -235,38 +254,58 @@ def build_quality_pairs(
         chosen = [t for t in best_turns if t["role"] == "assistant"]
         rejected = [t for t in worst_turns if t["role"] == "assistant"]
 
-        pairs.append({
-            "task_id": base,
-            "prompt": prompt,
-            "chosen": chosen,
-            "rejected": rejected,
-            "pair_type": "quality",
-        })
+        pairs.append(
+            {
+                "task_id": base,
+                "prompt": prompt,
+                "chosen": chosen,
+                "rejected": rejected,
+                "pair_type": "quality",
+            }
+        )
 
     return pairs
 
 
-def convert_dpo(bad_dir: Path | None = None, good_dir: Path | None = None,
-                max_rejected_chars: int | None = 20000,
-                quality_pairs: bool = False):
+def convert_dpo(
+    bad_dir: Path | None = None,
+    good_dir: Path | None = None,
+    max_rejected_chars: int | None = 20000,
+    quality_pairs: bool = False,
+):
     good_dir = good_dir or (TRAJECTORIES_DIR / "raw")
     bad_dir = bad_dir or (BENCHMARKS_DIR / "mit-oasys_rlm-qwen3-8b-v0.1" / "raw")
 
     if not bad_dir.exists():
         print(f"No benchmark trajectories at {bad_dir}")
-        print("Run benchmark.py first to generate the STUDENT (rejected) trajectories, e.g.:")
-        print("  python -m model_lab.rlm.benchmark --model <student-id> --url http://localhost:1234/v1")
+        print(
+            "Run benchmark.py first to generate the STUDENT (rejected) trajectories, e.g.:"
+        )
+        print(
+            "  python -m model_lab.rlm.benchmark --model <student-id> --url http://localhost:1234/v1"
+        )
         return
 
     # chosen = teacher trajectories that are CORRECT (trajectories/results/run_results.json);
     # rejected = student benchmark trajectories that are INCORRECT (benchmarks/<slug>.json).
-    good_ok_ids = _correct_ids(TRAJECTORIES_DIR / "results" / "run_results.json", "rlm_response", want_correct=True)
+    good_ok_ids = _correct_ids(
+        TRAJECTORIES_DIR / "results" / "run_results.json",
+        "rlm_response",
+        want_correct=True,
+    )
     bad_results = bad_dir.parent.parent / f"{bad_dir.parent.name}.json"
     bad_fail_ids = _correct_ids(bad_results, "response", want_correct=False)
-    print(f"chosen pool: {len(good_ok_ids)} correct teacher; rejected pool: {len(bad_fail_ids)} failed student")
+    print(
+        f"chosen pool: {len(good_ok_ids)} correct teacher; rejected pool: {len(bad_fail_ids)} failed student"
+    )
 
-    pairs = build_dpo_pairs(good_dir, bad_dir, good_ok_ids=good_ok_ids, bad_fail_ids=bad_fail_ids,
-                            max_rejected_chars=max_rejected_chars)
+    pairs = build_dpo_pairs(
+        good_dir,
+        bad_dir,
+        good_ok_ids=good_ok_ids,
+        bad_fail_ids=bad_fail_ids,
+        max_rejected_chars=max_rejected_chars,
+    )
 
     if quality_pairs:
         qp = build_quality_pairs(good_dir, good_ok_ids=good_ok_ids)
@@ -286,11 +325,13 @@ def convert_dpo(bad_dir: Path | None = None, good_dir: Path | None = None,
     # Also output in the simpler format TRL expects
     trl_pairs = []
     for p in pairs:
-        trl_pairs.append({
-            "prompt": p["prompt"],
-            "chosen": p["chosen"],
-            "rejected": p["rejected"],
-        })
+        trl_pairs.append(
+            {
+                "prompt": p["prompt"],
+                "chosen": p["chosen"],
+                "rejected": p["rejected"],
+            }
+        )
 
     trl_path = sft_dir / "dpo_pairs_trl.json"
     with open(trl_path, "w") as f:
@@ -301,15 +342,29 @@ def convert_dpo(bad_dir: Path | None = None, good_dir: Path | None = None,
 if __name__ == "__main__":
     import argparse
 
-    ap = argparse.ArgumentParser(description="Build DPO pairs: chosen=teacher (good_dir), rejected=student benchmark (bad_dir)")
-    ap.add_argument("--bad-dir", help="Student benchmark raw dir (rejected), e.g. benchmarks/<slug>/raw")
-    ap.add_argument("--good-dir", help="Teacher trajectories dir (chosen); default trajectories/raw")
-    ap.add_argument("--max-rejected-chars", type=int, default=20000,
-                    help="Drop pairs whose rejected trajectory exceeds this many chars (runaway "
-                         "spirals that would truncate to misleading negatives). 0 disables.")
-    ap.add_argument("--quality-pairs", action="store_true",
-                    help="Also generate quality-ranked pairs from multi-trajectory candidates "
-                         "(chosen=shortest correct, rejected=longest correct)")
+    ap = argparse.ArgumentParser(
+        description="Build DPO pairs: chosen=teacher (good_dir), rejected=student benchmark (bad_dir)"
+    )
+    ap.add_argument(
+        "--bad-dir",
+        help="Student benchmark raw dir (rejected), e.g. benchmarks/<slug>/raw",
+    )
+    ap.add_argument(
+        "--good-dir", help="Teacher trajectories dir (chosen); default trajectories/raw"
+    )
+    ap.add_argument(
+        "--max-rejected-chars",
+        type=int,
+        default=20000,
+        help="Drop pairs whose rejected trajectory exceeds this many chars (runaway "
+        "spirals that would truncate to misleading negatives). 0 disables.",
+    )
+    ap.add_argument(
+        "--quality-pairs",
+        action="store_true",
+        help="Also generate quality-ranked pairs from multi-trajectory candidates "
+        "(chosen=shortest correct, rejected=longest correct)",
+    )
     a = ap.parse_args()
     convert_dpo(
         bad_dir=Path(a.bad_dir) if a.bad_dir else None,

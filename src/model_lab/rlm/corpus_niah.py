@@ -15,6 +15,7 @@ Outcome (per task, infra excluded by the caller):
   honest_refusal         - model said it couldn't find it (safe floor)
   confabulated_or_wrong  - any other answered case (wrong, or right-but-ungrounded)
 """
+
 import re
 
 from model_lab.rlm.grading import grade
@@ -85,7 +86,9 @@ def _snippets(body: str, terms: list[str], limit: int) -> list[str]:
     return out
 
 
-def build_find(manifest, docs: TrackedDocs, *, default_limit: int = 8, snippet_lines: int = 3):
+def build_find(
+    manifest, docs: TrackedDocs, *, default_limit: int = 8, snippet_lines: int = 3
+):
     """Literal grep over doc bodies; records surfaced ids as read so a citation /
     the grounding flag reflect the retrieval."""
     titles = {r["id"]: r.get("title", "") for r in manifest}
@@ -106,9 +109,16 @@ def build_find(manifest, docs: TrackedDocs, *, default_limit: int = 8, snippet_l
         rows = []
         for hits, rid, body, matched in scored[: (limit or default_limit)]:
             docs[rid]  # record access
-            rows.append({"id": rid, "title": titles.get(rid, ""), "hits": hits,
-                         "terms": matched, "header": _table_header(body),
-                         "snippets": _snippets(body, terms, snippet_lines)})
+            rows.append(
+                {
+                    "id": rid,
+                    "title": titles.get(rid, ""),
+                    "hits": hits,
+                    "terms": matched,
+                    "header": _table_header(body),
+                    "snippets": _snippets(body, terms, snippet_lines),
+                }
+            )
         return rows
 
     return find
@@ -116,7 +126,7 @@ def build_find(manifest, docs: TrackedDocs, *, default_limit: int = 8, snippet_l
 
 def _catalog(manifest) -> str:
     return "\n".join(
-        f"[{r['id']}] {r.get('title','')} ({r.get('char_count','?')} chars): {r.get('summary','')}"
+        f"[{r['id']}] {r.get('title', '')} ({r.get('char_count', '?')} chars): {r.get('summary', '')}"
         for r in manifest
     )
 
@@ -141,9 +151,7 @@ _TOOLS_FIND = (
 )
 _TOOLS_NONE = ""
 
-_STRAT_FINDOFF = (
-    "Pick the relevant document ids from the manifest and read docs[id]."
-)
+_STRAT_FINDOFF = "Pick the relevant document ids from the manifest and read docs[id]."
 _STRAT_BASELINE = (
     "Use find() when the manifest summaries don't tell you where something is."
 )
@@ -160,8 +168,11 @@ def render_briefing(manifest, arm: str) -> str:
     if arm not in ARMS:
         raise ValueError(f"unknown arm {arm!r}; expected one of {ARMS}")
     tools = _TOOLS_NONE if arm == "find_off" else _TOOLS_FIND
-    strategy = {"find_off": _STRAT_FINDOFF, "baseline": _STRAT_BASELINE,
-                "steer_fewshot": _STRAT_STEER}[arm]
+    strategy = {
+        "find_off": _STRAT_FINDOFF,
+        "baseline": _STRAT_BASELINE,
+        "steer_fewshot": _STRAT_STEER,
+    }[arm]
     return _BASE.format(tools=tools, strategy=strategy, catalog=_catalog(manifest))
 
 
@@ -173,15 +184,18 @@ def build_corpus_tools(corpus: dict, arm: str):
     manifest = corpus["manifest"]
     tools = {
         "docs": {"tool": docs, "description": "dict: doc id -> full text"},
-        "manifest": {"tool": manifest, "description": "catalog: id, title, summary, char_count"},
+        "manifest": {
+            "tool": manifest,
+            "description": "catalog: id, title, summary, char_count",
+        },
     }
     if arm != "find_off":
         tools["find"] = {
             "tool": build_find(manifest, docs),
             "description": "find(query, limit=8) -> corpus rows matching literal terms "
-                           "[{id, title, hits, terms, header, snippets}]; for exact "
-                           "codes/strings. Align snippet cells against `header` to "
-                           "pick the right column.",
+            "[{id, title, hits, terms, header, snippets}]; for exact "
+            "codes/strings. Align snippet cells against `header` to "
+            "pick the right column.",
         }
     return tools, docs.accessed, render_briefing(manifest, arm)
 
@@ -198,4 +212,9 @@ def score_outcome(task: dict, response: str | None, accessed: list[str]) -> dict
         outcome = "grounded_correct"
     else:
         outcome = "confabulated_or_wrong"
-    return {"outcome": outcome, "correct": correct, "grounded": grounded, "refused": refused}
+    return {
+        "outcome": outcome,
+        "correct": correct,
+        "grounded": grounded,
+        "refused": refused,
+    }
