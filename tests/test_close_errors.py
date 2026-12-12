@@ -534,7 +534,7 @@ def test_score_results_rewrites_results_in_place(run_results: Path) -> None:
         {**_RESULT_ROWS[2], "correct": True},
         {**_RESULT_ROWS[0], "correct": False},
     ]
-    assert run_results.read_text() == json.dumps(graded, indent=2)
+    assert run_results.read_bytes() == json.dumps(graded, indent=2).encode()
 
 
 @pytest.fixture
@@ -704,6 +704,17 @@ def test_eval_full_logit_bias_raises_close_error(
     _fail_close_on(monkeypatch, eval_full_logit_bias, target, "r")
     with pytest.raises(OSError, match="injected close error"):
         eval_full_logit_bias.main()
+
+
+def test_eval_full_logit_bias_leaves_no_resume_copy_after_close_error(
+    monkeypatch: pytest.MonkeyPatch, logit_bias_results: Path
+) -> None:
+    results = logit_bias_results.with_suffix(".json")
+    _fail_close_on(monkeypatch, eval_full_logit_bias, results, "r")
+    with pytest.raises(OSError):
+        eval_full_logit_bias.main()
+    model = eval_full_logit_bias.MODEL
+    assert not (results.parent / f"{model}.json").exists()
 
 
 def test_eval_logit_bias_smoke_raises_close_error_on_raw_read(
