@@ -10,9 +10,11 @@ gate: candidate vs the v0.4 reference on icd10xl_niah, spec 2026-07-01 §8).
 import argparse
 import json
 from math import comb
+from os import PathLike
+from typing import Any, TypedDict
 
 
-def _infra(r):
+def _infra(r: dict[str, Any]) -> bool:
     """Genuine capacity/transport failure -> excluded. A model-code failure ('Error
     threshold exceeded') stays scored as not-grounded, same rule as corpus_niah_ab."""
     e = str(r.get("error") or "")
@@ -21,7 +23,17 @@ def _infra(r):
     return "Error threshold exceeded" not in e
 
 
-def gc_map(path):
+class McNemarResult(TypedDict):
+    a_only: int
+    b_only: int
+    n_discordant: int
+    n_paired: int
+    p_two_sided: float
+
+
+def gc_map(
+    path: int | str | bytes | PathLike[str] | PathLike[bytes],
+) -> dict[str, bool]:
     return {
         r["task_id"]: (r.get("outcome") == "grounded_correct")
         for r in json.load(open(path))
@@ -29,7 +41,10 @@ def gc_map(path):
     }
 
 
-def mcnemar(a_path, b_path):
+def mcnemar(
+    a_path: int | str | bytes | PathLike[str] | PathLike[bytes],
+    b_path: int | str | bytes | PathLike[str] | PathLike[bytes],
+) -> McNemarResult:
     ga, gb = gc_map(a_path), gc_map(b_path)
     shared = ga.keys() & gb.keys()
     a_only = sum(1 for k in shared if ga[k] and not gb[k])

@@ -15,9 +15,10 @@ import html
 import json
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 
-def _bar(pct, label, color="#3b82f6"):
+def _bar(pct: float | None, label: str, color: str = "#3b82f6") -> str:
     pct = 0 if pct is None else pct
     return (
         f'<div class="barrow"><span class="lbl">{html.escape(label)}</span>'
@@ -27,7 +28,7 @@ def _bar(pct, label, color="#3b82f6"):
     )
 
 
-def _metric_color(key, pct):
+def _metric_color(key: str, pct: float | None) -> str:
     good = {"completion_pct", "ground_cite_pct", "refusal_correct_pct"}
     bad = {"fabrication_pct", "infra_fail_pct", "degenerate_pct"}
     if pct is None:
@@ -39,7 +40,7 @@ def _metric_color(key, pct):
     return "#3b82f6"
 
 
-def librarian_section(data):
+def librarian_section(data: dict[str, Any]) -> str:
     agg = {
         k: data.get(k)
         for k in (
@@ -69,7 +70,7 @@ def librarian_section(data):
         for r in rows
         if r.get("raw", {}).get("elapsed_s")
     ]
-    buckets = defaultdict(int)
+    buckets: defaultdict[str, int] = defaultdict(int)
     for e in elapsed:
         b = (
             "<60s"
@@ -94,7 +95,7 @@ def librarian_section(data):
         for b in order
     )
 
-    def row_table(rs):
+    def row_table(rs: list[dict[str, Any]]) -> str:
         out = [
             "<table><tr><th>covered?</th><th>outcome</th><th>elapsed</th><th>cites</th><th>question</th></tr>"
         ]
@@ -144,8 +145,8 @@ def librarian_section(data):
     """  # noqa: E501  # page HTML kept byte-identical
 
 
-def benchmark_section(results):
-    by_type = defaultdict(
+def benchmark_section(results: list[dict[str, Any]]) -> str:
+    by_type: defaultdict[str, dict[str, Any]] = defaultdict(
         lambda: {"n": 0, "correct": 0, "timeout": 0, "error": 0, "secs": []}
     )
     for r in results:
@@ -205,7 +206,7 @@ details{margin:8px 0} summary{cursor:pointer;font-weight:600;font-size:13px}
 """  # noqa: E501  # page HTML kept byte-identical
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--librarian")
     ap.add_argument("--benchmark")

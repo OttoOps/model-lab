@@ -35,12 +35,13 @@ import json
 import os
 import pathlib
 import sys
+from typing import Any
 
 from model_lab.rlm import benchmark
 
 # isort: split
 # benchmark imports prehend.metrics, which registers its collectors before Bank loads.
-from prehend.memory.bank import Bank
+from prehend.memory.bank import Bank  # type: ignore[import-untyped]  # prehend ships no py.typed; the model_lab.rlm PR settles it for every import
 
 _REPO_ROOT = pathlib.Path.cwd()
 # Persistent bank location, reused across runs so the bank accumulates instead of
@@ -72,14 +73,14 @@ DEFAULTS = dict(
 )
 
 
-def _tight(args):
+def _tight(args: argparse.Namespace) -> dict[str, Any]:
     return dict(
         memory_k_max=(args.k_max or None),
         memory_min_cosine=(args.min_cosine or None),
     )
 
 
-def _resolve_bank_dir(args) -> pathlib.Path:
+def _resolve_bank_dir(args: argparse.Namespace) -> pathlib.Path:
     """Persistent bank location for this run. ``--bank-dir`` overrides; otherwise
     the stable :data:`DEFAULT_BANK_DIR`, reused across runs. The bank is decoupled
     from ``--out`` (which holds only this run's cold/warm/compare results)."""
@@ -87,7 +88,7 @@ def _resolve_bank_dir(args) -> pathlib.Path:
     return pathlib.Path(override) if override else DEFAULT_BANK_DIR
 
 
-def _run(phase: str, out: pathlib.Path, args) -> None:
+def _run(phase: str, out: pathlib.Path, args: argparse.Namespace) -> None:
     bank_dir = _resolve_bank_dir(args)
     results_dir = out / phase
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -175,13 +176,13 @@ def _run(phase: str, out: pathlib.Path, args) -> None:
     print(f"bank now holds {n_after} experiences")
 
 
-def _load_results(results_dir: pathlib.Path, model: str) -> list:
+def _load_results(results_dir: pathlib.Path, model: str) -> list[dict[str, Any]]:
     slug = model.replace("/", "_")
     p = results_dir / f"{slug}.json"
     return json.loads(p.read_text()) if p.exists() else []
 
 
-def _summary(results: list) -> dict:
+def _summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     s = benchmark.summarize_accuracy(results)
     s["avg_seconds"] = round(
         sum(r.get("seconds", 0) for r in results) / max(1, len(results)), 1
@@ -190,7 +191,7 @@ def _summary(results: list) -> dict:
     return s
 
 
-def _compare(out: pathlib.Path, args) -> None:
+def _compare(out: pathlib.Path, args: argparse.Namespace) -> None:
     cold = _load_results(out / "cold", args.model)
     warm = _load_results(out / "warm", args.model)
     cs, ws = _summary(cold), _summary(warm)

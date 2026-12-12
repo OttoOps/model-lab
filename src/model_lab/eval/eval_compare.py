@@ -15,7 +15,9 @@ import argparse
 import html
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 HEADLINE = [
     ("completion_pct", "completion", "up"),
@@ -27,11 +29,11 @@ HEADLINE = [
 ]
 
 
-def _pct(v):
+def _pct(v: float | None) -> float:
     return 0.0 if v is None else float(v)
 
 
-def _delta_html(before, after, direction):
+def _delta_html(before: float | None, after: float | None, direction: str) -> str:
     """Coloured delta chip. 'up' metrics are good when after>before; 'down' inverse."""
     if before is None and after is None:
         return '<span class="delta flat">n/a</span>'
@@ -48,7 +50,9 @@ def _delta_html(before, after, direction):
     return f'<span class="delta {cls}">{sign}{d:.1f}</span>'
 
 
-def _twobar(label, before, after, direction):
+def _twobar(
+    label: str, before: float | None, after: float | None, direction: str
+) -> str:
     b, a = _pct(before), _pct(after)
     return (
         f'<div class="cmprow"><span class="lbl">{html.escape(label)}</span>'
@@ -63,7 +67,7 @@ def _twobar(label, before, after, direction):
     )
 
 
-def _latencies(data):
+def _latencies(data: dict[str, Any]) -> list[float]:
     return sorted(
         e
         for r in data.get("rows", [])
@@ -71,17 +75,17 @@ def _latencies(data):
     )
 
 
-def _pctile(xs, q):
+def _pctile(xs: list[float], q: float) -> float | None:
     if not xs:
         return None
     i = min(len(xs) - 1, int(round(q * (len(xs) - 1))))
     return xs[i]
 
 
-def _lat_table(before, after):
+def _lat_table(before: dict[str, Any], after: dict[str, Any]) -> str:
     lb, la = _latencies(before), _latencies(after)
 
-    def stat(xs, fn):
+    def stat(xs: list[float], fn: Callable[[list[float]], float | None]) -> str:
         v = fn(xs)
         return f"{v:.0f}s" if v is not None else "-"
 
@@ -122,7 +126,7 @@ def _lat_table(before, after):
     )
 
 
-def librarian_section(before, after):
+def librarian_section(before: dict[str, Any], after: dict[str, Any]) -> str:
     bars = "".join(
         _twobar(label, before.get(key), after.get(key), direction)
         for key, label, direction in HEADLINE
@@ -136,9 +140,11 @@ def librarian_section(before, after):
     """  # noqa: E501  # page HTML kept byte-identical
 
 
-def benchmark_section(before, after):
-    def by_suite(results):
-        d = defaultdict(lambda: {"n": 0, "correct": 0, "timeout": 0, "secs": []})
+def benchmark_section(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> str:
+    def by_suite(results: list[dict[str, Any]]) -> defaultdict[str, dict[str, Any]]:
+        d: defaultdict[str, dict[str, Any]] = defaultdict(
+            lambda: {"n": 0, "correct": 0, "timeout": 0, "secs": []}
+        )
         for r in results:
             t = r.get("type", "unknown")
             d[t]["n"] += 1
@@ -196,11 +202,11 @@ th,td{border:1px solid #e5e7eb;padding:3px 10px;text-align:left} th{background:#
 """  # noqa: E501  # page HTML kept byte-identical
 
 
-def _load(path):
+def _load(path: str | None) -> Any:
     return json.loads(Path(path).read_text()) if path and Path(path).exists() else None
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--before-librarian")
     ap.add_argument("--after-librarian")

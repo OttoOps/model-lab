@@ -35,6 +35,7 @@ is asserted against the stored 60-char question prefix rather than trusted.
 import argparse
 import json
 import re
+from typing import Any
 
 _NUMWORDS = {
     "zero": "0",
@@ -74,11 +75,11 @@ def _numwords_to_digits(text: str) -> str:
     return text
 
 
-def _tokens(text: str) -> set:
+def _tokens(text: str) -> set[str]:
     return {d for d in (_digits(t) for t in _TOKEN.findall(text)) if d}
 
 
-def salient_tokens(expected: str) -> set:
+def salient_tokens(expected: str) -> set[str]:
     """Discriminating tokens of a gold answer, normalized to digit strings.
 
     Digit literals win over number-words. "A one-week (rolling 7-day) window" states one
@@ -113,7 +114,7 @@ def base_doc(citation: str) -> str:
     return citation.split(".")[0].strip()
 
 
-def rescore(artifact: dict, asks: list) -> dict:
+def rescore(artifact: dict[str, Any], asks: list[dict[str, Any]]) -> dict[str, Any]:
     rows = artifact["rows"]
     reps = len(rows) // len(asks)
     assert reps * len(asks) == len(rows), (

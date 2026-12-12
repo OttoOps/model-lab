@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from model_lab.rlm.benchmark import run_benchmark
@@ -28,8 +29,8 @@ TASKS_PER_TYPE = 2
 TOOL_CALL_TOKEN_ID = 48
 
 
-def sample_tasks(n_per_type: int = TASKS_PER_TYPE) -> list[dict]:
-    sampled = []
+def sample_tasks(n_per_type: int = TASKS_PER_TYPE) -> list[dict[str, Any]]:
+    sampled: list[dict[str, Any]] = []
     for task_file in sorted(EVAL_DIR.glob("*.json")):
         with open(task_file) as f:
             data = json.load(f)
@@ -41,7 +42,7 @@ def sample_tasks(n_per_type: int = TASKS_PER_TYPE) -> list[dict]:
     return sampled
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bias", type=int, default=-10)
     parser.add_argument("--tasks-per-type", type=int, default=TASKS_PER_TYPE)
@@ -68,11 +69,11 @@ def main():
         results_path.unlink()
 
     # Monkey-patch RLM to inject logit_bias AND override the results slug
-    from prehend import RLM
+    from prehend import RLM  # type: ignore[import-untyped]  # prehend ships no py.typed; the model_lab.rlm PR settles it for every import
 
     _orig_init = RLM.__init__
 
-    def _patched_init(self, *a, **kw):
+    def _patched_init(self: Any, *a: Any, **kw: Any) -> Any:
         bkw = kw.get("backend_kwargs", {})
         eb = bkw.get("default_extra_body", {})
         eb["logit_bias"] = {str(TOOL_CALL_TOKEN_ID): args.bias}
@@ -87,7 +88,7 @@ def main():
 
     _orig_run = bm.run_benchmark
 
-    def _patched_run(model_name, base_url, **kw):
+    def _patched_run(model_name: str, base_url: str, **kw: Any) -> None:
         # Swap the slug in RESULTS_DIR only; the RLM still sends the real model_name
         # We'll use the slug for file output, but the real model for the server
         # Easiest: just rename the output after

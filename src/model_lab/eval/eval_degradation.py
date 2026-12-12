@@ -29,6 +29,8 @@ import glob
 import json
 import os
 import re
+from collections.abc import Iterator
+from typing import Any
 
 # Shared with mine_stutter_pairs.py: a stutter is a run of >=2 consecutive empty calls.
 _STUTTER = re.compile(r"\(\)(?:\(\))+")
@@ -101,7 +103,7 @@ def extract_code_fences(text: str) -> list[str]:
     return [m.group(1) for m in _FENCE.finditer(text) if m.group(1).strip()]
 
 
-def code_blocks_of(rec: dict) -> list[str]:
+def code_blocks_of(rec: dict[str, Any]) -> list[str]:
     """Extract emitted program strings from an iteration record's code_blocks.
 
     Harness writes code_blocks as a list of {'code': ...} dicts; tolerate bare
@@ -120,7 +122,7 @@ def code_blocks_of(rec: dict) -> list[str]:
     return out
 
 
-def _iterations(path: str):
+def _iterations(path: str) -> Iterator[dict[str, Any]]:
     with open(path) as f:
         for line in f:
             line = line.strip()
@@ -134,7 +136,7 @@ def _iterations(path: str):
                 yield rec
 
 
-def score_trajectory(path: str) -> dict:
+def score_trajectory(path: str) -> dict[str, Any]:
     """Per-file counts: code blocks (valid/total) and responses (stutter/repetition)."""
     blocks = valid = responses = stutter = repetition = 0
     for rec in _iterations(path):
@@ -160,7 +162,7 @@ def _pct(n: int, d: int) -> float:
     return round(100.0 * n / d, 1) if d else 0.0
 
 
-def score_dir(raw_dir: str) -> dict:
+def score_dir(raw_dir: str) -> dict[str, Any]:
     """Aggregate degradation scorecard over all *.jsonl trajectories in a dir."""
     files = sorted(glob.glob(os.path.join(raw_dir, "*.jsonl")))
     per_file = [score_trajectory(f) for f in files]

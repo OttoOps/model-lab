@@ -33,10 +33,13 @@ import argparse
 import json
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
+import numpy.typing as npt
 
 LIBRARIAN = "http://127.0.0.1:8800"
 EMBED = "http://127.0.0.1:8084/v1/embeddings"
@@ -45,8 +48,10 @@ DEPTHS = (1, 8, 19)
 RRF_K = 60  # stock; deliberately not tuned against this eval set
 
 
-def dedupe(seq):
+def dedupe(seq: Iterable[str]) -> list[str]:
     """Base doc ids, best rank first. See bug 2 in the module docstring."""
+    seen: set[str]
+    out: list[str]
     seen, out = set(), []
     for d in seq:
         if d not in seen:
@@ -65,17 +70,19 @@ def embed(text: str) -> list[float]:
     body = json.dumps({"input": text, "model": "bge-m3"}).encode()
     req = urllib.request.Request(EMBED, body, {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=300) as r:
-        return json.loads(r.read())["data"][0]["embedding"]
+        return cast(list[float], json.loads(r.read())["data"][0]["embedding"])
 
 
-def dense_rank(question: str, mat, owners) -> list[str]:
+def dense_rank(
+    question: str, mat: npt.NDArray[np.float32], owners: npt.NDArray[Any]
+) -> list[str]:
     v = np.array(embed(question), dtype=np.float32)
     v /= np.linalg.norm(v) + 1e-9
     return dedupe(str(owners[i]) for i in np.argsort(-(mat @ v)))
 
 
 def rrf(rankings: list[list[str]], k: int = RRF_K) -> list[str]:
-    score: dict = {}
+    score: dict[str, float] = {}
     for r in rankings:
         for i, d in enumerate(r):
             score[d] = score.get(d, 0.0) + 1.0 / (k + i + 1)
@@ -107,7 +114,7 @@ def main() -> None:
         idx = [i for i, a in enumerate(asks) if a.get("style", "verbatim") == style]
         if not idx:
             continue
-        arms = (
+        arms: tuple[tuple[str, Callable[[int], list[str]]], ...] = (
             ("BM25", lambda i: bm[i]),
             ("dense", lambda i: dn[i]),
             ("HYBRID rrf", lambda i: rrf([bm[i], dn[i]])),

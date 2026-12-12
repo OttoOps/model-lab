@@ -20,6 +20,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from model_lab.rlm.grading import grade
 
@@ -53,9 +54,9 @@ def task_id_from_file(path: Path) -> str:
     return SUFFIX_RE.sub("", path.stem)
 
 
-def load_correctness() -> dict:
+def load_correctness() -> dict[str, tuple[str, str]]:
     """Map task_id -> (response_str, expected_str) from the results file."""
-    out = {}
+    out: dict[str, tuple[str, str]] = {}
     if not RESULTS_PATH.exists():
         return out
     for r in json.load(open(RESULTS_PATH)):  # noqa: SIM115  # close errors stay non-fatal until #10
@@ -67,7 +68,7 @@ def load_correctness() -> dict:
     return out
 
 
-def scan_trajectory(path: Path) -> dict:
+def scan_trajectory(path: Path) -> dict[str, Any]:
     """Parse one JSONL trajectory and tally drift signals."""
     drift_hits = 0
     subcall_calls = 0
@@ -112,7 +113,7 @@ def scan_trajectory(path: Path) -> dict:
     }
 
 
-def classify(stats: dict, response: str, expected: str) -> str:
+def classify(stats: dict[str, Any], response: str, expected: str) -> str:
     """Bucket a trajectory by drift severity and outcome."""
     resp_l = (response or "").strip().lower()
     is_error = resp_l.startswith("error") or "timeout" in resp_l
@@ -128,7 +129,7 @@ def classify(stats: dict, response: str, expected: str) -> str:
     return "CONTAMINATED_CORRECT" if correct else "CONTAMINATED_WRONG"
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", help="Write per-trajectory report to this path")
     ap.add_argument("--filter", help="Only scan task ids containing this string")
@@ -161,7 +162,7 @@ def main():
     print("-" * 70)
     from collections import Counter
 
-    buckets = Counter()
+    buckets: Counter[str] = Counter()
     for r in sorted(rows, key=lambda x: (x["classification"], x["task_id"])):
         buckets[r["classification"]] += 1
         print(

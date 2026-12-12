@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from typing import Any
 
 
-def verdict(agg: dict) -> dict:
+def verdict(agg: dict[str, Any]) -> dict[str, Any]:
     """Determine if v0.5 passes the gate based on aggregated metrics."""
     checks = {
         "ground_cite >= 63.3": agg["ground_cite_pct"] >= 63.3,
@@ -19,13 +20,13 @@ def verdict(agg: dict) -> dict:
     return {"pass": all(checks.values()), "checks": checks}
 
 
-def covered_counts(rows: list[dict]) -> tuple[int, int]:
+def covered_counts(rows: list[dict[str, Any]]) -> tuple[int, int]:
     """Count completed covered rows (those without refusal_correct judgment)."""
     cov = [r for r in rows if r.get("refusal_correct") is None]
     return sum(1 for r in cov if r["completed"]), len(cov)
 
 
-def strategy_mix(rows: list[dict]) -> dict:
+def strategy_mix(rows: list[dict[str, Any]]) -> dict[str, int]:
     """Count direct_ops vs llm_query_calls in trace files.
 
     Tolerates missing trace files (OSError) - they may not exist in archives.

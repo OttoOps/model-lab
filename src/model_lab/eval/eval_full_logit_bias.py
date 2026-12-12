@@ -20,6 +20,7 @@ import argparse
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from model_lab.rlm.benchmark import run_benchmark
@@ -31,7 +32,7 @@ BASE_URL = "http://localhost:8080/v1"
 TOOL_CALL_TOKEN_ID = 48
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bias", type=int, default=-10)
     parser.add_argument("--concurrency", type=int, default=2)
@@ -73,11 +74,11 @@ def main():
         if raw_src.exists():
             shutil.copytree(str(raw_src), str(raw_dst), dirs_exist_ok=True)
 
-    from prehend import RLM
+    from prehend import RLM  # type: ignore[import-untyped]  # prehend ships no py.typed; the model_lab.rlm PR settles it for every import
 
     _orig_init = RLM.__init__
 
-    def _patched_init(self, *a, **kw):
+    def _patched_init(self: Any, *a: Any, **kw: Any) -> Any:
         bkw = kw.get("backend_kwargs", {})
         eb = bkw.get("default_extra_body", {})
         eb["logit_bias"] = {str(TOOL_CALL_TOKEN_ID): args.bias}
