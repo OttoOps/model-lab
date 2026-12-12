@@ -207,7 +207,8 @@ def main() -> None:
     card = score_dir(args.raw)
     if args.json:
         os.makedirs(os.path.dirname(args.json) or ".", exist_ok=True)
-        json.dump(card, open(args.json, "w"), indent=2)  # noqa: SIM115  # close errors stay non-fatal until #10
+        with open(args.json, "w") as f:
+            json.dump(card, f, indent=2)
     if not args.quiet:
         print(
             f"{card['raw_dir']}  ({card['n_trajectories']} trajectories, "

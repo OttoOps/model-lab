@@ -37,7 +37,8 @@ def main() -> None:
         print(f"No results file at {RESULTS_PATH}")
         return
 
-    results = json.load(open(RESULTS_PATH))  # noqa: SIM115  # close errors stay non-fatal until #10
+    with open(RESULTS_PATH) as f:
+        results = json.load(f)
 
     # Dedup by task_id, keeping the latest entry (results are appended in run order).
     by_id: dict[str, dict[str, Any]] = {}
@@ -82,7 +83,8 @@ def main() -> None:
     if args.dry_run:
         print("(dry run, not written)")
         return
-    json.dump(graded, open(RESULTS_PATH, "w"), indent=2)  # noqa: SIM115  # close errors stay non-fatal until #10
+    with open(RESULTS_PATH, "w") as f:
+        json.dump(graded, f, indent=2)
     print(f"Wrote {RESULTS_PATH}")
 
 
