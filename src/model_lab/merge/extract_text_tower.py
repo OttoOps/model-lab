@@ -24,6 +24,7 @@ import argparse
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 from safetensors import safe_open
 from safetensors.torch import save_file
@@ -60,7 +61,7 @@ def _remap(key: str) -> str | None:
     return None  # anything else is multimodal scaffolding -> drop
 
 
-def _shard_files(src: Path):
+def _shard_files(src: Path) -> list[Path]:
     idx = src / "model.safetensors.index.json"
     if idx.exists():
         files = sorted({src / f for f in json.load(open(idx))["weight_map"].values()})  # noqa: SIM115  # see #4
@@ -68,7 +69,7 @@ def _shard_files(src: Path):
     return [src / "model.safetensors"]
 
 
-def extract(src: Path, dst: Path):
+def extract(src: Path, dst: Path) -> None:
     dst.mkdir(parents=True, exist_ok=True)
 
     # config: promote text_config, relabel arch
@@ -83,6 +84,7 @@ def extract(src: Path, dst: Path):
     tc.setdefault("model_type", "gemma4_unified_text")
     if "dtype" in cfg and "dtype" not in tc:
         tc["dtype"] = cfg["dtype"]
+    dropped: list[str] | int
     # dense model: drop null expert-sizing keys (HF warning)
     dropped = strip_null_moe_keys(tc)
     if dropped:
@@ -90,11 +92,13 @@ def extract(src: Path, dst: Path):
     json.dump(tc, open(dst / "config.json", "w"), indent=2)  # noqa: SIM115  # see #4
 
     # weights: stream shards, remap, repack into ~5GB shards
+    weight_map: dict[str, str]
     weight_map, kept, dropped = {}, 0, 0
+    buf: dict[str, Any]
     buf, buf_bytes, shard_no = {}, 0, 1
-    shard_names = []
+    shard_names: list[str] = []
 
-    def flush():
+    def flush() -> None:
         nonlocal buf, buf_bytes, shard_no
         if not buf:
             return
@@ -153,7 +157,7 @@ def extract(src: Path, dst: Path):
     )
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", dest="dst", required=True)

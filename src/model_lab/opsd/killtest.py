@@ -20,11 +20,12 @@ Usage (GPU; vLLM must be STOPPED first):
 import argparse
 import json
 from pathlib import Path
+from typing import Any, cast
 
 PROMPT_BUDGET = 6000  # tokens; fused-stack probed training ceiling is ~8k
 
 
-def privileged_prefix(rec: dict) -> str:
+def privileged_prefix(rec: dict[str, Any]) -> str:
     """Teacher-side system prefix.
 
     NEVER contains expected answer text (v0.5c lesson).
@@ -44,17 +45,19 @@ def privileged_prefix(rec: dict) -> str:
     )
 
 
-def final_iteration(trace_path: str) -> dict:
+def final_iteration(trace_path: str) -> dict[str, Any]:
     its = [
         json.loads(line)
         for line in open(trace_path)  # noqa: SIM115  # see #4
         if json.loads(line).get("type") == "iteration"
     ]
     assert its, f"no iterations in {trace_path}"
-    return its[-1]
+    return cast(dict[str, Any], its[-1])
 
 
-def build_messages(rec: dict, it: dict, mode: str) -> list[dict]:
+def build_messages(
+    rec: dict[str, Any], it: dict[str, Any], mode: str
+) -> list[dict[str, Any]]:
     """mode: base | teacher | probe.
 
     Probe = privileged prefix without the user question.
@@ -80,8 +83,8 @@ def build_messages(rec: dict, it: dict, mode: str) -> list[dict]:
 
 
 def truncate_ids(
-    prompt_ids: list, budget: int = PROMPT_BUDGET, head: int = 1500
-) -> list:
+    prompt_ids: list[int], budget: int = PROMPT_BUDGET, head: int = 1500
+) -> list[int]:
     """Keep head (system + question start) and tail (recent REPL history).
 
     The result stays within budget.
@@ -136,8 +139,10 @@ def main() -> None:
         else set()
     )
 
-    @torch.no_grad()
-    def answer_logprobs(messages: list[dict], answer_ids: list[int]) -> torch.Tensor:
+    @torch.no_grad()  # type: ignore[untyped-decorator]  # torch resolves as Any
+    def answer_logprobs(
+        messages: list[dict[str, Any]], answer_ids: list[int]
+    ) -> torch.Tensor:
         prompt_ids = tokenizer.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True
         )
@@ -198,7 +203,7 @@ def main() -> None:
     unc = [r for r in rows if not r["covered"]]
     cov = [r for r in rows if r["covered"]]
 
-    def agg(rs):
+    def agg(rs: list[dict[str, Any]]) -> dict[str, Any]:
         n = len(rs) or 1
         return {
             "n": len(rs),

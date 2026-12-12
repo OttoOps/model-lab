@@ -35,6 +35,7 @@ import shutil
 import sys as _sys
 import tempfile
 from argparse import Namespace
+from typing import Any
 
 from datasets import Dataset, load_dataset
 
@@ -63,14 +64,16 @@ from model_lab.gemma4_moe_fused.train_sft import (  # noqa: E402
 )
 
 
-def _percentile(sorted_vals, q):
+def _percentile(sorted_vals: list[int], q: float) -> int:
     if not sorted_vals:
         return 0
     i = min(len(sorted_vals) - 1, int(len(sorted_vals) * q))
     return sorted_vals[i]
 
 
-def _length_report(data_path, tokenizer, max_length):
+def _length_report(
+    data_path: str, tokenizer: Any, max_length: int
+) -> tuple[list[tuple[int, Any]], list[int]]:
     """Return (examples_with_len_sorted_desc, lengths_sorted_asc).
 
     Prints a distribution summary.
@@ -194,7 +197,7 @@ def main() -> int:
             resume_from_checkpoint=None,
         )
 
-        model, _ = build_model(targs)
+        model, _ = build_model(targs)  # type: ignore[no-untyped-call]  # train_sft stays in the mypy baseline until #3 clears it
         ds = Dataset.from_list(
             [{"prompt": ex["prompt"], "completion": ex["completion"]} for ex in worst]
         )

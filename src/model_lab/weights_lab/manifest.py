@@ -184,10 +184,10 @@ def _parse_file(raw: object, where: str) -> ModelFile:
         )
     return ModelFile(
         path=_abs_path(_str(obj, "path", where), f"{where}.path"),
-        role=cast(FileRole, role),
+        role=role,
         size=size,
         sha256=_match(_str(obj, "sha256", where), SHA256_RE, f"{where}.sha256"),
-        sha256_origin=cast(HashOrigin, origin),
+        sha256_origin=origin,
         present=present,
         source=source,
         note=_opt_str(obj, "note", where),

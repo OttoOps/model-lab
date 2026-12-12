@@ -23,7 +23,7 @@ def random_words(n: int) -> str:
     return " ".join(words)
 
 
-def make_niah_tasks(count: int = 20, context_lines: int = 5000) -> list[dict]:
+def make_niah_tasks(count: int = 20, context_lines: int = 5000) -> list[dict[str, str]]:
     """Hide a specific value in a large body of random text."""
     tasks = []
     for i in range(count):
@@ -49,7 +49,9 @@ def make_niah_tasks(count: int = 20, context_lines: int = 5000) -> list[dict]:
     return tasks
 
 
-def make_aggregation_tasks(count: int = 20, num_entries: int = 200) -> list[dict]:
+def make_aggregation_tasks(
+    count: int = 20, num_entries: int = 200
+) -> list[dict[str, str]]:
     """Count items matching a criterion across the entire context."""
     categories = ["electronics", "clothing", "food", "furniture", "books"]
     tasks = []
@@ -88,7 +90,9 @@ def make_aggregation_tasks(count: int = 20, num_entries: int = 200) -> list[dict
     return tasks
 
 
-def make_multihop_tasks(count: int = 10, context_lines: int = 3000) -> list[dict]:
+def make_multihop_tasks(
+    count: int = 10, context_lines: int = 3000
+) -> list[dict[str, str]]:
     """Answer requires connecting two pieces of info from different locations."""
     tasks = []
 
@@ -124,7 +128,7 @@ def make_multihop_tasks(count: int = 10, context_lines: int = 3000) -> list[dict
     return tasks
 
 
-def main():
+def main() -> None:
     TASKS_DIR.mkdir(parents=True, exist_ok=True)
 
     niah = make_niah_tasks(count=20, context_lines=5000)

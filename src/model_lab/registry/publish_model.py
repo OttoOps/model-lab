@@ -24,6 +24,7 @@ import argparse
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 import yaml
 from huggingface_hub import HfApi
@@ -36,7 +37,7 @@ def expand(p: str) -> Path:
     return Path(os.path.expanduser(p))
 
 
-def front_matter(card_text: str) -> dict:
+def front_matter(card_text: str) -> dict[str, Any]:
     m = re.match(r"^---\n(.*?)\n---\n", card_text, re.DOTALL)
     return yaml.safe_load(m.group(1)) if m else {}
 
@@ -50,7 +51,7 @@ def base_body(card_text: str) -> str:
     return body.replace(" (here)", "").strip()
 
 
-def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
+def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict[str, Any]) -> str:
     """Format-specific 'what this build is for' section (QAT / Q4_0 framing,
     runtime targeting, run snippet) inserted above the mirrored base card."""
     name = base_repo.split("/")[-1]
@@ -127,7 +128,9 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
     )
 
 
-def quant_readme(fmt_key: str, man: dict, base_fm: dict, card_text: str) -> str:
+def quant_readme(
+    fmt_key: str, man: dict[str, Any], base_fm: dict[str, Any], card_text: str
+) -> str:
     base_repo = man["hf"]["repo"]
     tag = man["hf"]["tag"]
     label = {"gguf": "GGUF", "w4a16": "W4A16 (compressed-tensors)"}.get(
@@ -170,7 +173,7 @@ def quant_readme(fmt_key: str, man: dict, base_fm: dict, card_text: str) -> str:
     return "---\n" + yaml.safe_dump(fm, sort_keys=False).strip() + "\n---\n\n" + body
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
     ap.add_argument("version")
@@ -186,15 +189,15 @@ def main():
 
     vdir = MODELS / a.model / a.version
     man = yaml.safe_load((vdir / "manifest.yaml").read_text())
-    main_repo = man["hf"]["repo"]
+    main_repo: str = man["hf"]["repo"]
     tag = man["hf"]["tag"]
-    quant_repos = man["hf"].get("quant_repos", {}) or {}
+    quant_repos: dict[str, str] = man["hf"].get("quant_repos", {}) or {}
     card_text = (vdir / "model-card.md").read_text()
     base_fm = front_matter(card_text)
     api = HfApi()
 
     # resolve repo key -> repo id
-    def repo_id(key):
+    def repo_id(key: str) -> str:
         return main_repo if key == "main" else quant_repos[key]
 
     # which repo keys are in play
@@ -203,7 +206,7 @@ def main():
         keys = [k for k in keys if k in a.repos]
 
     # group artifacts by repo key
-    arts_by_key = {}
+    arts_by_key: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     for name, art in (man.get("artifacts") or {}).items():
         arts_by_key.setdefault(art.get("repo", "main"), []).append((name, art))
 

@@ -34,6 +34,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Any
 
 ALERTMANAGER = "http://localhost:9093"
 PROMETHEUS = "http://localhost:9090"
@@ -45,7 +46,7 @@ PROMETHEUS = "http://localhost:9090"
 BLOCKING_SEVERITY = "page"
 
 
-def _get(url: str, timeout: float = 5.0):
+def _get(url: str, timeout: float = 5.0) -> Any:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
             return json.loads(r.read())
@@ -53,7 +54,7 @@ def _get(url: str, timeout: float = 5.0):
         return None
 
 
-def firing_alerts() -> list[dict] | None:
+def firing_alerts() -> list[dict[str, Any]] | None:
     """Active alerts, or None if alertmanager is unreachable.
 
     A monitoring outage is not the same as an unhealthy box.
@@ -72,7 +73,7 @@ def firing_alerts() -> list[dict] | None:
     ]
 
 
-def promql(expr: str):
+def promql(expr: str) -> float | None:
     r = _get(f"{PROMETHEUS}/api/v1/query?query={urllib.parse.quote(expr)}")
     if not r or r.get("status") != "success":
         return None
@@ -80,7 +81,7 @@ def promql(expr: str):
     return float(res[0]["value"][1]) if res else None
 
 
-def preflight(ignore: bool = False) -> dict:
+def preflight(ignore: bool = False) -> dict[str, Any]:
     """Call before a run.
 
     Raises SystemExit on a firing `page` alert unless ignore=True.
@@ -133,7 +134,7 @@ def preflight(ignore: bool = False) -> dict:
     }
 
 
-def contamination(started_at: float) -> dict:
+def contamination(started_at: float) -> dict[str, Any]:
     """Call after a run. Did the box misbehave AT ANY POINT during it?
 
     max_over_time over the run's own window, not a before/after pair - a spill that

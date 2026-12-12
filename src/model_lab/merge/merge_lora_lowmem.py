@@ -18,6 +18,7 @@ import json
 import math
 import shutil
 from pathlib import Path
+from typing import Any
 
 from safetensors import safe_open
 from safetensors.torch import save_file
@@ -39,7 +40,9 @@ def _base_key_of(lora_key: str) -> str:
     )
 
 
-def _load_adapter(adapter_dir: Path):
+def _load_adapter(
+    adapter_dir: Path,
+) -> tuple[float, dict[str, Any], dict[str, Any]]:
     cfg = json.loads((adapter_dir / "adapter_config.json").read_text())
     r = cfg["r"]
     alpha = cfg["lora_alpha"]
@@ -107,7 +110,7 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
                 all_keys[k] = sf
 
     # Group keys by layer
-    groups = {}
+    groups: dict[str, list[str]] = {}
     for k in sorted(all_keys.keys()):
         g = _layer_group(k)
         groups.setdefault(g, []).append(k)
@@ -117,6 +120,7 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
     group_names = sorted(groups.keys())
 
     # Detect tied-weight LoRA targets (e.g. lm_head -> embed_tokens in Gemma)
+    src: str | Path
     tied_targets = {}
     _TIED_SOURCES = {"lm_head.weight": "model.language_model.embed_tokens.weight"}
     for tgt, src in _TIED_SOURCES.items():
@@ -220,7 +224,7 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
     print(f"merged {merged_keys} LoRA targets -> {out_dir}")
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description="Low-memory LoRA merge for dense models")
     ap.add_argument(
         "--base",

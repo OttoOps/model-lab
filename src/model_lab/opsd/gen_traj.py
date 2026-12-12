@@ -12,15 +12,16 @@ import shutil
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any, cast
 
 
-def ask(url: str, question: str, timeout: float = 700.0) -> dict:
+def ask(url: str, question: str, timeout: float = 700.0) -> dict[str, Any]:
     body = json.dumps({"question": question, "timeout": 600}).encode()
     req = urllib.request.Request(
         url, data=body, headers={"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+        return cast(dict[str, Any], json.loads(r.read()))
 
 
 def main() -> None:

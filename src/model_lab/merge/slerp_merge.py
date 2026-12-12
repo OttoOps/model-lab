@@ -89,7 +89,7 @@ def slerp(v0: torch.Tensor, v1: torch.Tensor, t: float) -> torch.Tensor:
     if not torch.isfinite(result).all():
         lerp = (1.0 - t) * a + t * b
         bad = ~torch.isfinite(result)
-        slerp.nonfinite = getattr(slerp, "nonfinite", 0) + int(bad.sum())
+        slerp.nonfinite = getattr(slerp, "nonfinite", 0) + int(bad.sum())  # type: ignore[attr-defined]  # function-attribute counter read via getattr in main
         result = torch.where(torch.isfinite(result), result, lerp)
 
     return result.to(orig_dtype).reshape(orig_shape)
@@ -135,7 +135,11 @@ def _layer_group(key: str) -> str:
 
 
 def merge(
-    model_a: str, model_b: str, out_dir: Path, schedule: dict, num_layers: int
+    model_a: str,
+    model_b: str,
+    out_dir: Path,
+    schedule: dict[str, list[float]],
+    num_layers: int,
 ) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -184,7 +188,7 @@ def merge(
         )
 
     # Group by layer (common keys get SLERP'd; unique keys pass through)
-    groups = {}
+    groups: dict[str, list[str]] = {}
     all_keys = sorted(common | only_a | only_b)
     for k in all_keys:
         g = _layer_group(k)
@@ -270,7 +274,7 @@ def merge(
     print(f"  non-finite elements repaired by lerp-fallback guard: {nonfinite}")
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description="SLERP merge two HF models")
     ap.add_argument("--model-a", required=True, help="model A (instruct/base)")
     ap.add_argument("--model-b", required=True, help="model B (fine-tuned)")

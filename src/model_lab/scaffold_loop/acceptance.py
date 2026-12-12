@@ -7,6 +7,7 @@ non-answers. Everything here is pure; the campaign driver owns all I/O.
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 PRIMARY = "ground_cite_pct"
 # metric key in the aggregate -> row key its denominator is counted from
@@ -26,14 +27,17 @@ class Decision:
     reasons: tuple[str, ...]
 
 
-def _floor_pct(rows: list, row_key: str, floor_asks: int) -> float:
+def _floor_pct(rows: list[dict[str, Any]], row_key: str, floor_asks: int) -> float:
     """Allowed drop in percentage points = floor_asks worth of this metric's rows."""
     denom = sum(1 for r in rows if r.get(row_key) is not None)
     return 100.0 * floor_asks / denom if denom else 0.0
 
 
 def decide(
-    baseline: dict, candidate: dict, floor_asks: int = 1, primary: str = PRIMARY
+    baseline: dict[str, Any],
+    candidate: dict[str, Any],
+    floor_asks: int = 1,
+    primary: str = PRIMARY,
 ) -> Decision:
     reasons: list[str] = []
     b, c = baseline.get(primary), candidate.get(primary)
@@ -54,7 +58,7 @@ def decide(
     return Decision(accepted=not reasons, reasons=tuple(reasons))
 
 
-def eval_invalid(result: dict, max_infra_pct: float = 20.0) -> str | None:
+def eval_invalid(result: dict[str, Any], max_infra_pct: float = 20.0) -> str | None:
     """Backend-down detector. A mostly-infra-failed eval is invalid (driver
     re-runs it once); scattered timeouts are legit model failures and count
     against the revision via the completion floor instead."""
@@ -64,7 +68,9 @@ def eval_invalid(result: dict, max_infra_pct: float = 20.0) -> str | None:
     return None
 
 
-def path_violations(paths: list, allowed_prefixes: tuple = ("librarian/",)) -> list:
+def path_violations(
+    paths: list[str], allowed_prefixes: tuple[str, ...] = ("librarian/",)
+) -> list[str]:
     """Repo-relative changed paths that fall outside the revisable surface."""
     return [p for p in paths if not any(p.startswith(a) for a in allowed_prefixes)]
 
@@ -82,7 +88,10 @@ def knowledge_cap_violation(
 
 
 def holdout_verdict(
-    baseline: dict, final: dict, floor_asks: int = 1, primary: str = PRIMARY
+    baseline: dict[str, Any],
+    final: dict[str, Any],
+    floor_asks: int = 1,
+    primary: str = PRIMARY,
 ) -> tuple[str, tuple[str, ...]]:
     """Merge-decision gate: like decide() but the primary may tie (the holdout
     polices generalization, not improvement)."""

@@ -16,6 +16,7 @@ cleans both the extracted-text/quant artifacts and the composite base alike.
 
 import json
 from pathlib import Path
+from typing import Any
 
 # Expert-sizing keys that are `null` on a dense gemma-4 checkpoint. Stripped ONLY
 # when their value is null; a real number is left untouched. `enable_moe_block`
@@ -24,7 +25,7 @@ _NULLABLE_MOE_KEYS = ("num_experts", "top_k_experts", "moe_intermediate_size")
 _SUBCONFIG_KEYS = ("text_config", "vision_config", "audio_config")
 
 
-def strip_null_moe_keys(cfg: dict) -> list[str]:
+def strip_null_moe_keys(cfg: dict[str, Any]) -> list[str]:
     """Remove null expert-sizing keys from `cfg` in place (recurses one level
     into known sub-configs). Returns dotted paths of the keys dropped."""
     dropped: list[str] = []

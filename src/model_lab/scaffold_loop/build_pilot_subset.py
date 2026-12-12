@@ -12,11 +12,16 @@ import hashlib
 import json
 import random
 from pathlib import Path
+from typing import Any
 
 
 def build_subset(
-    asks: list, n_covered: int, n_uncovered: int, seed: int, pins: list
-) -> list:
+    asks: list[dict[str, Any]],
+    n_covered: int,
+    n_uncovered: int,
+    seed: int,
+    pins: list[str],
+) -> list[dict[str, Any]]:
     picked, remaining = [], []
     for a in sorted(asks, key=lambda a: a["question"]):
         if any(p.lower() in a["question"].lower() for p in pins):
@@ -38,14 +43,14 @@ def build_subset(
 
 
 def build_split(
-    asks: list,
+    asks: list[dict[str, Any]],
     n_covered: int,
     n_uncovered: int,
     h_covered: int,
     h_uncovered: int,
     seed: int,
-    pins: list,
-) -> tuple[list, list]:
+    pins: list[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Disjoint train/holdout draw; the holdout polices scaffold generalization
     (knowledge-file scaffold spec)."""
     train = build_subset(asks, n_covered, n_uncovered, seed, pins)

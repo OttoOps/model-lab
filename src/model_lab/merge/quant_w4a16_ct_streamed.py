@@ -27,6 +27,7 @@ import argparse
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 import torch
 from compressed_tensors.compressors.pack_quantized.helpers import pack_to_int32
@@ -233,7 +234,7 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
     text_cfg = json.loads((src / "config.json").read_text())
     text_cfg.pop("architectures", None)
 
-    def _weights(bits: int) -> dict:
+    def _weights(bits: int) -> dict[str, Any]:
         return {
             "num_bits": bits,
             "type": "int",
@@ -311,7 +312,7 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
     )
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", dest="dst", required=True)
