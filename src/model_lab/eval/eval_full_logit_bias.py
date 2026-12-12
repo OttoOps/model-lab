@@ -64,9 +64,9 @@ def main() -> None:
     # --- Resume support: copy bias-slug results to the model-name path so
     # benchmark.py's done_ids logic finds them. ---
     if slug_results.exists() and not model_results.exists():
-        shutil.copy2(str(slug_results), str(model_results))
         with open(slug_results) as fh:
             n = len(json.load(fh))
+        shutil.copy2(str(slug_results), str(model_results))
         print(f"Resuming: {n} prior results loaded from {slug_results}")
     if slug_dir.exists() and not model_dir.exists():
         model_dir.mkdir(parents=True, exist_ok=True)
