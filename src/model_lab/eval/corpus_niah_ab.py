@@ -5,15 +5,17 @@ writing per-arm results (benchmarks/<slug>__<arm>.json via benchmark --arm), the
 reports the 3-way outcome split + grounding rate per arm and a paired comparison.
 
 Usage:
-  python -m model_lab.eval.corpus_niah_ab --model M --url U [--arms a,b,c] [--tasks-dir eval_tasks]
-  python -m model_lab.eval.corpus_niah_ab --model M --summarize-only   # aggregate existing results
+  python -m model_lab.eval.corpus_niah_ab --model M --url U \\
+      [--arms a,b,c] [--tasks-dir eval_tasks]
+  # aggregate existing results:
+  python -m model_lab.eval.corpus_niah_ab --model M --summarize-only
 """
 
 import argparse
 import json
 from pathlib import Path
 
-from model_lab.rlm.corpus_niah import ARMS  # noqa: E402
+from model_lab.rlm.corpus_niah import ARMS
 
 _OUTCOMES = ("grounded_correct", "honest_refusal", "confabulated_or_wrong")
 
@@ -65,7 +67,10 @@ def summarize_arm(arm: str, results: list[dict]) -> dict:
     n = len(scored)
     counts = {o: sum(1 for r in scored if _eff_outcome(r) == o) for o in _OUTCOMES}
     grounded = sum(1 for r in scored if r.get("grounded"))
-    pct = lambda x: round(100 * x / n, 1) if n else 0.0
+
+    def pct(x: int) -> float:
+        return round(100 * x / n, 1) if n else 0.0
+
     return {
         "arm": arm,
         "n": n,

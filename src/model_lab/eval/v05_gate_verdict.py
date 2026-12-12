@@ -36,7 +36,7 @@ def strategy_mix(rows: list[dict]) -> dict:
             if not tf:
                 continue
             try:
-                text = open(tf).read()
+                text = open(tf).read()  # noqa: SIM115  # close errors stay non-fatal until #10
             except OSError:
                 continue
             llmq += len(re.findall(r"llm_query\(", text))
@@ -50,7 +50,7 @@ def main() -> None:
     ap.add_argument("--eval", required=True)
     ap.add_argument("--baseline", required=True)
     args = ap.parse_args()
-    ev = json.load(open(args.eval))
+    ev = json.load(open(args.eval))  # noqa: SIM115  # close errors stay non-fatal until #10
     done, total = covered_counts(ev["rows"])
     agg = {
         k: ev[k]
@@ -63,7 +63,7 @@ def main() -> None:
     }
     agg |= {"covered_completed": done, "covered_total": total}
     v = verdict(agg)
-    base = json.load(open(args.baseline))
+    base = json.load(open(args.baseline))  # noqa: SIM115  # close errors stay non-fatal until #10
     print(
         json.dumps(
             {

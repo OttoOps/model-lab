@@ -12,8 +12,8 @@ clean trajectories, contaminated-but-correct trajectories, and drift-dominated
 failures can be routed differently in training (e.g. negative reinforcement).
 
 Usage:
-  python -m model_lab.eval.detect_drift                 # scan all, print table
-  python -m model_lab.eval.detect_drift --json out.json # also write per-trajectory report
+  python -m model_lab.eval.detect_drift                  # scan all, print table
+  python -m model_lab.eval.detect_drift --json out.json  # also write the report
 """
 
 import argparse
@@ -58,7 +58,7 @@ def load_correctness() -> dict:
     out = {}
     if not RESULTS_PATH.exists():
         return out
-    for r in json.load(open(RESULTS_PATH)):
+    for r in json.load(open(RESULTS_PATH)):  # noqa: SIM115  # close errors stay non-fatal until #10
         tid = r.get("task_id")
         if not tid:
             continue
@@ -72,7 +72,6 @@ def scan_trajectory(path: Path) -> dict:
     drift_hits = 0
     subcall_calls = 0
     iterations = 0
-    timed_out = False
     got_answer = False
 
     with open(path) as f:
@@ -178,7 +177,7 @@ def main():
     print(f"\n  {drifted}/{total} trajectories show sub-call drift")
 
     if args.json:
-        json.dump(rows, open(args.json, "w"), indent=2)
+        json.dump(rows, open(args.json, "w"), indent=2)  # noqa: SIM115  # close errors stay non-fatal until #10
         print(f"\nWrote per-trajectory report to {args.json}")
 
 

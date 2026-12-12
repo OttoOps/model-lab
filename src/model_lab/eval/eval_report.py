@@ -21,7 +21,8 @@ def _bar(pct, label, color="#3b82f6"):
     pct = 0 if pct is None else pct
     return (
         f'<div class="barrow"><span class="lbl">{html.escape(label)}</span>'
-        f'<span class="track"><span class="fill" style="width:{pct:.0f}%;background:{color}"></span></span>'
+        f'<span class="track"><span class="fill" '
+        f'style="width:{pct:.0f}%;background:{color}"></span></span>'
         f'<span class="val">{pct:.1f}%</span></div>'
     )
 
@@ -86,7 +87,9 @@ def librarian_section(data):
     maxb = max(buckets.values()) if buckets else 1
     lat = "".join(
         f'<div class="barrow"><span class="lbl">{b}</span>'
-        f'<span class="track"><span class="fill" style="width:{100 * buckets.get(b, 0) / maxb:.0f}%;background:#6366f1"></span></span>'
+        f'<span class="track"><span class="fill" '
+        f'style="width:{100 * buckets.get(b, 0) / maxb:.0f}%;background:#6366f1">'
+        f"</span></span>"
         f'<span class="val">{buckets.get(b, 0)}</span></div>'
         for b in order
     )
@@ -138,7 +141,7 @@ def librarian_section(data):
     <details><summary>Infra/timeout failures ({len(infra)})</summary>{row_table(infra)}</details>
     <details><summary>Degenerations &mdash; no-answer reasoning spin ({len(degenerate)})</summary>{row_table(degenerate)}</details>
     <details><summary>Fabrications on uncovered ({len(fabricated)})</summary>{row_table(fabricated)}</details>
-    """
+    """  # noqa: E501  # page HTML kept byte-identical
 
 
 def benchmark_section(results):
@@ -165,9 +168,12 @@ def benchmark_section(results):
         avg = sum(d["secs"]) / len(d["secs"]) if d["secs"] else 0
         col = "#16a34a" if acc >= 70 else "#f59e0b" if acc >= 40 else "#dc2626"
         rows.append(
-            f'<div class="barrow"><span class="lbl">{html.escape(t)} (n={d["n"]})</span>'
-            f'<span class="track"><span class="fill" style="width:{acc:.0f}%;background:{col}"></span></span>'
-            f'<span class="val">{acc:.0f}% &middot; {d["timeout"]}to/{d["error"]}err &middot; {avg:.0f}s</span></div>'
+            f'<div class="barrow"><span class="lbl">{html.escape(t)} (n={d["n"]})'
+            f"</span>"
+            f'<span class="track"><span class="fill" '
+            f'style="width:{acc:.0f}%;background:{col}"></span></span>'
+            f'<span class="val">{acc:.0f}% &middot; '
+            f"{d['timeout']}to/{d['error']}err &middot; {avg:.0f}s</span></div>"
         )
     total_n = sum(d["n"] for d in by_type.values())
     total_c = sum(d["correct"] for d in by_type.values())
@@ -176,7 +182,7 @@ def benchmark_section(results):
     <h2>benchmark.py capability suites &mdash; overall {overall:.1f}% ({total_c}/{total_n})</h2>
     <div class="card"><h3>Per-suite accuracy (bar) &middot; timeouts/errors &middot; avg latency</h3>
       {"".join(rows)}</div>
-    """
+    """  # noqa: E501  # page HTML kept byte-identical
 
 
 CSS = """
@@ -196,7 +202,7 @@ td.q{color:#374151} .o-uncited{color:#b45309;font-weight:600} .o-INFRA{color:#dc
 .o-cited{color:#16a34a} .o-refused{color:#2563eb} .o-fail{color:#dc2626} .o-DEGEN{color:#9333ea;font-weight:600}
 details{margin:8px 0} summary{cursor:pointer;font-weight:600;font-size:13px}
 .meta{color:#6b7280;font-size:12px}
-"""
+"""  # noqa: E501  # page HTML kept byte-identical
 
 
 def main():
@@ -215,7 +221,10 @@ def main():
         parts.append(librarian_section(json.loads(Path(args.librarian).read_text())))
     if args.benchmark and Path(args.benchmark).exists():
         parts.append(benchmark_section(json.loads(Path(args.benchmark).read_text())))
-    doc = f"<!doctype html><meta charset=utf-8><title>{html.escape(args.title)}</title><style>{CSS}</style>{''.join(parts)}"
+    doc = (
+        f"<!doctype html><meta charset=utf-8><title>{html.escape(args.title)}</title>"
+        f"<style>{CSS}</style>{''.join(parts)}"
+    )
     Path(args.out).write_text(doc)
     print(f"wrote {args.out} ({len(doc)} bytes)")
 

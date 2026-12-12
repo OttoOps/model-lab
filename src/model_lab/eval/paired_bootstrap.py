@@ -1,13 +1,13 @@
 """Paired per-ask bootstrap CI for the difference between two kb_ask_eval artifacts.
 
-The 50-ask gate stores 120 covered ROWS but only 40 independent ASKS (3 reps each). Rates
-computed per row treat reps as independent samples and overstate confidence. This resamples
-ASKS with replacement, averaging reps within an ask first, which is the clustering the gate
-actually has.
+The 50-ask gate stores 120 covered ROWS but only 40 independent ASKS (3 reps each).
+Rates computed per row treat reps as independent samples and overstate confidence. This
+resamples ASKS with replacement, averaging reps within an ask first, which is the
+clustering the gate actually has.
 
-Metrics: gold_recall, gold_exact, answer_match (all covered-asks-only). An ask whose expected
-answer has no salient token is dropped from answer_match rather than scored False, matching
-score_gold_accuracy's `answer_match_unscorable` accounting.
+Metrics: gold_recall, gold_exact, answer_match (all covered-asks-only). An ask whose
+expected answer has no salient token is dropped from answer_match rather than scored
+False, matching score_gold_accuracy's `answer_match_unscorable` accounting.
 
 Usage:
     python -m model_lab.eval.paired_bootstrap --asks logs/eval_asks_v1.json \
@@ -15,7 +15,8 @@ Usage:
         [--label-a qwen] [--label-b lightrag] [--resamples 10000] [--seed 0]
 
 Prints, per metric: mean(A), mean(B), A-B, and the 95% percentile CI of A-B. A CI that
-straddles 0 means the set cannot distinguish the arms - say so, do not round toward a story.
+straddles 0 means the set cannot distinguish the arms - say so, do not round toward a
+story.
 """
 
 import argparse
@@ -29,17 +30,20 @@ from model_lab.eval.score_gold_accuracy import answer_matches, base_doc
 def cluster_key(ask: dict, index: int):
     """The independent unit to resample.
 
-    v2 asks the SAME fact twice - once in the document's terminology, once paraphrased - so the
-    two share a `fact_id`. Treating them as two independent observations would inflate n and
-    narrow every CI, which is the exact error (reps counted as independent) that this bootstrap
-    was written to fix. Resample facts. v1 asks carry no fact_id and fall back to the ask index,
-    so v1 results are unchanged.
+    v2 asks the SAME fact twice - once in the document's terminology, once paraphrased -
+    so the two share a `fact_id`. Treating them as two independent observations would
+    inflate n and narrow every CI, which is the exact error (reps counted as
+    independent) that this bootstrap was written to fix. Resample facts. v1 asks carry
+    no fact_id and fall back to the ask index, so v1 results are unchanged.
     """
     return ask.get("fact_id") or index
 
 
 def per_ask_rates(artifact: dict, asks: list) -> dict:
-    """{metric: {ask_index: rate}}. Reps averaged within an ask; uncovered asks excluded."""
+    """{metric: {ask_index: rate}}.
+
+    Reps averaged within an ask; uncovered asks excluded.
+    """
     rows = artifact["rows"]
     reps = len(rows) // len(asks)
     assert reps * len(asks) == len(rows), (
@@ -62,8 +66,9 @@ def per_ask_rates(artifact: dict, asks: list) -> dict:
                 matches.append(float(m))
         out["gold_recall"][ai] = st.mean(recall)
         out["gold_exact"][ai] = st.mean(exact)
-        # No scorable rep => the heuristic declines to judge this ask at all. Dropping it
-        # keeps the pairing honest; scoring it 0 would penalize both arms for the scorer.
+        # No scorable rep => the heuristic declines to judge this ask at all. Dropping
+        # it keeps the pairing honest; scoring it 0 would penalize both arms for the
+        # scorer.
         if matches:
             out["answer_match"][ai] = st.mean(matches)
     return out
@@ -74,9 +79,10 @@ def bootstrap_diff(
 ) -> dict:
     """95% percentile CI of mean(A) - mean(B), resampling CLUSTERS with replacement.
 
-    A cluster is the independent unit: one fact in v2 (its verbatim and paraphrase asks move
-    together), one ask in v1. Resampling asks inside a cluster as if they were independent
-    would narrow the CI on correlated observations - the same mistake as counting reps.
+    A cluster is the independent unit: one fact in v2 (its verbatim and paraphrase asks
+    move together), one ask in v1. Resampling asks inside a cluster as if they were
+    independent would narrow the CI on correlated observations - the same mistake as
+    counting reps.
     """
     shared = sorted(set(a) & set(b))
     if not shared:
@@ -125,9 +131,9 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    asks = json.loads(open(args.asks).read())
-    ra = per_ask_rates(json.loads(open(args.a).read()), asks)
-    rb = per_ask_rates(json.loads(open(args.b).read()), asks)
+    asks = json.loads(open(args.asks).read())  # noqa: SIM115  # close errors stay non-fatal until #10
+    ra = per_ask_rates(json.loads(open(args.a).read()), asks)  # noqa: SIM115  # close errors stay non-fatal until #10
+    rb = per_ask_rates(json.loads(open(args.b).read()), asks)  # noqa: SIM115  # close errors stay non-fatal until #10
 
     keep = {
         i
