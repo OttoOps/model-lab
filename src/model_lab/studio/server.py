@@ -275,7 +275,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         offset = max(0, self._int_param(q, "offset", 0))
         length = min(self._int_param(q, "length", 262144), 1 << 20)
         self._send_json(
-            {"total": len(value), "offset": offset, "chunk": value[offset : offset + length]}
+            {
+                "total": len(value),
+                "offset": offset,
+                "chunk": value[offset : offset + length],
+            }
         )
 
 

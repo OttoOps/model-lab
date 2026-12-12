@@ -31,6 +31,7 @@ GPU: data-free RTN still materializes the model; load to cuda. Stop the
 inference server first to free VRAM, and run scripts/ops/vram_guard.sh as a
 backstop (the host-RAM path swap-thrashes a 23GB model on the 31GB box).
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -71,15 +72,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", dest="dst", required=True)
-    ap.add_argument("--device", default="cuda",
-                    help="device_map for load (default cuda; the box can't host a 23GB CPU load)")
+    ap.add_argument(
+        "--device",
+        default="cuda",
+        help="device_map for load (default cuda; the box can't host a 23GB CPU load)",
+    )
     args = ap.parse_args()
 
     src, dst = str(Path(args.src).expanduser()), str(Path(args.dst).expanduser())
 
     print(f"[quant] loading {src} (bfloat16, device_map={args.device}) ...", flush=True)
     model = AutoModelForCausalLM.from_pretrained(
-        src, torch_dtype=torch.bfloat16, device_map=args.device,
+        src,
+        torch_dtype=torch.bfloat16,
+        device_map=args.device,
     )
     tok = AutoTokenizer.from_pretrained(src)
 
@@ -102,19 +108,24 @@ def main():
     cfg = json.load(open(Path(dst) / "config.json"))
     qc = cfg.get("quantization_config", {})
     w = (qc.get("config_groups", {}).get("group_0", {}) or {}).get("weights", {})
-    print(json.dumps({
-        "dst": dst,
-        "arch": cfg.get("architectures"),
-        "head_dim": cfg.get("head_dim"),
-        "num_key_value_heads": cfg.get("num_key_value_heads"),
-        "quant_method": qc.get("quant_method"),
-        "format": qc.get("format"),
-        "ignore": qc.get("ignore"),
-        "group_size": w.get("group_size"),
-        "num_bits": w.get("num_bits"),
-        "observer": w.get("observer"),
-        "ct_version": qc.get("version"),
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "dst": dst,
+                "arch": cfg.get("architectures"),
+                "head_dim": cfg.get("head_dim"),
+                "num_key_value_heads": cfg.get("num_key_value_heads"),
+                "quant_method": qc.get("quant_method"),
+                "format": qc.get("format"),
+                "ignore": qc.get("ignore"),
+                "group_size": w.get("group_size"),
+                "num_bits": w.get("num_bits"),
+                "observer": w.get("observer"),
+                "ct_version": qc.get("version"),
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

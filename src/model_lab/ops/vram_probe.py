@@ -40,11 +40,23 @@ from datasets import Dataset, load_dataset
 # signatures are identical.
 import sys as _sys
 
-_ARCH = "qwen35" if "--arch" in _sys.argv and _sys.argv[_sys.argv.index("--arch") + 1] == "qwen35" else "gemma4"
+_ARCH = (
+    "qwen35"
+    if "--arch" in _sys.argv and _sys.argv[_sys.argv.index("--arch") + 1] == "qwen35"
+    else "gemma4"
+)
 if _ARCH == "qwen35":
-    from model_lab.qwen35_moe_fused.train_sft import build_dataset, build_model, build_sft_config
+    from model_lab.qwen35_moe_fused.train_sft import (
+        build_dataset,
+        build_model,
+        build_sft_config,
+    )
 else:
-    from model_lab.gemma4_moe_fused.train_sft import build_dataset, build_model, build_sft_config
+    from model_lab.gemma4_moe_fused.train_sft import (
+        build_dataset,
+        build_model,
+        build_sft_config,
+    )
 from model_lab.gemma4_moe_fused.train_sft import _to_prompt_completion, tokenized_length
 
 
@@ -64,8 +76,10 @@ def _length_report(data_path, tokenizer, max_length):
     n = len(lens)
     kept = sum(1 for l in lens if l <= max_length)
     print(f"examples: {n}")
-    print(f"  min={lens[0]}  median={_percentile(lens,0.5)}  p90={_percentile(lens,0.9)}  "
-          f"p99={_percentile(lens,0.99)}  max={lens[-1]}")
+    print(
+        f"  min={lens[0]}  median={_percentile(lens, 0.5)}  p90={_percentile(lens, 0.9)}  "
+        f"p99={_percentile(lens, 0.99)}  max={lens[-1]}"
+    )
     print(f"  at --max-length {max_length}: keep {kept}/{n}  (drop {n - kept})")
     print(f"  longest 8: {lens[-8:]}")
     pairs.sort(key=lambda p: p[0], reverse=True)
@@ -73,49 +87,80 @@ def _length_report(data_path, tokenizer, max_length):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--arch", choices=["gemma4", "qwen35"], default="gemma4",
-                    help="which trainer module supplies the builders (must be first parsed via sys.argv)")
-    ap.add_argument("--model", default=".models/gemma-4-19B-REAP-fused" if _ARCH == "gemma4"
-                    else ".models/qwen36-35b-a3b-text-fused")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--arch",
+        choices=["gemma4", "qwen35"],
+        default="gemma4",
+        help="which trainer module supplies the builders (must be first parsed via sys.argv)",
+    )
+    ap.add_argument(
+        "--model",
+        default=".models/gemma-4-19B-REAP-fused"
+        if _ARCH == "gemma4"
+        else ".models/qwen36-35b-a3b-text-fused",
+    )
     ap.add_argument("--data", default="trajectories/sft/training_data_sharegpt.json")
     ap.add_argument("--max-length", type=int, default=7168)
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--expert-rank", type=int, default=16)
-    ap.add_argument("--n-longest", type=int, default=1,
-                    help="how many of the longest examples to push through (each as its own step). "
-                         "1 is enough for the worst-case single-sequence peak.")
-    ap.add_argument("--headroom-gb", type=float, default=1.5,
-                    help="required free VRAM margin; fail if peak reserved exceeds (total - this).")
+    ap.add_argument(
+        "--n-longest",
+        type=int,
+        default=1,
+        help="how many of the longest examples to push through (each as its own step). "
+        "1 is enough for the worst-case single-sequence peak.",
+    )
+    ap.add_argument(
+        "--headroom-gb",
+        type=float,
+        default=1.5,
+        help="required free VRAM margin; fail if peak reserved exceeds (total - this).",
+    )
     ap.add_argument("--lr", type=float, default=2e-4)
-    ap.add_argument("--dry-run", action="store_true",
-                    help="CPU-only: print the length distribution and exit; do not load the model.")
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="CPU-only: print the length distribution and exit; do not load the model.",
+    )
     args = ap.parse_args()
 
     # --- length analysis (CPU only) ---
     from transformers import AutoTokenizer
+
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     pairs, _ = _length_report(args.data, tokenizer, args.max_length)
 
     if args.dry_run:
-        print("\n[dry-run] no model loaded, no GPU touched. Re-run without --dry-run on a free GPU "
-              "for the real peak-VRAM measurement.")
+        print(
+            "\n[dry-run] no model loaded, no GPU touched. Re-run without --dry-run on a free GPU "
+            "for the real peak-VRAM measurement."
+        )
         return 0
 
     # --- worst-case GPU probe ---
     import torch
+
     if not torch.cuda.is_available():
-        print("CUDA not available; cannot run the GPU probe. Use --dry-run for length analysis.")
+        print(
+            "CUDA not available; cannot run the GPU probe. Use --dry-run for length analysis."
+        )
         return 2
 
     fitting = [ex for (l, ex) in pairs if l <= args.max_length]
     if not fitting:
-        print(f"no examples fit under --max-length {args.max_length}; nothing to probe.")
+        print(
+            f"no examples fit under --max-length {args.max_length}; nothing to probe."
+        )
         return 1
     worst = fitting[: max(1, args.n_longest)]
     worst_lens = [tokenized_length(tokenizer, ex) for ex in worst]
-    print(f"\nprobing {len(worst)} longest example(s), lengths={worst_lens} at max_length={args.max_length}")
+    print(
+        f"\nprobing {len(worst)} longest example(s), lengths={worst_lens} at max_length={args.max_length}"
+    )
 
     tmp = tempfile.mkdtemp(prefix="vram_probe_")
     try:
@@ -123,50 +168,78 @@ def main() -> int:
         # (paged_adamw_8bit) actually fires within max_steps. Peak is captured across the whole short
         # run, so the longest example's footprint is included regardless of sampler order.
         targs = Namespace(
-            model=args.model, data=args.data, output=tmp, epochs=1.0,
-            max_steps=len(worst), batch_size=1, grad_accum=1, lr=args.lr,
-            max_length=args.max_length, rank=args.rank, alpha=args.alpha,
-            expert_rank=args.expert_rank, resume_from_checkpoint=None,
+            model=args.model,
+            data=args.data,
+            output=tmp,
+            epochs=1.0,
+            max_steps=len(worst),
+            batch_size=1,
+            grad_accum=1,
+            lr=args.lr,
+            max_length=args.max_length,
+            rank=args.rank,
+            alpha=args.alpha,
+            expert_rank=args.expert_rank,
+            resume_from_checkpoint=None,
         )
 
         model, _ = build_model(targs)
-        ds = Dataset.from_list([{"prompt": ex["prompt"], "completion": ex["completion"]} for ex in worst])
+        ds = Dataset.from_list(
+            [{"prompt": ex["prompt"], "completion": ex["completion"]} for ex in worst]
+        )
         sft_config = build_sft_config(targs)
 
         from trl import SFTTrainer
-        trainer = SFTTrainer(model=model, args=sft_config, train_dataset=ds, processing_class=tokenizer)
+
+        trainer = SFTTrainer(
+            model=model, args=sft_config, train_dataset=ds, processing_class=tokenizer
+        )
 
         total = torch.cuda.get_device_properties(0).total_memory
         torch.cuda.reset_peak_memory_stats()
         try:
             trainer.train()
         except torch.cuda.OutOfMemoryError as e:
-            gib = 1024 ** 3
+            gib = 1024**3
             print("\n" + "=" * 64)
-            print(f"VERDICT: HARD OOM at max_length={args.max_length}, longest={worst_lens[0]} tok")
+            print(
+                f"VERDICT: HARD OOM at max_length={args.max_length}, longest={worst_lens[0]} tok"
+            )
             print(f"  device total: {total / gib:.2f} GiB")
             print(f"  {type(e).__name__}: {str(e)[:200]}")
-            print("  => this max_length does NOT fit. Lower --max-length (drops the longest examples).")
+            print(
+                "  => this max_length does NOT fit. Lower --max-length (drops the longest examples)."
+            )
             print("=" * 64)
             return 2
 
-        gib = 1024 ** 3
+        gib = 1024**3
         reserved = torch.cuda.max_memory_reserved()
         alloc = torch.cuda.max_memory_allocated()
         limit = total - args.headroom_gb * gib
         spilled = reserved > total
         ok = reserved <= limit
         print("\n" + "=" * 64)
-        print(f"VERDICT: {'PASS' if ok else 'FAIL'}  (max_length={args.max_length}, longest={worst_lens[0]} tok)")
-        print(f"  peak reserved : {reserved / gib:6.2f} GiB   <- gate on this (allocator high-water mark)")
+        print(
+            f"VERDICT: {'PASS' if ok else 'FAIL'}  (max_length={args.max_length}, longest={worst_lens[0]} tok)"
+        )
+        print(
+            f"  peak reserved : {reserved / gib:6.2f} GiB   <- gate on this (allocator high-water mark)"
+        )
         print(f"  peak allocated: {alloc / gib:6.2f} GiB")
         print(f"  device total  : {total / gib:6.2f} GiB")
-        print(f"  required free : {args.headroom_gb:.2f} GiB  -> limit {limit / gib:.2f} GiB")
+        print(
+            f"  required free : {args.headroom_gb:.2f} GiB  -> limit {limit / gib:.2f} GiB"
+        )
         if spilled:
-            print("  ** reserved EXCEEDS device total: the allocator spilled into shared sysmem "
-                  "(invisible to nvidia-smi). Training will run but crawl on long-sequence steps.")
+            print(
+                "  ** reserved EXCEEDS device total: the allocator spilled into shared sysmem "
+                "(invisible to nvidia-smi). Training will run but crawl on long-sequence steps."
+            )
         elif not ok:
-            print("  insufficient headroom: real runs fragment/grow and will likely spill.")
+            print(
+                "  insufficient headroom: real runs fragment/grow and will likely spill."
+            )
         else:
             print("  fits with the requested headroom.")
         print("=" * 64)

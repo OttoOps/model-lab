@@ -18,7 +18,13 @@ from pathlib import Path
 
 TASKS_DIR = Path("tasks")
 
-PRODUCTS = ["Widget Pro", "DataSync", "CloudVault", "NetGuard", "QuickBooks Alternative"]
+PRODUCTS = [
+    "Widget Pro",
+    "DataSync",
+    "CloudVault",
+    "NetGuard",
+    "QuickBooks Alternative",
+]
 SENTIMENTS = ["positive", "negative", "neutral", "mixed"]
 
 POSITIVE_TEMPLATES = [
@@ -120,27 +126,42 @@ def make_sentiment_tasks(count: int = 15) -> list[dict]:
         # Set a clear majority sentiment
         majority = random.choice(["positive", "negative"])
         if majority == "positive":
-            dist = {"positive": random.randint(60, 80), "negative": random.randint(5, 15), "neutral": random.randint(10, 20)}
+            dist = {
+                "positive": random.randint(60, 80),
+                "negative": random.randint(5, 15),
+                "neutral": random.randint(10, 20),
+            }
         else:
-            dist = {"positive": random.randint(5, 15), "negative": random.randint(60, 80), "neutral": random.randint(10, 20)}
+            dist = {
+                "positive": random.randint(5, 15),
+                "negative": random.randint(60, 80),
+                "neutral": random.randint(10, 20),
+            }
 
         reviews = []
         for sentiment, n in dist.items():
             for _ in range(n):
-                reviews.append(pad_with_noise(make_review(product, sentiment), noise_lines=random.randint(10, 30)))
+                reviews.append(
+                    pad_with_noise(
+                        make_review(product, sentiment),
+                        noise_lines=random.randint(10, 30),
+                    )
+                )
 
         random.shuffle(reviews)
-        context = f"Product Review Collection for {product}\n{'='*50}\n\n"
+        context = f"Product Review Collection for {product}\n{'=' * 50}\n\n"
         for j, review in enumerate(reviews):
-            context += f"--- Review #{j+1} ---\n{review}\n\n"
+            context += f"--- Review #{j + 1} ---\n{review}\n\n"
 
-        tasks.append({
-            "id": f"sentiment_{i:03d}",
-            "type": "sentiment",
-            "query": f"What is the overall customer sentiment toward {product}? Analyze all reviews and provide your assessment as one word: positive, negative, or mixed.",
-            "context": context,
-            "expected_answer": majority,
-        })
+        tasks.append(
+            {
+                "id": f"sentiment_{i:03d}",
+                "type": "sentiment",
+                "query": f"What is the overall customer sentiment toward {product}? Analyze all reviews and provide your assessment as one word: positive, negative, or mixed.",
+                "context": context,
+                "expected_answer": majority,
+            }
+        )
     return tasks
 
 
@@ -189,48 +210,55 @@ def make_policy_tasks(count: int = 10) -> list[dict]:
 
         # Build a long document with rules section, noise, then scenarios
         noise_block = "\n".join(
-            [random.choice([
-                "This section intentionally left for future policy updates.",
-                "Refer to the current CPT codebook for complete code descriptions.",
-                "All documentation must be completed within 24 hours of service delivery.",
-                "Electronic signatures are acceptable per organizational policy effective 2024.",
-                "Staff should review the compliance training module annually.",
-                "Audit results from Q3 showed a 94% compliance rate across all service lines.",
-                "The billing department processes claims on a 48-hour cycle.",
-                "Payer-specific requirements may supersede general documentation standards.",
-            ]) for _ in range(2000)]
+            [
+                random.choice(
+                    [
+                        "This section intentionally left for future policy updates.",
+                        "Refer to the current CPT codebook for complete code descriptions.",
+                        "All documentation must be completed within 24 hours of service delivery.",
+                        "Electronic signatures are acceptable per organizational policy effective 2024.",
+                        "Staff should review the compliance training module annually.",
+                        "Audit results from Q3 showed a 94% compliance rate across all service lines.",
+                        "The billing department processes claims on a 48-hour cycle.",
+                        "Payer-specific requirements may supersede general documentation standards.",
+                    ]
+                )
+                for _ in range(2000)
+            ]
         )
 
         context = f"""DOCUMENTATION COMPLIANCE MANUAL
-{'='*50}
+{"=" * 50}
 
-SECTION 3.{i+1}: DOCUMENTATION REQUIREMENTS
+SECTION 3.{i + 1}: DOCUMENTATION REQUIREMENTS
 
-{item['rule']}
+{item["rule"]}
 
 Additional context: This requirement applies to all licensed practitioners within the organization.
 Compliance is monitored through quarterly chart audits. Non-compliant documentation must be
 corrected within 5 business days of notification.
 
-{'~'*50}
+{"~" * 50}
 {noise_block}
-{'~'*50}
+{"~" * 50}
 
-SECTION 7.{i+1}: AUDIT CASE REVIEW
+SECTION 7.{i + 1}: AUDIT CASE REVIEW
 
-Case #{1000+i}: {item['scenario']}
+Case #{1000 + i}: {item["scenario"]}
 
 The auditor must determine whether this case meets the documentation requirements specified
-in Section 3.{i+1} above.
+in Section 3.{i + 1} above.
 """
 
-        tasks.append({
-            "id": f"policy_{i:03d}",
-            "type": "policy",
-            "query": f"Based on the documentation requirements in Section 3.{i+1}, is Case #{1000+i} in Section 7.{i+1} compliant or non-compliant? Answer with one word: compliant or non-compliant.",
-            "context": context,
-            "expected_answer": item["answer"],
-        })
+        tasks.append(
+            {
+                "id": f"policy_{i:03d}",
+                "type": "policy",
+                "query": f"Based on the documentation requirements in Section 3.{i + 1}, is Case #{1000 + i} in Section 7.{i + 1} compliant or non-compliant? Answer with one word: compliant or non-compliant.",
+                "context": context,
+                "expected_answer": item["answer"],
+            }
+        )
     return tasks
 
 
@@ -240,52 +268,79 @@ def make_contradiction_tasks(count: int = 10) -> list[dict]:
     Model must find and compare statements via sub-calls.
     """
     contradiction_pairs = [
-        ("The project deadline is firmly set for March 15th with no extensions possible.",
-         "The project timeline has been extended to April 30th to accommodate scope changes."),
-        ("All employees must work on-site five days per week effective immediately.",
-         "The hybrid work policy allows employees to work remotely up to three days per week."),
-        ("The budget for Q4 marketing has been increased by 40% to $2.8 million.",
-         "Due to cost-cutting measures, the Q4 marketing budget has been reduced to $1.2 million."),
-        ("The new software system will be implemented company-wide by January.",
-         "The software migration has been postponed indefinitely pending further evaluation."),
-        ("Client satisfaction scores reached an all-time high of 94% this quarter.",
-         "Customer complaints increased by 35% this quarter, indicating significant service issues."),
-        ("The merger with Acme Corp was finalized last Tuesday.",
-         "Negotiations with Acme Corp have been suspended due to regulatory concerns."),
-        ("Our data center achieved 99.99% uptime this year.",
-         "The three major outages this year resulted in cumulative downtime of 72 hours."),
-        ("Employee retention improved to 95% this year.",
-         "Staff turnover reached 28% this year, the highest in company history."),
-        ("The new product launch exceeded sales targets by 200%.",
-         "The product launch fell short of projections, achieving only 30% of target sales."),
-        ("Revenue grew 45% year-over-year to $50 million.",
-         "Annual revenue declined 12% to $31 million amid market headwinds."),
+        (
+            "The project deadline is firmly set for March 15th with no extensions possible.",
+            "The project timeline has been extended to April 30th to accommodate scope changes.",
+        ),
+        (
+            "All employees must work on-site five days per week effective immediately.",
+            "The hybrid work policy allows employees to work remotely up to three days per week.",
+        ),
+        (
+            "The budget for Q4 marketing has been increased by 40% to $2.8 million.",
+            "Due to cost-cutting measures, the Q4 marketing budget has been reduced to $1.2 million.",
+        ),
+        (
+            "The new software system will be implemented company-wide by January.",
+            "The software migration has been postponed indefinitely pending further evaluation.",
+        ),
+        (
+            "Client satisfaction scores reached an all-time high of 94% this quarter.",
+            "Customer complaints increased by 35% this quarter, indicating significant service issues.",
+        ),
+        (
+            "The merger with Acme Corp was finalized last Tuesday.",
+            "Negotiations with Acme Corp have been suspended due to regulatory concerns.",
+        ),
+        (
+            "Our data center achieved 99.99% uptime this year.",
+            "The three major outages this year resulted in cumulative downtime of 72 hours.",
+        ),
+        (
+            "Employee retention improved to 95% this year.",
+            "Staff turnover reached 28% this year, the highest in company history.",
+        ),
+        (
+            "The new product launch exceeded sales targets by 200%.",
+            "The product launch fell short of projections, achieving only 30% of target sales.",
+        ),
+        (
+            "Revenue grew 45% year-over-year to $50 million.",
+            "Annual revenue declined 12% to $31 million amid market headwinds.",
+        ),
     ]
 
     tasks = []
     for i in range(count):
         pair = contradiction_pairs[i % len(contradiction_pairs)]
-        noise = [random.choice([
-            "The weekly standup meeting has been moved to Tuesdays at 10am.",
-            "Please ensure all travel requests are submitted two weeks in advance.",
-            "The new ergonomic chairs will be distributed floor by floor starting Monday.",
-            "Conference room B will be unavailable for the next two weeks due to renovation.",
-            "The company picnic is scheduled for the first Saturday in August.",
-            "IT has updated the VPN client - please install version 4.2 by Friday.",
-            "The employee handbook has been updated with the new PTO policy.",
-            "Parking lot resurfacing will take place over the holiday weekend.",
-        ]) for _ in range(1500)]
+        noise = [
+            random.choice(
+                [
+                    "The weekly standup meeting has been moved to Tuesdays at 10am.",
+                    "Please ensure all travel requests are submitted two weeks in advance.",
+                    "The new ergonomic chairs will be distributed floor by floor starting Monday.",
+                    "Conference room B will be unavailable for the next two weeks due to renovation.",
+                    "The company picnic is scheduled for the first Saturday in August.",
+                    "IT has updated the VPN client - please install version 4.2 by Friday.",
+                    "The employee handbook has been updated with the new PTO policy.",
+                    "Parking lot resurfacing will take place over the holiday weekend.",
+                ]
+            )
+            for _ in range(1500)
+        ]
 
         lines = noise[:750] + [pair[0]] + noise[750:] + [pair[1]]
         context = "\n".join(lines)
 
-        tasks.append({
-            "id": f"contradict_{i:03d}",
-            "type": "contradiction",
-            "query": "Find the two statements in this document that directly contradict each other. State both statements and explain the contradiction.",
-            "context": context,
-            "expected_answer": pair[0][:40],  # partial match on first statement
-        })
+        tasks.append(
+            {
+                "id": f"contradict_{i:03d}",
+                "type": "contradiction",
+                "query": "Find the two statements in this document that directly contradict each other. State both statements and explain the contradiction.",
+                "context": context,
+                "expected_answer": pair[0][:40],  # partial match on first statement
+            }
+        )
     return tasks
 
 

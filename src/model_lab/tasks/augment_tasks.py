@@ -14,7 +14,11 @@ import argparse
 import json
 from pathlib import Path
 
-from model_lab.tasks.make_reasoning_tasks import make_sentiment_tasks, make_policy_tasks, make_contradiction_tasks
+from model_lab.tasks.make_reasoning_tasks import (
+    make_sentiment_tasks,
+    make_policy_tasks,
+    make_contradiction_tasks,
+)
 from model_lab.tasks.make_tasks import make_multihop_tasks
 
 TASKS_DIR = Path("tasks")
@@ -30,8 +34,12 @@ TYPES = {
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--goal", type=int, default=40, help="Target instance count per reasoning type")
-    ap.add_argument("--types", default=None, help="Comma-separated subset of: " + ",".join(TYPES))
+    ap.add_argument(
+        "--goal", type=int, default=40, help="Target instance count per reasoning type"
+    )
+    ap.add_argument(
+        "--types", default=None, help="Comma-separated subset of: " + ",".join(TYPES)
+    )
     args = ap.parse_args()
 
     want = set(args.types.split(",")) if args.types else set(TYPES)
@@ -50,7 +58,9 @@ def main() -> None:
             t["id"] = f"{prefix}_{have + k:03d}"
         existing.extend(new)
         json.dump(existing, open(path, "w"), indent=2)
-        print(f"{stem}: {have} -> {len(existing)} (+{need}, new ids {prefix}_{have:03d}..{have + need - 1:03d})")
+        print(
+            f"{stem}: {have} -> {len(existing)} (+{need}, new ids {prefix}_{have:03d}..{have + need - 1:03d})"
+        )
 
 
 if __name__ == "__main__":

@@ -14,7 +14,9 @@ from pathlib import Path
 
 def ask(url: str, question: str, timeout: float = 700.0) -> dict:
     body = json.dumps({"question": question, "timeout": 600}).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json"}
+    )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
 
@@ -45,17 +47,28 @@ def main() -> None:
             continue
         tf = res.get("trace_file")
         if not tf:
-            raise SystemExit(f"ask {i}: no trace_file - is KB_TRACE_DIR set on the librarian?")
+            raise SystemExit(
+                f"ask {i}: no trace_file - is KB_TRACE_DIR set on the librarian?"
+            )
         local = out / f"ask{i:02d}.jsonl"
         shutil.copy(tf, local)
         with open(index_path, "a") as f:
-            json.dump({"ask_idx": i, "src": a["src"], "covered": a["covered"],
-                       "question": a["question"], "gold_ids": a["gold_ids"],
-                       "trace": str(local), "answer": res.get("answer", ""),
-                       "citations": res.get("citations", []),
-                       "elapsed_s": round(time.time() - t0, 1)}, f)
+            json.dump(
+                {
+                    "ask_idx": i,
+                    "src": a["src"],
+                    "covered": a["covered"],
+                    "question": a["question"],
+                    "gold_ids": a["gold_ids"],
+                    "trace": str(local),
+                    "answer": res.get("answer", ""),
+                    "citations": res.get("citations", []),
+                    "elapsed_s": round(time.time() - t0, 1),
+                },
+                f,
+            )
             f.write("\n")
-        print(f"{i+1}/{len(asks)} {a['src']} {round(time.time()-t0)}s", flush=True)
+        print(f"{i + 1}/{len(asks)} {a['src']} {round(time.time() - t0)}s", flush=True)
 
 
 if __name__ == "__main__":

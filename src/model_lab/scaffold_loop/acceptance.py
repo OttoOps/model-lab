@@ -5,6 +5,7 @@ dicts (aggregate rates + rows): the primary metric must STRICTLY improve,
 guarded by floors so a revision cannot buy ground-cite with refusals or
 non-answers. Everything here is pure; the campaign driver owns all I/O.
 """
+
 from dataclasses import dataclass
 
 PRIMARY = "ground_cite_pct"
@@ -31,8 +32,9 @@ def _floor_pct(rows: list, row_key: str, floor_asks: int) -> float:
     return 100.0 * floor_asks / denom if denom else 0.0
 
 
-def decide(baseline: dict, candidate: dict, floor_asks: int = 1,
-           primary: str = PRIMARY) -> Decision:
+def decide(
+    baseline: dict, candidate: dict, floor_asks: int = 1, primary: str = PRIMARY
+) -> Decision:
     reasons: list[str] = []
     b, c = baseline.get(primary), candidate.get(primary)
     if b is None or c is None or c <= b:
@@ -69,16 +71,18 @@ def path_violations(paths: list, allowed_prefixes: tuple = ("librarian/",)) -> l
 KNOWLEDGE_FILE = "librarian/knowledge/corpus_notes.md"
 
 
-def knowledge_cap_violation(size_bytes: int | None, max_bytes: int = 4096) -> str | None:
+def knowledge_cap_violation(
+    size_bytes: int | None, max_bytes: int = 4096
+) -> str | None:
     """Spec 2026-07-05-knowledge-file: hard cap, at-cap is legal, absent passes."""
     if size_bytes is None or size_bytes <= max_bytes:
         return None
     return f"knowledge file exceeds cap ({size_bytes} > {max_bytes} bytes)"
 
 
-def holdout_verdict(baseline: dict, final: dict,
-                    floor_asks: int = 1,
-                    primary: str = PRIMARY) -> tuple[str, tuple[str, ...]]:
+def holdout_verdict(
+    baseline: dict, final: dict, floor_asks: int = 1, primary: str = PRIMARY
+) -> tuple[str, tuple[str, ...]]:
     """Merge-decision gate: like decide() but the primary may tie (the holdout
     polices generalization, not improvement)."""
     reasons: list[str] = []
