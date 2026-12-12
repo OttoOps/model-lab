@@ -90,9 +90,12 @@ def profile_from_flags(name: str, source: str, flags: Sequence[str]) -> Profile:
 
 SERVE_262K = profile_from_flags(
     "serve-262k",
-    "~/qwen4-bench/eval/lcb_job.sh: the LiveCodeBench baseline server at the 262k reasoning cap "
-    "(--ctx-size 282624). models/rlm-models.ini has no active Qwen4 section; its disabled "
-    "[qwen4-35b-a3b-q4kxl-256k] places tensors the same way except token_embd, which it "
+    "~/qwen4-bench/eval/lcb_job.sh: the LiveCodeBench baseline server at the 262k "
+    "reasoning cap "
+    "(--ctx-size 282624). models/rlm-models.ini has no active Qwen4 section; its "
+    "disabled "
+    "[qwen4-35b-a3b-q4kxl-256k] places tensors the same way except token_embd, which "
+    "it "
     "leaves on the CPU.",
     [
         "--n-gpu-layers",
@@ -106,7 +109,8 @@ SERVE_262K = profile_from_flags(
 
 BF16_KLD = profile_from_flags(
     "bf16-kld",
-    "~/qwen4-bench/eval/kld.sh: the BF16 llama-perplexity reference run (expert offload).",
+    "~/qwen4-bench/eval/kld.sh: the BF16 llama-perplexity reference run (expert "
+    "offload).",
     ["-ngl", "99", "-ncmoe", "30", "-ot", "per_layer_token_embd=CPU"],
 )
 

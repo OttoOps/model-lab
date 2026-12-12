@@ -5,18 +5,24 @@ HF convention (grounded 2026-06-30 against Qwen/meta-llama/mistralai/bartowski/u
 full-precision weights in the MAIN repo; each quant format in its OWN repo named
 <Model>-<FORMAT> (e.g. -GGUF, -W4A16), NOT subfolders. This script reads
 models/<model>/<version>/manifest.yaml and ships:
-  MAIN repo  : model-card.md -> README.md, manifest.yaml, sbom.spdx.json, bf16 weights, tag
+  MAIN repo  : model-card.md -> README.md, manifest.yaml, sbom.spdx.json, bf16
+               weights, tag
   quant repos: an auto-generated short README (derived from the base card), the quant
                files, and the version tag.
 Resumable/idempotent (Xet dedups). HF is a projection of the registry SSOT.
 
 Usage:
-  src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3                 # everything
-  src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3 --no-weights    # cards/meta/tags only
-  src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3 --repos gguf    # only the named quant repo(s)
+  # everything
+  src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3
+  # cards/meta/tags only
+  src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3 --no-weights
+  # only the named quant repo(s)
+  src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3 --repos gguf
 """
 
-import argparse, os, re
+import argparse
+import os
+import re
 from pathlib import Path
 
 import yaml
@@ -55,17 +61,27 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
     if fmt_key == "w4a16":
         return (
             "## This build: W4A16 (compressed-tensors)\n\n"
-            "**For inference stacks that consume `compressed-tensors` - vLLM and SGLang** (~8GB VRAM). "
-            "This is the quant served on our inference server as `gnosis-medpolicy`.\n\n"
-            "W4A16 here is **group_size 32, symmetric int4 weights** with Google-exact min/max scales. "
-            "int4 is the **same numeric scheme gemma-4's quantization-aware training (QAT) was trained "
-            "against**, so int4 inference stays close to the weights Google tuned for.\n\n"
-            "**Lineage note:** this quant is built from the **SLERP'd deployment build** (the fine-tune "
-            "SLERP-merged with `gemma-4-12B-it-qat-q4_0-unquantized` to recover instruct/tool-use behavior) "
-            "and is the exact model we serve. It is **not** a re-quantization of this repo's `main` weights, "
-            "which are the **pre-SLERP** fine-tune base - the served quant and the `main` fine-tune base are "
+            "**For inference stacks that consume `compressed-tensors` - vLLM and "
+            "SGLang** (~8GB VRAM). "
+            "This is the quant served on our inference server as "
+            "`gnosis-medpolicy`.\n\n"
+            "W4A16 here is **group_size 32, symmetric int4 weights** with Google-exact "
+            "min/max scales. "
+            "int4 is the **same numeric scheme gemma-4's quantization-aware training "
+            "(QAT) was trained "
+            "against**, so int4 inference stays close to the weights Google tuned "
+            "for.\n\n"
+            "**Lineage note:** this quant is built from the **SLERP'd deployment "
+            "build** (the fine-tune "
+            "SLERP-merged with `gemma-4-12B-it-qat-q4_0-unquantized` to recover "
+            "instruct/tool-use behavior) "
+            "and is the exact model we serve. It is **not** a re-quantization of this "
+            "repo's `main` weights, "
+            "which are the **pre-SLERP** fine-tune base - the served quant and the "
+            "`main` fine-tune base are "
             "intentionally distinct lineages.\n\n"
-            "gemma-4's heterogeneous head dims require the `TRITON_ATTN` backend; fp8 KV is recommended.\n\n"
+            "gemma-4's heterogeneous head dims require the `TRITON_ATTN` backend; fp8 "
+            "KV is recommended.\n\n"
             "```bash\n"
             f"vllm serve {qrepo} --revision {tag} \\\n"
             "  --quantization compressed-tensors --kv-cache-dtype fp8_e4m3 \\\n"
@@ -84,7 +100,7 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
         rows = (
             "\n".join(
                 f"| `{f}` | {('Q4_0 (~7GB)' if 'Q4_0' in f else 'Q8_0 (~13GB)')} | "
-                f"{('recommended low-footprint build' if 'Q4_0' in f else 'near-lossless, larger')} |"
+                f"{('recommended low-footprint build' if 'Q4_0' in f else 'near-lossless, larger')} |"  # noqa: E501
                 for f in ggufs
             )
             or f"| `{q4}` | Q4_0 (~7GB) | recommended low-footprint build |"
@@ -93,9 +109,12 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
             "## This build: GGUF (Q4_0 + Q8_0)\n\n"
             "**For `llama.cpp`** and llama.cpp-based runtimes (LM Studio, Ollama).\n\n"
             "| File | Quant | Notes |\n|---|---|---|\n" + rows + "\n\n"
-            "**Q4_0 is the exact GGUF format Google officially ships for their gemma-4 base model**, and "
-            "it is functionally equivalent to the **W4A16 int4 scheme gemma-4's QAT was trained with** - "
-            "so Q4_0 is the recommended build despite being 4-bit. Q8_0 is offered as a near-lossless "
+            "**Q4_0 is the exact GGUF format Google officially ships for their gemma-4 "
+            "base model**, and "
+            "it is functionally equivalent to the **W4A16 int4 scheme gemma-4's QAT "
+            "was trained with** - "
+            "so Q4_0 is the recommended build despite being 4-bit. Q8_0 is offered as "
+            "a near-lossless "
             "option.\n\n"
             "```bash\n"
             f"llama-server --hf-repo {qrepo} \\\n"
@@ -136,8 +155,10 @@ def quant_readme(fmt_key: str, man: dict, base_fm: dict, card_text: str) -> str:
         f"# {base_repo.split('/')[-1]}-{label.split()[0]}\n\n"
         f"**{label}** quantization of [`{base_repo}`]({base_url}) at **`{tag}`** "
         f'(`revision="{tag}"`). '
-        f"This card mirrors the [base model card]({base_url}/tree/{tag}) for the full description, "
-        f"evaluation, lineage, intended use, and license; the base repo is canonical.\n\n"
+        f"This card mirrors the [base model card]({base_url}/tree/{tag}) for the full "
+        f"description, "
+        f"evaluation, lineage, intended use, and license; the base repo is "
+        f"canonical.\n\n"
     )
     body = (
         banner
@@ -257,7 +278,8 @@ def main():
             print(f"  tag note: {e}", flush=True)
 
     print(
-        f"\nPUBLISH_DONE {a.model} {tag} (repos: {', '.join(repo_id(k) for k in keys)})",
+        f"\nPUBLISH_DONE {a.model} {tag} (repos: "
+        f"{', '.join(repo_id(k) for k in keys)})",
         flush=True,
     )
 

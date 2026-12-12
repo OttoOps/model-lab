@@ -38,20 +38,23 @@ NUM_BITS = 4  # body weight width; lm_head width is set separately (--lm-head-bi
 
 _SKIP_SUBSTR = ("lm_head", "embed_tokens", "layernorm", "norm")
 
-# --quant-lm-head drops lm_head from both skip sets below. It is 0.509B params on Qwen3.6
-# (vocab 248,320 x hidden 2,048), read as bf16 on EVERY forward, and the MTP drafter pays
-# it again per draft step. vLLM serves a quantized head fine (qwen3_5.py:487 passes
-# quant_config into ParallelLMHead; ParallelLMHead is dispatched through the LINEAR branch
-# at compressed_tensors.py:178, and 4-bit weight-only routes to WNA16/Marlin).
-# MEASURED on RTX 5090, 1024-tok prompt / 256-tok greedy decode, vs the bf16-head build:
+# --quant-lm-head drops lm_head from both skip sets below. It is 0.509B params on
+# Qwen3.6 (vocab 248,320 x hidden 2,048), read as bf16 on EVERY forward, and the MTP
+# drafter pays it again per draft step. vLLM serves a quantized head fine
+# (qwen3_5.py:487 passes quant_config into ParallelLMHead; ParallelLMHead is
+# dispatched through the LINEAR branch at compressed_tensors.py:178, and 4-bit
+# weight-only routes to WNA16/Marlin).
+# MEASURED on RTX 5090, 1024-tok prompt / 256-tok greedy decode, vs the bf16-head
+# build:
 #   no spec:   237.3 vs 211.6 tok/s at concurrency 1 (+12%), 1020 vs 996 at 8. n=1.
-#   MTP k=3:   mean 267.3 vs 250.5 over 3 reps at concurrency 1; per-seed deltas +14.3%,
-#              +7.4%, -0.4%. NOT resolvable at n=3 - treat the decode win as 0..+10%.
+#   MTP k=3:   mean 267.3 vs 250.5 over 3 reps at concurrency 1; per-seed deltas
+#              +14.3%, +7.4%, -0.4%. NOT resolvable at n=3 - treat the decode win as
+#              0..+10%.
 #   Model load 19.86 vs 20.98 GiB; KV pool 290,858 vs 197,591 tokens at ctx 98304.
-# So the durable win is ~1.1 GiB of VRAM, not throughput. The risk is quality, not support:
-# the head maps hidden states straight to logits, so RTN error hits token choice directly
-# instead of being absorbed downstream. NOT yet gated - the 50-ask librarian run was
-# stopped at 16/150 rows (all OK-cited). Gate before promoting.
+# So the durable win is ~1.1 GiB of VRAM, not throughput. The risk is quality, not
+# support: the head maps hidden states straight to logits, so RTN error hits token
+# choice directly instead of being absorbed downstream. NOT yet gated - the 50-ask
+# librarian run was stopped at 16/150 rows (all OK-cited). Gate before promoting.
 _SKIP_SUBSTR_NO_LM_HEAD = tuple(s for s in _SKIP_SUBSTR if s != "lm_head")
 
 # vLLM builds these as plain unquantized Linear; quantizing them makes the
@@ -213,7 +216,8 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
         del tensors
         print(
             f"  [{si + 1}/{len(shard_files)}] {shard_name}: "
-            f"{len(keys)} in -> {sum(1 for k in weight_map if weight_map[k] == shard_name)} out",
+            f"{len(keys)} in -> "
+            f"{sum(1 for k in weight_map if weight_map[k] == shard_name)} out",
             flush=True,
         )
 
@@ -244,7 +248,8 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
     # class name does not contain "Linear", so it never matches and the scheme lookup
     # silently returns None -> unquantized head -> "no parameter named
     # 'lm_head.weight_packed'" at load. A bare "lm_head" target does NOT fix it either:
-    # the head's prefix is model.language_model.lm_head, so only a regex tail-match hits.
+    # the head's prefix is model.language_model.lm_head, so only a regex tail-match
+    # hits.
     # W8 head needs its own group (different width from the W4 body); W4 head can ride
     # group_0 since it shares the body's width.
     head_own_group = lm_head_bits == 8

@@ -23,7 +23,6 @@ v13-merged reproduces the known-good inference-server v13-text-native checkpoint
 import argparse
 import json
 import shutil
-from collections import defaultdict
 from pathlib import Path
 
 from safetensors import safe_open
@@ -64,7 +63,7 @@ def _remap(key: str) -> str | None:
 def _shard_files(src: Path):
     idx = src / "model.safetensors.index.json"
     if idx.exists():
-        files = sorted({src / f for f in json.load(open(idx))["weight_map"].values()})
+        files = sorted({src / f for f in json.load(open(idx))["weight_map"].values()})  # noqa: SIM115  # see #4
         return files
     return [src / "model.safetensors"]
 
@@ -73,7 +72,7 @@ def extract(src: Path, dst: Path):
     dst.mkdir(parents=True, exist_ok=True)
 
     # config: promote text_config, relabel arch
-    cfg = json.load(open(src / "config.json"))
+    cfg = json.load(open(src / "config.json"))  # noqa: SIM115  # see #4
     tc = cfg.get("text_config")
     if tc is None:
         raise SystemExit(
@@ -84,12 +83,11 @@ def extract(src: Path, dst: Path):
     tc.setdefault("model_type", "gemma4_unified_text")
     if "dtype" in cfg and "dtype" not in tc:
         tc["dtype"] = cfg["dtype"]
-    dropped = strip_null_moe_keys(
-        tc
-    )  # dense model: drop null expert-sizing keys (HF warning)
+    # dense model: drop null expert-sizing keys (HF warning)
+    dropped = strip_null_moe_keys(tc)
     if dropped:
         print(f"  stripped null MoE keys: {', '.join(dropped)}")
-    json.dump(tc, open(dst / "config.json", "w"), indent=2)
+    json.dump(tc, open(dst / "config.json", "w"), indent=2)  # noqa: SIM115  # see #4
 
     # weights: stream shards, remap, repack into ~5GB shards
     weight_map, kept, dropped = {}, 0, 0
@@ -109,7 +107,7 @@ def extract(src: Path, dst: Path):
 
     for shard in _shard_files(src):
         with safe_open(str(shard), framework="pt") as f:
-            for key in f.keys():
+            for key in f.keys():  # noqa: SIM118
                 new = _remap(key)
                 if new is None:
                     dropped += 1
@@ -133,7 +131,7 @@ def extract(src: Path, dst: Path):
     weight_map = {k: rename[v] for k, v in weight_map.items()}
     json.dump(
         {"metadata": {"format": "pt"}, "weight_map": weight_map},
-        open(dst / "model.safetensors.index.json", "w"),
+        open(dst / "model.safetensors.index.json", "w"),  # noqa: SIM115  # see #4
         indent=2,
     )
 

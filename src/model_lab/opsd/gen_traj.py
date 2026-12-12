@@ -1,4 +1,6 @@
-"""Generate kill-test trajectories through the live librarian (KB_TRACE_DIR must be set).
+"""Generate kill-test trajectories through the live librarian.
+
+KB_TRACE_DIR must be set.
 
 Usage: .venv/bin/python -m model_lab.opsd.gen_traj --asks ASKS.json \
     --out runs/opsd-killtest/traj
@@ -33,7 +35,7 @@ def main() -> None:
     index_path = out / "index.jsonl"
     done = set()
     if index_path.exists():
-        done = {json.loads(l)["ask_idx"] for l in open(index_path)}
+        done = {json.loads(line)["ask_idx"] for line in open(index_path)}  # noqa: SIM115  # see #4
 
     asks = json.loads(Path(args.asks).read_text())
     for i, a in enumerate(asks):

@@ -34,24 +34,35 @@ LAYER_RE = re.compile(r"^blk\.(\d+)\.")
 ROUTED_RE = re.compile(FFN_EXPS_REGEX)
 
 ASSUMPTIONS = (
-    "Bytes read per token are for one decoded token at batch size 1: every weight a token touches "
+    "Bytes read per token are for one decoded token at batch size 1: every weight a "
+    "token touches "
     "is read once. KV cache, recurrent state and activations are not counted.",
-    "Routed expert tensors (ffn_{gate,up,down}_exps) count expert_used_count/expert_count of their bytes "
-    "(8/256 here). Experts of a speculative batch can differ per token, so a drafted batch reads more.",
-    "Shared expert tensors (*_shexp), routers (ffn_gate_inp) and every other weight count in full.",
+    "Routed expert tensors (ffn_{gate,up,down}_exps) count "
+    "expert_used_count/expert_count of their bytes "
+    "(8/256 here). Experts of a speculative batch can differ per token, so a drafted "
+    "batch reads more.",
+    "Shared expert tensors (*_shexp), routers (ffn_gate_inp) and every other weight "
+    "count in full.",
     "token_embd is a row gather: one row of n_embd values per token.",
-    "per_layer_token_embd (the engram n-gram table) is a row gather of (ple.ngram_size - 1) x "
+    "per_layer_token_embd (the engram n-gram table) is a row gather of (ple.ngram_size "
+    "- 1) x "
     "ple.heads_per_ngram rows per token, once per token whatever ple.layers holds "
     "(qwen4exp.cpp build_inp_ple).",
-    "The MTP block (layers at or above block_count - nextn_predict_layers) is not loaded unless the "
-    "profile loads MTP (llama_model_base::nextn_flags adds TENSOR_SKIP), so it holds no memory and "
+    "The MTP block (layers at or above block_count - nextn_predict_layers) is not "
+    "loaded unless the "
+    "profile loads MTP (llama_model_base::nextn_flags adds TENSOR_SKIP), so it holds "
+    "no memory and "
     "reads no bytes.",
-    "GPU- and CPU-resident bytes are the bytes assigned to each device's buffers. How much of the CPU "
-    "share sits in host RAM depends on the run's --load-mode and --lazy-mode (serve-262k: mmap with "
+    "GPU- and CPU-resident bytes are the bytes assigned to each device's buffers. How "
+    "much of the CPU "
+    "share sits in host RAM depends on the run's --load-mode and --lazy-mode "
+    "(serve-262k: mmap with "
     "--lazy-mode off; bf16-kld: the defaults), which the byte map does not model.",
-    "Placement follows llama_model_loader: the first --override-tensor regex that matches wins; "
+    "Placement follows llama_model_loader: the first --override-tensor regex that "
+    "matches wins; "
     "otherwise the input layer stays on the CPU and layer il is on the GPU when "
-    "il >= max(n_layer_all + 1 - n_gpu_layers, 0), the output layer counting as il = n_layer_all.",
+    "il >= max(n_layer_all + 1 - n_gpu_layers, 0), the output layer counting as il = "
+    "n_layer_all.",
 )
 
 
@@ -229,7 +240,8 @@ def read_shape(reader: GGUFReader) -> ModelShape:
         raise ValueError("the first file has no general.architecture")
     if arch not in SUPPORTED_ARCHITECTURES:
         raise ValueError(
-            f"architecture {arch!r} is not modelled; supported: {', '.join(SUPPORTED_ARCHITECTURES)}"
+            f"architecture {arch!r} is not modelled; supported: "
+            f"{', '.join(SUPPORTED_ARCHITECTURES)}"
         )
     ngram = _int_field(reader, f"{arch}.ple.ngram_size", 0)
     heads = _int_field(reader, f"{arch}.ple.heads_per_ngram", 0)
@@ -324,7 +336,8 @@ def per_token(raw: RawTensor, shape: ModelShape) -> tuple[ReadRule, int]:
         n_expert = raw.shape[-1]
         if n_expert != shape.expert_count or raw.n_bytes % n_expert:
             raise ValueError(
-                f"{raw.name}: {n_expert} experts in shape, {shape.expert_count} in metadata"
+                f"{raw.name}: {n_expert} experts in shape, {shape.expert_count} in "
+                f"metadata"
             )
         return "routed-expert", raw.n_bytes // n_expert * shape.expert_used_count
     base = raw.name.split(".", 1)[0]
@@ -332,7 +345,8 @@ def per_token(raw: RawTensor, shape: ModelShape) -> tuple[ReadRule, int]:
         rows_per_token = 1 if base == "token_embd" else shape.ple_rows_per_token
         if rows_per_token <= 0:
             raise ValueError(
-                f"{raw.name}: no ple.ngram_size/ple.heads_per_ngram metadata for the gather"
+                f"{raw.name}: no ple.ngram_size/ple.heads_per_ngram metadata for the "
+                f"gather"
             )
         n_rows = raw.shape[1]
         if len(raw.shape) != 2 or raw.n_bytes % n_rows:
@@ -422,7 +436,8 @@ def build_bytemap(
         files.append(SourceFile(str(path), path.stat().st_size, len(tensors)))
     if len(raws) != declared:
         raise ValueError(
-            f"{len(raws)} tensors in the given files, the first shard declares {declared}: a shard is missing"
+            f"{len(raws)} tensors in the given files, the first shard declares "
+            f"{declared}: a shard is missing"
         )
     if "output.weight" not in seen:
         raise ValueError("no output.weight: tied embeddings are not modelled")
@@ -463,7 +478,8 @@ def to_markdown(bm: ByteMap) -> str:
         "",
         "Generated by `python -m model_lab.weights_lab.bytemap`; do not edit by hand.",
         "",
-        f"- Architecture `{s.architecture}`: {s.n_layer_all} blocks ({s.n_layer_nextn} MTP), "
+        f"- Architecture `{s.architecture}`: {s.n_layer_all} blocks ({s.n_layer_nextn} "
+        f"MTP), "
         f"{s.expert_used_count} of {s.expert_count} routed experts per token, "
         f"{s.ple_rows_per_token} engram rows per token.",
         f"- Profile source: {bm.profile.source}",

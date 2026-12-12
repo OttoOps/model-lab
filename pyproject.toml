@@ -84,11 +84,6 @@ select = [
 
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [tool.ruff.lint.per-file-ignores]
-"src/model_lab/tasks/augment_tasks.py" = [
-    "E501",
-    "I001",
-    "SIM115",
-]
 "src/model_lab/rlm/benchmark.py" = [
     "E501",
     "F541",
@@ -234,17 +229,6 @@ select = [
     "E501",
     "I001",
 ]
-"src/model_lab/tasks/make_corpus_niah_tasks.py" = [
-    "B905",
-    "E501",
-    "E741",
-]
-"src/model_lab/tasks/make_reasoning_tasks.py" = [
-    "E501",
-]
-"src/model_lab/tasks/make_tasks.py" = [
-    "E501",
-]
 "src/model_lab/rlm/mapreduce.py" = [
     "E501",
 ]
@@ -278,9 +262,6 @@ select = [
     "I001",
 ]
 "src/model_lab/qwen35_moe_fused/verify_load.py" = [
-    "E501",
-]
-"src/model_lab/ops/_health.py" = [
     "E501",
 ]
 "src/model_lab/experiments/ab_chunked_softcap.py" = [
@@ -384,28 +365,12 @@ select = [
 "src/model_lab/eval/eval_report.py" = [
     "E501",
 ]
-"src/model_lab/merge/extract_text_tower.py" = [
-    "E501",
-    "F401",
-    "SIM115",
-    "SIM118",
-]
-"src/model_lab/registry/gen_sbom.py" = [
-    "E401",
-    "E501",
-    "I001",
-    "UP017",
-]
 "src/model_lab/data/gen_thought_pools.py" = [
     "E501",
 ]
 "src/model_lab/data/id_shuffle_sharegpt.py" = [
     "E501",
     "F401",
-    "I001",
-]
-"src/model_lab/tasks/make_fresh_eval_niah.py" = [
-    "E501",
     "I001",
 ]
 "src/model_lab/eval/mcnemar_models.py" = [
@@ -415,28 +380,9 @@ select = [
     "E501",
     "I001",
 ]
-"src/model_lab/merge/merge_lora_lowmem.py" = [
-    "E501",
-    "F401",
-    "I001",
-    "SIM118",
-]
 "src/model_lab/data/mine_stutter_pairs.py" = [
     "E501",
     "SIM115",
-]
-"src/model_lab/opsd/gen_traj.py" = [
-    "E501",
-    "E741",
-    "SIM115",
-]
-"src/model_lab/opsd/killtest.py" = [
-    "E501",
-    "E741",
-    "SIM115",
-]
-"src/model_lab/opsd/purify.py" = [
-    "E501",
 ]
 "src/model_lab/eval/paired_bootstrap.py" = [
     "E501",
@@ -456,27 +402,7 @@ select = [
     "E501",
     "SIM115",
 ]
-"src/model_lab/registry/publish_model.py" = [
-    "E401",
-    "E501",
-    "E702",
-    "I001",
-]
-"src/model_lab/merge/quant_w4a16_ct.py" = [
-    "E501",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/merge/quant_w4a16_ct_streamed.py" = [
-    "E501",
-]
 "src/model_lab/eval/retrieval_bakeoff.py" = [
-    "E501",
-]
-"src/model_lab/scaffold_loop/acceptance.py" = [
-    "E501",
-]
-"src/model_lab/scaffold_loop/build_pilot_subset.py" = [
     "E501",
 ]
 "src/model_lab/eval/score_answer_judge.py" = [
@@ -492,11 +418,6 @@ select = [
 "src/model_lab/eval/score_results.py" = [
     "E501",
     "SIM115",
-]
-"src/model_lab/merge/slerp_merge.py" = [
-    "E501",
-    "I001",
-    "SIM118",
 ]
 "src/model_lab/experiments/spill_experiment.py" = [
     "E501",
@@ -546,19 +467,6 @@ select = [
     "I001",
     "UP006",
     "UP035",
-]
-"src/model_lab/ops/vram_probe.py" = [
-    "E402",
-    "E501",
-    "E741",
-    "F401",
-    "I001",
-]
-"src/model_lab/ops/vram_probe_unified.py" = [
-    "E501",
-    "E741",
-    "I001",
-    "SIM115",
 ]
 "src/model_lab/rlm/api_smoke.py" = [
     "E501",
@@ -694,21 +602,6 @@ select = [
     "F401",
 ]
 "tests/test_v13_sft_data.py" = [
-    "E501",
-]
-"src/model_lab/studio/__main__.py" = [
-    "SIM105",
-]
-"src/model_lab/studio/server.py" = [
-    "E501",
-]
-"src/model_lab/weights_lab/bytemap.py" = [
-    "E501",
-]
-"src/model_lab/weights_lab/manifest.py" = [
-    "E501",
-]
-"src/model_lab/weights_lab/profiles.py" = [
     "E501",
 ]
 

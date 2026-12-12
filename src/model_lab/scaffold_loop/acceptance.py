@@ -48,7 +48,8 @@ def decide(
         allowed = _floor_pct(candidate.get("rows", []), row_key, floor_asks)
         if cc < bb - allowed - 1e-9:
             reasons.append(
-                f"{agg_key} fell past floor ({bb} -> {cc}, allowed drop {allowed:.1f}pp)"
+                f"{agg_key} fell past floor "
+                f"({bb} -> {cc}, allowed drop {allowed:.1f}pp)"
             )
     return Decision(accepted=not reasons, reasons=tuple(reasons))
 

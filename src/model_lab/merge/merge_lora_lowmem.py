@@ -19,10 +19,8 @@ import math
 import shutil
 from pathlib import Path
 
-import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
-
 
 _ADAPTER_PREFIX = "base_model.model."
 
@@ -48,7 +46,7 @@ def _load_adapter(adapter_dir: Path):
     scaling = alpha / math.sqrt(r) if cfg.get("use_rslora") else alpha / r
     A, B = {}, {}
     with safe_open(adapter_dir / "adapter_model.safetensors", framework="pt") as f:
-        for k in f.keys():
+        for k in f.keys():  # noqa: SIM118
             if ".base_layer.weight" in k:
                 continue
             bk = _base_key_of(k)
@@ -105,7 +103,7 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
     all_keys = {}  # key -> shard_path
     for sf in base_files:
         with safe_open(sf, framework="pt") as f:
-            for k in f.keys():
+            for k in f.keys():  # noqa: SIM118
                 all_keys[k] = sf
 
     # Group keys by layer
@@ -142,7 +140,8 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
                     delta = delta.T
                 if delta.shape != w.shape:
                     raise SystemExit(
-                        f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(delta.shape)}"
+                        f"shape mismatch {key}: base {tuple(w.shape)} "
+                        f"vs delta {tuple(delta.shape)}"
                     )
                 w = w + delta.to(w.dtype)
                 merged_keys += 1
@@ -159,7 +158,8 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
                         td = td.T
                     if td.shape != base_w.shape:
                         raise SystemExit(
-                            f"shape mismatch {tgt}: base {tuple(base_w.shape)} vs delta {tuple(td.shape)}"
+                            f"shape mismatch {tgt}: base {tuple(base_w.shape)} "
+                            f"vs delta {tuple(td.shape)}"
                         )
                     tensors[tgt] = base_w + td.to(base_w.dtype)
                     weight_map[tgt] = shard_name
@@ -173,14 +173,16 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
         save_file(tensors, out_dir / shard_name)
         del tensors
         print(
-            f"  [{gi + 1}/{len(group_names)}] {shard_name} ({gname}): {len(keys)} tensors"
+            f"  [{gi + 1}/{len(group_names)}] {shard_name} ({gname}): "
+            f"{len(keys)} tensors"
         )
 
     expected = len(_load_adapter(adapter_dir)[1])
     if merged_keys != expected:
         leftover = set(A.keys())
         raise SystemExit(
-            f"merged {merged_keys}/{expected} but adapter has targets not in base: {leftover}"
+            f"merged {merged_keys}/{expected} but adapter has targets not in base: "
+            f"{leftover}"
         )
 
     # Write shard index

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 from pathlib import Path
 
 from .server import make_server
@@ -18,10 +19,8 @@ def main() -> None:
         f"Trajectory Studio: http://127.0.0.1:{server.server_address[1]}/"
         f"  root={args.root.resolve()}"
     )
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
-    except KeyboardInterrupt:
-        pass
 
 
 if __name__ == "__main__":

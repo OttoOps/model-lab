@@ -1,5 +1,6 @@
 """OPSD-PMI kill test: does privileged conditioning shift the frozen base's
-final-answer-step distribution? (spec 2026-07-16-opsd-pmi-qwen36-design.md, question 3)
+final-answer-step distribution?
+(spec 2026-07-16-opsd-pmi-qwen36-design.md, question 3)
 
 Per trajectory, three no-grad forwards of the frozen 4-bit fused model over the
 final iteration's (prompt, response) under different conditioning:
@@ -11,7 +12,8 @@ Report per answer token: JSD(teacher, base), delta-logprob of the emitted token,
 residual norm fraction. Pre-registered pass criterion lives in the plan.
 
 Usage (GPU; vLLM must be STOPPED first):
-  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python -m model_lab.opsd.killtest \
+  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+      .venv/bin/python -m model_lab.opsd.killtest \
       --index runs/opsd-killtest/traj/index.jsonl --out runs/opsd-killtest/report.json
 """
 
@@ -23,7 +25,10 @@ PROMPT_BUDGET = 6000  # tokens; fused-stack probed training ceiling is ~8k
 
 
 def privileged_prefix(rec: dict) -> str:
-    """Teacher-side system prefix. NEVER contains expected answer text (v0.5c lesson)."""
+    """Teacher-side system prefix.
+
+    NEVER contains expected answer text (v0.5c lesson).
+    """
     if rec["covered"]:
         ids = ", ".join(rec["gold_ids"])
         return (
@@ -41,16 +46,19 @@ def privileged_prefix(rec: dict) -> str:
 
 def final_iteration(trace_path: str) -> dict:
     its = [
-        json.loads(l)
-        for l in open(trace_path)
-        if json.loads(l).get("type") == "iteration"
+        json.loads(line)
+        for line in open(trace_path)  # noqa: SIM115  # see #4
+        if json.loads(line).get("type") == "iteration"
     ]
     assert its, f"no iterations in {trace_path}"
     return its[-1]
 
 
 def build_messages(rec: dict, it: dict, mode: str) -> list[dict]:
-    """mode: base | teacher | probe. Probe = privileged prefix without the user question."""
+    """mode: base | teacher | probe.
+
+    Probe = privileged prefix without the user question.
+    """
     msgs = [dict(m) for m in it["prompt"]]
     if mode == "base":
         return msgs
@@ -74,7 +82,10 @@ def build_messages(rec: dict, it: dict, mode: str) -> list[dict]:
 def truncate_ids(
     prompt_ids: list, budget: int = PROMPT_BUDGET, head: int = 1500
 ) -> list:
-    """Keep head (system + question start) and tail (recent REPL history) within budget."""
+    """Keep head (system + question start) and tail (recent REPL history).
+
+    The result stays within budget.
+    """
     if len(prompt_ids) <= budget:
         return prompt_ids
     return prompt_ids[:head] + prompt_ids[-(budget - head) :]
@@ -119,7 +130,11 @@ def main() -> None:
 
     out_path = Path(args.out)
     ckpt = out_path.with_suffix(".rows.jsonl")
-    done = {json.loads(l)["ask_idx"] for l in open(ckpt)} if ckpt.exists() else set()
+    done = (
+        {json.loads(line)["ask_idx"] for line in open(ckpt)}  # noqa: SIM115  # see #4
+        if ckpt.exists()
+        else set()
+    )
 
     @torch.no_grad()
     def answer_logprobs(messages: list[dict], answer_ids: list[int]) -> torch.Tensor:
@@ -132,12 +147,13 @@ def main() -> None:
             prompt_ids = prompt_ids["input_ids"]
         prompt_ids = truncate_ids(prompt_ids)
         ids = torch.tensor([prompt_ids + answer_ids], device=model.device)
-        # logits for positions predicting each answer token (+1 for the next-token shift)
+        # logits for positions predicting each answer token (+1 for the next-token
+        # shift)
         out = model(ids, logits_to_keep=len(answer_ids) + 1)
         logits = out.logits[0, :-1, :]  # predictors of the answer tokens
         return torch.log_softmax(logits.float(), dim=-1)
 
-    for line in open(args.index):
+    for line in open(args.index):  # noqa: SIM115  # see #4
         rec = json.loads(line)
         if rec["ask_idx"] in done:
             continue
@@ -178,7 +194,7 @@ def main() -> None:
             flush=True,
         )
 
-    rows = [json.loads(l) for l in open(ckpt)]
+    rows = [json.loads(line) for line in open(ckpt)]  # noqa: SIM115  # see #4
     unc = [r for r in rows if not r["covered"]]
     cov = [r for r in rows if r["covered"]]
 
