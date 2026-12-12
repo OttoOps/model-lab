@@ -28,6 +28,7 @@ class TaskTimeout(Exception):
 def _timeout_handler(signum, frame):
     raise TaskTimeout(f"Task killed after {TASK_TIMEOUT}s")
 
+
 from dotenv import find_dotenv, load_dotenv
 from prehend import RLM
 from prehend.logger import RLMLogger
@@ -447,7 +448,18 @@ MULTIHOP_PREFIXES = ("multihop_",)
 REASONING_PREFIXES = ("contradict_", "policy_", "sentiment_")
 
 
-def make_rlm(task_name: str, verbose: bool = True, max_iterations: int = 10, max_depth: int = 3, timeout: int = 600, child_max_iterations: int = 5, child_system_prompt: str | None = None, orchestrator_prompt: str | None = None, custom_tools: dict | None = None, confidence: bool = False) -> tuple[RLM, RLMLogger]:
+def make_rlm(
+    task_name: str,
+    verbose: bool = True,
+    max_iterations: int = 10,
+    max_depth: int = 3,
+    timeout: int = 600,
+    child_max_iterations: int = 5,
+    child_system_prompt: str | None = None,
+    orchestrator_prompt: str | None = None,
+    custom_tools: dict | None = None,
+    confidence: bool = False,
+) -> tuple[RLM, RLMLogger]:
     prompt = orchestrator_prompt or ORCHESTRATOR_PROMPT
     if confidence:
         prompt = prompt.replace(
@@ -461,22 +473,30 @@ def make_rlm(task_name: str, verbose: bool = True, max_iterations: int = 10, max
         backend="openai",
         backend_kwargs={
             "model_name": os.getenv("TEACHER_MODEL", "google/gemma-4-31B-it-turbo"),
-            "base_url": os.getenv("TEACHER_BASE_URL", "https://api.deepinfra.com/v1/openai"),
+            "base_url": os.getenv(
+                "TEACHER_BASE_URL", "https://api.deepinfra.com/v1/openai"
+            ),
             "api_key": os.getenv("TEACHER_API_KEY", DEEPINFRA_API_KEY),
         },
         other_backends=["openai"],
-        other_backend_kwargs=[{
-            "model_name": os.getenv("SUBCALL_MODEL", "google/gemma-4-26b-a4b"),
-            "base_url": os.getenv("SUBCALL_BASE_URL", LOCAL_LLM_BASE_URL),
-            "api_key": os.getenv("SUBCALL_API_KEY", "not-needed"),
-            # Recursive sub-calls (llm_query/rlm_query) are mechanical extraction, not reasoning.
-            # gemma CoT here is ~40x slower and its reasoning eats the sub-call max_tokens cap,
-            # truncating answers. Disable thinking on the SUBCALL backend only; the root
-            # orchestrator keeps CoT (gemma reasons better with it).
-            # A/B toggle (default off = "split"): RLM_SUBCALL_THINKING=1 keeps CoT on the recursive
-            # sub-calls too. TEMPORARY: clean-data CoT A/B only; remove after the decision.
-            "default_extra_body": {"chat_template_kwargs": {"enable_thinking": os.getenv("RLM_SUBCALL_THINKING") == "1"}},
-        }],
+        other_backend_kwargs=[
+            {
+                "model_name": os.getenv("SUBCALL_MODEL", "google/gemma-4-26b-a4b"),
+                "base_url": os.getenv("SUBCALL_BASE_URL", LOCAL_LLM_BASE_URL),
+                "api_key": os.getenv("SUBCALL_API_KEY", "not-needed"),
+                # Recursive sub-calls (llm_query/rlm_query) are mechanical extraction, not reasoning.
+                # gemma CoT here is ~40x slower and its reasoning eats the sub-call max_tokens cap,
+                # truncating answers. Disable thinking on the SUBCALL backend only; the root
+                # orchestrator keeps CoT (gemma reasons better with it).
+                # A/B toggle (default off = "split"): RLM_SUBCALL_THINKING=1 keeps CoT on the recursive
+                # sub-calls too. TEMPORARY: clean-data CoT A/B only; remove after the decision.
+                "default_extra_body": {
+                    "chat_template_kwargs": {
+                        "enable_thinking": os.getenv("RLM_SUBCALL_THINKING") == "1"
+                    }
+                },
+            }
+        ],
         environment="local",
         max_iterations=max_iterations,
         max_depth=max_depth,
@@ -524,7 +544,9 @@ def run_task(rlm: RLM, task: dict) -> dict:
         "query": query,
         "expected_answer": expected,
         "rlm_response": response.response,
-        "correct": grade_answer(task.get("id", "unknown"), query, expected, response.response),
+        "correct": grade_answer(
+            task.get("id", "unknown"), query, expected, response.response
+        ),
     }
 
 
@@ -571,7 +593,9 @@ def run_corpus_task(task: dict, candidate_name: str, *, timeout: int) -> dict:
     }
 
 
-def _candidate_worker(task: dict, task_id: str, candidate_name: str, timeout: int) -> dict:
+def _candidate_worker(
+    task: dict, task_id: str, candidate_name: str, timeout: int
+) -> dict:
     """Run one corpus-NIAH candidate under its own wall-clock cap.
 
     Executes in a forked pool worker's MAIN thread, so the SIGALRM cap works
@@ -598,8 +622,9 @@ def _terminate_pool_children() -> None:
         p.terminate()
 
 
-def _run_candidates_parallel(pool: ProcessPoolExecutor, task: dict, task_id: str,
-                             candidates: int, timeout: int) -> tuple[list[dict], bool]:
+def _run_candidates_parallel(
+    pool: ProcessPoolExecutor, task: dict, task_id: str, candidates: int, timeout: int
+) -> tuple[list[dict], bool]:
     """Run all K candidates of one task on the pool.
 
     Returns (results ordered by candidate index, pool_broken). Finish order is
@@ -618,13 +643,23 @@ def _run_candidates_parallel(pool: ProcessPoolExecutor, task: dict, task_id: str
         try:
             result = fut.result()
         except BrokenProcessPool as e:
-            result = {"task_id": task_id, "error": f"worker died: {e}", "correct": False}
+            result = {
+                "task_id": task_id,
+                "error": f"worker died: {e}",
+                "correct": False,
+            }
             broken = True
         except Exception as e:
             result = {"task_id": task_id, "error": str(e), "correct": False}
-        summary = result.get("rlm_response") if "outcome" in result else result.get("error", "")
-        print(f"  [c{ci}] {result.get('outcome', 'FAILED')} "
-              f"grounded={result.get('grounded')}: {str(summary)[:120]}")
+        summary = (
+            result.get("rlm_response")
+            if "outcome" in result
+            else result.get("error", "")
+        )
+        print(
+            f"  [c{ci}] {result.get('outcome', 'FAILED')} "
+            f"grounded={result.get('grounded')}: {str(summary)[:120]}"
+        )
         collected[ci] = result
     ordered = []
     for ci in sorted(collected):
@@ -636,6 +671,7 @@ def _run_candidates_parallel(pool: ProcessPoolExecutor, task: dict, task_id: str
 
 def completed_task_ids(candidates: int = 1) -> set[str]:
     import re
+
     raw_dir = TRAJECTORIES_DIR / "raw"
     if not raw_dir.exists():
         return set()
@@ -653,8 +689,8 @@ def completed_task_ids(candidates: int = 1) -> set[str]:
         # Extract candidate index if present
         m = candidate_suffix.search(name)
         if m:
-            ci = int(name[m.start() + 2:])
-            base_id = name[:m.start()]
+            ci = int(name[m.start() + 2 :])
+            base_id = name[: m.start()]
         else:
             ci = 0
             base_id = name
@@ -665,11 +701,24 @@ def completed_task_ids(candidates: int = 1) -> set[str]:
     return {tid for tid, cis in task_candidates.items() if cis >= required}
 
 
-def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int = 3, max_iterations: int = 10, timeout: int = 600, child_max_iterations: int = 5, no_subcall: bool = False, candidates: int = 1, confidence: bool = False, parallel_candidates: int = 1):
+def run_all(
+    verbose: bool = True,
+    filter_type: str | None = None,
+    max_depth: int = 3,
+    max_iterations: int = 10,
+    timeout: int = 600,
+    child_max_iterations: int = 5,
+    no_subcall: bool = False,
+    candidates: int = 1,
+    confidence: bool = False,
+    parallel_candidates: int = 1,
+):
     TRAJECTORIES_DIR.mkdir(parents=True, exist_ok=True)
     (TRAJECTORIES_DIR / "raw").mkdir(exist_ok=True)
     (TRAJECTORIES_DIR / "results").mkdir(exist_ok=True)
-    (TRAJECTORIES_DIR / "leaves").mkdir(exist_ok=True)  # per-task extract/reduce/verify records
+    (TRAJECTORIES_DIR / "leaves").mkdir(
+        exist_ok=True
+    )  # per-task extract/reduce/verify records
     # Prune any leftover map-reduce scratch from interrupted prior runs.
     if SCRATCH_DIR.exists():
         shutil.rmtree(SCRATCH_DIR, ignore_errors=True)
@@ -683,7 +732,9 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
 
     done = completed_task_ids(candidates)
     remaining = [t for t in tasks if t.get("id", "") not in done]
-    print(f"Loaded {len(tasks)} tasks, {len(done)} already done, {len(remaining)} remaining")
+    print(
+        f"Loaded {len(tasks)} tasks, {len(done)} already done, {len(remaining)} remaining"
+    )
 
     if not remaining:
         print("All tasks complete.")
@@ -719,7 +770,7 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
 
     for i, task in enumerate(remaining):
         task_id = task.get("id", f"task_{i}")
-        print(f"\n[{i+1}/{len(remaining)}] Running: {task_id}")
+        print(f"\n[{i + 1}/{len(remaining)}] Running: {task_id}")
 
         # corpus-NIAH: offloaded-corpus tasks run through the eval Harness (own tools +
         # 3-way/grounding scorer), not the make_rlm context-chunking path. Each candidate
@@ -727,7 +778,8 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
         if task.get("type") == "corpus_niah":
             if parallel_candidates > 1 and candidates > 1:
                 ordered, broken = _run_candidates_parallel(
-                    _get_pool(), task, task_id, candidates, timeout)
+                    _get_pool(), task, task_id, candidates, timeout
+                )
                 results.extend(ordered)
                 if broken:
                     pool.shutdown(wait=False, cancel_futures=True)
@@ -738,7 +790,7 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
             for ci in range(candidates):
                 candidate_name = f"{task_id}_c{ci}" if candidates > 1 else task_id
                 if candidates > 1:
-                    print(f"  candidate {ci+1}/{candidates}")
+                    print(f"  candidate {ci + 1}/{candidates}")
                 try:
                     signal.signal(signal.SIGALRM, _timeout_handler)
                     signal.alarm(timeout + 60)
@@ -747,11 +799,15 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
                     if candidates > 1:
                         result["candidate"] = ci
                     results.append(result)
-                    print(f"  {result['outcome']} grounded={result['grounded']}: "
-                          f"{result['rlm_response'][:120]}")
+                    print(
+                        f"  {result['outcome']} grounded={result['grounded']}: "
+                        f"{result['rlm_response'][:120]}"
+                    )
                 except (TaskTimeout, Exception) as e:
                     signal.alarm(0)
-                    print(f"  {'TIMEOUT' if isinstance(e, TaskTimeout) else 'FAILED'}: {e}")
+                    print(
+                        f"  {'TIMEOUT' if isinstance(e, TaskTimeout) else 'FAILED'}: {e}"
+                    )
                     entry = {"task_id": task_id, "error": str(e), "correct": False}
                     if candidates > 1:
                         entry["candidate"] = ci
@@ -767,42 +823,68 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
         # Determine routing once per task (depends on task_id prefix, not candidate).
         # Build make_rlm kwargs reused for each candidate.
         is_mapreduce = task_id.startswith(MAPREDUCE_PREFIXES)
-        rlm_base_kwargs: dict = dict(verbose=verbose, max_depth=max_depth,
-                                     timeout=timeout, child_max_iterations=child_max_iterations,
-                                     confidence=confidence)
+        rlm_base_kwargs: dict = dict(
+            verbose=verbose,
+            max_depth=max_depth,
+            timeout=timeout,
+            child_max_iterations=child_max_iterations,
+            confidence=confidence,
+        )
         mr_route = None
         if is_mapreduce:
             prefix = next(p for p in _TYPED_TOOL_ROUTES if task_id.startswith(p))
             task_type, prompt_attr, needs_query = _TYPED_TOOL_ROUTES[prefix]
             orch_prompt = getattr(mapreduce, prompt_attr)
             if needs_query:
-                orch_prompt = orch_prompt.replace("'QUESTION'", json.dumps(task.get("query", "")))
+                orch_prompt = orch_prompt.replace(
+                    "'QUESTION'", json.dumps(task.get("query", ""))
+                )
             mr_iters = iters if iters != 20 else 8  # thin orchestrator; few iterations
-            rlm_base_kwargs.update(max_iterations=mr_iters, orchestrator_prompt=orch_prompt)
+            rlm_base_kwargs.update(
+                max_iterations=mr_iters, orchestrator_prompt=orch_prompt
+            )
             mr_route = (task_type,)  # stash for per-candidate scratch/tools setup
         elif no_subcall and not is_mapreduce:
             # SRLM no-subcall mode: orchestrator processes context directly
             # with Python string ops + llm_query, no sub-RLM delegation.
-            rlm_base_kwargs.update(max_iterations=iters, orchestrator_prompt=COMPREHENSION_NOSUB_PROMPT)
+            rlm_base_kwargs.update(
+                max_iterations=iters, orchestrator_prompt=COMPREHENSION_NOSUB_PROMPT
+            )
         elif task_id.startswith(MULTIHOP_PREFIXES):
-            rlm_base_kwargs.update(max_iterations=iters, child_system_prompt=CHILD_MULTIHOP_PROMPT, orchestrator_prompt=MULTIHOP_PROMPT)
+            rlm_base_kwargs.update(
+                max_iterations=iters,
+                child_system_prompt=CHILD_MULTIHOP_PROMPT,
+                orchestrator_prompt=MULTIHOP_PROMPT,
+            )
         elif task_id.startswith(AGG_PREFIXES):
-            rlm_base_kwargs.update(max_iterations=iters, child_system_prompt=CHILD_PROMPT, orchestrator_prompt=ORCHESTRATOR_PROMPT)
+            rlm_base_kwargs.update(
+                max_iterations=iters,
+                child_system_prompt=CHILD_PROMPT,
+                orchestrator_prompt=ORCHESTRATOR_PROMPT,
+            )
         else:
-            rlm_base_kwargs.update(max_iterations=iters, child_system_prompt=CHILD_COMPREHENSION_PROMPT, orchestrator_prompt=COMPREHENSION_PROMPT)
+            rlm_base_kwargs.update(
+                max_iterations=iters,
+                child_system_prompt=CHILD_COMPREHENSION_PROMPT,
+                orchestrator_prompt=COMPREHENSION_PROMPT,
+            )
 
         for ci in range(candidates):
             candidate_name = f"{task_id}_c{ci}" if candidates > 1 else task_id
             if candidates > 1:
-                print(f"  candidate {ci+1}/{candidates}")
+                print(f"  candidate {ci + 1}/{candidates}")
 
             task_scratch = None
             if mr_route is not None:
                 (task_type,) = mr_route
                 task_scratch = str(SCRATCH_DIR / candidate_name)
                 leaf_log = str(TRAJECTORIES_DIR / "leaves" / f"{candidate_name}.jsonl")
-                mr_tools = mapreduce.make_tools(task_scratch, task_type, log_path=leaf_log)
-                rlm, logger = make_rlm(candidate_name, custom_tools=mr_tools, **rlm_base_kwargs)
+                mr_tools = mapreduce.make_tools(
+                    task_scratch, task_type, log_path=leaf_log
+                )
+                rlm, logger = make_rlm(
+                    candidate_name, custom_tools=mr_tools, **rlm_base_kwargs
+                )
             else:
                 rlm, logger = make_rlm(candidate_name, **rlm_base_kwargs)
 
@@ -857,23 +939,54 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Generate RLM training trajectories")
     parser.add_argument("--quiet", action="store_true", help="Suppress verbose output")
-    parser.add_argument("--tasks", default=None, help="Filter tasks by type: niah, agg, multihop, etc.")
-    parser.add_argument("--max-depth", type=int, default=3, help="Max recursion depth (default: 3)")
-    parser.add_argument("--max-iterations", type=int, default=10, help="Max REPL iterations (default: 10)")
-    parser.add_argument("--timeout", type=int, default=600, help="RLM timeout in seconds (default: 600)")
-    parser.add_argument("--child-max-iterations", type=int, default=5, help="Max iterations for child sub-RLMs (default: 5)")
-    parser.add_argument("--no-subcall", action="store_true",
-        help="Use no-subcall comprehension mode for all non-mapreduce tasks (SRLM paper finding)")
-    parser.add_argument("--confidence", action="store_true",
-        help="Append confidence elicitation suffix to orchestrator prompts")
-    parser.add_argument("--candidates", type=int, default=1,
-        help="Number of trajectory candidates per task (default: 1)")
-    parser.add_argument("--parallel-candidates", type=int, default=1,
+    parser.add_argument(
+        "--tasks", default=None, help="Filter tasks by type: niah, agg, multihop, etc."
+    )
+    parser.add_argument(
+        "--max-depth", type=int, default=3, help="Max recursion depth (default: 3)"
+    )
+    parser.add_argument(
+        "--max-iterations",
+        type=int,
+        default=10,
+        help="Max REPL iterations (default: 10)",
+    )
+    parser.add_argument(
+        "--timeout", type=int, default=600, help="RLM timeout in seconds (default: 600)"
+    )
+    parser.add_argument(
+        "--child-max-iterations",
+        type=int,
+        default=5,
+        help="Max iterations for child sub-RLMs (default: 5)",
+    )
+    parser.add_argument(
+        "--no-subcall",
+        action="store_true",
+        help="Use no-subcall comprehension mode for all non-mapreduce tasks (SRLM paper finding)",
+    )
+    parser.add_argument(
+        "--confidence",
+        action="store_true",
+        help="Append confidence elicitation suffix to orchestrator prompts",
+    )
+    parser.add_argument(
+        "--candidates",
+        type=int,
+        default=1,
+        help="Number of trajectory candidates per task (default: 1)",
+    )
+    parser.add_argument(
+        "--parallel-candidates",
+        type=int,
+        default=1,
         help="Run up to N candidates of one task concurrently (corpus_niah "
-             "tasks only; same-task candidates share the vllm prefix cache). "
-             "Default: 1 (serial, unchanged behavior)")
+        "tasks only; same-task candidates share the vllm prefix cache). "
+        "Default: 1 (serial, unchanged behavior)",
+    )
     args = parser.parse_args()
     run_all(
         verbose=not args.quiet,

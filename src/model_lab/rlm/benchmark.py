@@ -62,7 +62,9 @@ def _push_eval_metrics(task_id: str) -> None:
     phase = os.environ.get("PREHEND_EVAL_PHASE", "unknown")
     try:
         pushadd_to_gateway(
-            addr, job="prehend-eval", registry=REGISTRY,
+            addr,
+            job="prehend-eval",
+            registry=REGISTRY,
             grouping_key={"phase": phase, "task_id": task_id},
         )
     except Exception:
@@ -217,6 +219,7 @@ def _run_one_task(params: dict) -> dict:
     custom_tools = corpus_accessed = corpus_context = None
     if is_corpus:
         from model_lab.rlm import corpus_niah
+
         custom_tools, corpus_accessed, corpus_context = corpus_niah.build_corpus_tools(
             task["corpus"], params.get("arm") or "baseline"
         )
@@ -254,8 +257,11 @@ def _run_one_task(params: dict) -> dict:
     # push on exit), so a hard-killed task still leaves recent state. Gated on a
     # configured bank so the no-memory "off" control emits nothing; the pusher
     # is itself a no-op without PREHEND_PUSHGATEWAY.
-    pusher = (_eval_metrics_pusher(task_id)
-              if params.get("memory_bank") else contextlib.nullcontext())
+    pusher = (
+        _eval_metrics_pusher(task_id)
+        if params.get("memory_bank")
+        else contextlib.nullcontext()
+    )
     try:
         with pusher:
             response = inference_client.completion(
@@ -268,19 +274,29 @@ def _run_one_task(params: dict) -> dict:
                 # 3-way outcome + grounding flag; "correct" == grounded_correct so
                 # the existing accuracy denominator still reads, with the richer
                 # outcome/grounded/refused recorded for the A/B comparison.
-                corpus_score = corpus_niah.score_outcome(task, response.response, corpus_accessed)
+                corpus_score = corpus_niah.score_outcome(
+                    task, response.response, corpus_accessed
+                )
                 is_correct = corpus_score["outcome"] == "grounded_correct"
             else:
                 # Opt-in strict scorer (committed-answer + enumeration-reject); default
                 # keeps the loose substring check_answer so other evals' numbers are
                 # unchanged. See strict_check_answer / devils_advocate_coldwarm rec #3.
-                scorer = strict_check_answer if params.get("strict_scoring") else check_answer
+                scorer = (
+                    strict_check_answer
+                    if params.get("strict_scoring")
+                    else check_answer
+                )
                 is_correct = scorer(response.response, expected) if expected else None
             # Memory (when deferring) learns only from correct solves. No-op when
             # memory is off. Must run before the with-exit so the final push
             # captures the deferred collect.
             inference_client.record_outcome(is_correct)
-            mode = (response.metadata or {}).get("mode", "rlm") if isinstance(response.metadata, dict) else "rlm"
+            mode = (
+                (response.metadata or {}).get("mode", "rlm")
+                if isinstance(response.metadata, dict)
+                else "rlm"
+            )
             rec = {
                 "task_id": task_id,
                 "type": task.get("type", "unknown"),
@@ -294,11 +310,15 @@ def _run_one_task(params: dict) -> dict:
             if memory_stats is not None:
                 rec["memory"] = memory_stats
             if corpus_score is not None:
-                rec.update({"arm": params.get("arm") or "baseline",
-                            "outcome": corpus_score["outcome"],
-                            "grounded": corpus_score["grounded"],
-                            "refused": corpus_score["refused"],
-                            "trace": list(corpus_accessed)})
+                rec.update(
+                    {
+                        "arm": params.get("arm") or "baseline",
+                        "outcome": corpus_score["outcome"],
+                        "grounded": corpus_score["grounded"],
+                        "refused": corpus_score["refused"],
+                        "trace": list(corpus_accessed),
+                    }
+                )
             return rec
     except Exception as e:
         return {
@@ -324,6 +344,7 @@ def _worker_entry(conn, worker, params) -> None:
     _cap_gb = float(os.getenv("PREHEND_WORKER_MEM_CAP_GB", "6"))
     if _cap_gb > 0:
         import resource
+
         cap = int(_cap_gb * 1024**3)
         try:
             _, hard = resource.getrlimit(resource.RLIMIT_AS)
@@ -333,20 +354,35 @@ def _worker_entry(conn, worker, params) -> None:
             pass  # best-effort; the host-RAM guard (scripts/ops/ram_guard.sh) is the backstop
     try:
         conn.send(worker(params))
-    except Exception as e:  # pragma: no cover - worker normally returns its own error record
+    except (
+        Exception
+    ) as e:  # pragma: no cover - worker normally returns its own error record
         task = params.get("task", {})
         try:
-            conn.send({"task_id": task.get("id", f"task_{params.get('idx')}"),
-                       "type": task.get("type", "unknown"),
-                       "correct": False, "error": f"worker crash: {e}", "seconds": 0.0})
+            conn.send(
+                {
+                    "task_id": task.get("id", f"task_{params.get('idx')}"),
+                    "type": task.get("type", "unknown"),
+                    "correct": False,
+                    "error": f"worker crash: {e}",
+                    "seconds": 0.0,
+                }
+            )
         except Exception:
             pass
     finally:
         conn.close()
 
 
-def _run_tasks_parallel(pending, common, concurrency, hard_timeout,
-                        worker=_run_one_task, ctx=None, poll: float = 0.5):
+def _run_tasks_parallel(
+    pending,
+    common,
+    concurrency,
+    hard_timeout,
+    worker=_run_one_task,
+    ctx=None,
+    poll: float = 0.5,
+):
     """Run each (idx, task) in `pending` in its OWN process, up to `concurrency` at a time, yielding
     each result record as it completes.
 
@@ -368,8 +404,13 @@ def _run_tasks_parallel(pending, common, concurrency, hard_timeout,
         p = ctx.Process(target=_worker_entry, args=(child_conn, worker, params))
         p.start()
         child_conn.close()  # parent holds only the read end -> clean EOF when the child exits
-        return {"p": p, "conn": parent_conn, "tid": task.get("id", f"task_{i}"),
-                "type": task.get("type", "unknown"), "start": time.time()}
+        return {
+            "p": p,
+            "conn": parent_conn,
+            "tid": task.get("id", f"task_{i}"),
+            "type": task.get("type", "unknown"),
+            "start": time.time(),
+        }
 
     active = []
     for _ in range(max(1, concurrency)):
@@ -395,11 +436,18 @@ def _run_tasks_parallel(pending, common, concurrency, hard_timeout,
                 # kill actually landed. ~0 = clean reaper; large = the intermittent
                 # hard-kill leak (a hung worker squatting a slot). Lets us tell a true
                 # 0-tok/s stall from a bounded model stutter-loop in future runs.
-                print(f"[hard-kill] tid={a['tid']} elapsed={_elapsed:.1f}s "
-                      f"hard_timeout={hard_timeout}s overshoot={_elapsed - hard_timeout:.1f}s",
-                      flush=True)
-                done = {"task_id": a["tid"], "type": a["type"], "correct": False,
-                        "error": "timeout", "seconds": round(_elapsed, 1)}
+                print(
+                    f"[hard-kill] tid={a['tid']} elapsed={_elapsed:.1f}s "
+                    f"hard_timeout={hard_timeout}s overshoot={_elapsed - hard_timeout:.1f}s",
+                    flush=True,
+                )
+                done = {
+                    "task_id": a["tid"],
+                    "type": a["type"],
+                    "correct": False,
+                    "error": "timeout",
+                    "seconds": round(_elapsed, 1),
+                }
             elif not a["p"].is_alive():
                 # exited without a result still buffered: re-check the pipe, else it crashed
                 if a["conn"].poll():
@@ -408,9 +456,13 @@ def _run_tasks_parallel(pending, common, concurrency, hard_timeout,
                     except EOFError:
                         done = None
                 if done is None:
-                    done = {"task_id": a["tid"], "type": a["type"], "correct": False,
-                            "error": f"worker died (exitcode {a['p'].exitcode})",
-                            "seconds": round(time.time() - a["start"], 1)}
+                    done = {
+                        "task_id": a["tid"],
+                        "type": a["type"],
+                        "correct": False,
+                        "error": f"worker died (exitcode {a['p'].exitcode})",
+                        "seconds": round(time.time() - a["start"], 1),
+                    }
             if done is None:
                 still.append(a)  # still running, under deadline
                 continue
@@ -426,7 +478,9 @@ def _run_tasks_parallel(pending, common, concurrency, hard_timeout,
             time.sleep(poll)
 
 
-def results_slug(model_name: str, arm: str | None = None, filter_type: str | None = None) -> str:
+def results_slug(
+    model_name: str, arm: str | None = None, filter_type: str | None = None
+) -> str:
     """Result/log file slug. For corpus-NIAH A/B runs (arm set) the task set is folded
     in so distinct sets (corpus_niah vs icd10_niah) write SEPARATE files and never mix
     in the summary. Non-arm runs keep the plain model slug, unchanged."""
@@ -436,7 +490,9 @@ def results_slug(model_name: str, arm: str | None = None, filter_type: str | Non
     return slug
 
 
-def load_tasks(filter_type: str | None = None, tasks_dir: Path | None = None) -> list[dict]:
+def load_tasks(
+    filter_type: str | None = None, tasks_dir: Path | None = None
+) -> list[dict]:
     tasks = []
     for task_file in sorted((tasks_dir or TASKS_DIR).glob("*.json")):
         if filter_type and filter_type not in task_file.stem:
@@ -473,7 +529,14 @@ def interleave_by_family(tasks: list[dict]) -> list[dict]:
 
 
 def normalize(text: str) -> str:
-    return text.strip().lower().replace(",", "").replace(".", "").replace('"', "").replace("'", "")
+    return (
+        text.strip()
+        .lower()
+        .replace(",", "")
+        .replace(".", "")
+        .replace('"', "")
+        .replace("'", "")
+    )
 
 
 def check_answer(response: str, expected: str) -> bool:
@@ -501,7 +564,7 @@ def _committed_answer(response: str) -> str:
         return ""
     markers = list(_ANSWER_MARKER.finditer(text))
     if markers:
-        tail = text[markers[-1].end():].strip()
+        tail = text[markers[-1].end() :].strip()
         if tail:
             return tail.splitlines()[0].strip()[:200]
     for line in reversed(text.splitlines()):
@@ -536,7 +599,40 @@ def strict_check_answer(response: str, expected: str) -> bool:
     return ncom == nexp or nexp in ncom
 
 
-def run_benchmark(model_name: str, base_url: str, filter_type: str | None = None, verbose: bool = True, max_depth: int = 3, max_iterations: int = 10, timeout: int = 600, tasks_dir: Path | None = None, concurrency: int = 1, direct_threshold: int = 0, n_candidates: int = 1, candidate_temperature: float | None = None, candidate_parallel: int = 1, confidence_elicitation: bool = False, scheduler_max_concurrent: int | None = None, scheduler_coordination_dir: str | None = None, max_tasks: int | None = None, soft_timeout_pct: float | None = None, memory_bank: str | None = None, embed_model: str | None = None, reflect_model: str | None = None, embed_url: str | None = None, reflect_url: str | None = None, memory_k_max: int | None = None, memory_min_cosine: float | None = None, subcall_context_limit: int | None = None, learn_from_failure: bool = False, seed: int | None = 42, strict_scoring: bool = False, context_signature: bool = False, freeze_retrieval: bool = False, arm: str | None = None):
+def run_benchmark(
+    model_name: str,
+    base_url: str,
+    filter_type: str | None = None,
+    verbose: bool = True,
+    max_depth: int = 3,
+    max_iterations: int = 10,
+    timeout: int = 600,
+    tasks_dir: Path | None = None,
+    concurrency: int = 1,
+    direct_threshold: int = 0,
+    n_candidates: int = 1,
+    candidate_temperature: float | None = None,
+    candidate_parallel: int = 1,
+    confidence_elicitation: bool = False,
+    scheduler_max_concurrent: int | None = None,
+    scheduler_coordination_dir: str | None = None,
+    max_tasks: int | None = None,
+    soft_timeout_pct: float | None = None,
+    memory_bank: str | None = None,
+    embed_model: str | None = None,
+    reflect_model: str | None = None,
+    embed_url: str | None = None,
+    reflect_url: str | None = None,
+    memory_k_max: int | None = None,
+    memory_min_cosine: float | None = None,
+    subcall_context_limit: int | None = None,
+    learn_from_failure: bool = False,
+    seed: int | None = 42,
+    strict_scoring: bool = False,
+    context_signature: bool = False,
+    freeze_retrieval: bool = False,
+    arm: str | None = None,
+):
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     tasks = load_tasks(filter_type, tasks_dir)
@@ -567,10 +663,16 @@ def run_benchmark(model_name: str, base_url: str, filter_type: str | None = None
     print()
 
     correct = sum(1 for r in results if r.get("correct") is True)
-    failed = sum(1 for r in results if r.get("correct") is False and "timeout" not in r.get("error", ""))
+    failed = sum(
+        1
+        for r in results
+        if r.get("correct") is False and "timeout" not in r.get("error", "")
+    )
     timed_out = sum(1 for r in results if r.get("error") == "timeout")
 
-    pending = [(i, t) for i, t in enumerate(tasks) if t.get("id", f"task_{i}") not in done_ids]
+    pending = [
+        (i, t) for i, t in enumerate(tasks) if t.get("id", f"task_{i}") not in done_ids
+    ]
     if max_tasks is not None:
         # Smoke/limited runs: cap how many pending tasks this invocation runs.
         # Applied after interleaving, so the first N are a cross-family mix.
@@ -582,10 +684,16 @@ def run_benchmark(model_name: str, base_url: str, filter_type: str | None = None
     # results_path and writes it incrementally; raw per-task jsonl is written by each worker's own
     # RLMLogger (unique file per task_id, so no collision).
     common = {
-        "model_name": model_name, "base_url": base_url,
-        "max_iterations": max_iterations, "max_depth": max_depth, "timeout": timeout,
-        "log_dir": log_dir, "direct_threshold": direct_threshold, "n_candidates": n_candidates,
-        "candidate_temperature": candidate_temperature, "candidate_parallel": candidate_parallel,
+        "model_name": model_name,
+        "base_url": base_url,
+        "max_iterations": max_iterations,
+        "max_depth": max_depth,
+        "timeout": timeout,
+        "log_dir": log_dir,
+        "direct_threshold": direct_threshold,
+        "n_candidates": n_candidates,
+        "candidate_temperature": candidate_temperature,
+        "candidate_parallel": candidate_parallel,
         "confidence_elicitation": confidence_elicitation,
         "scheduler_max_concurrent": scheduler_max_concurrent,
         "scheduler_coordination_dir": scheduler_coordination_dir,
@@ -626,7 +734,9 @@ def run_benchmark(model_name: str, base_url: str, filter_type: str | None = None
     # Outer wall-clock kill > the RLM's own max_timeout, so only genuine hangs (a GIL-holding regex
     # in model REPL code) die, not merely-slow tasks. Matches the old sequential SIGALRM grace.
     hard_timeout = timeout + 60
-    print(f"Concurrency: {concurrency}; {len(pending)} pending (hard kill at {hard_timeout}s)")
+    print(
+        f"Concurrency: {concurrency}; {len(pending)} pending (hard kill at {hard_timeout}s)"
+    )
 
     done_n = 0
     for result in _run_tasks_parallel(pending, common, concurrency, hard_timeout):
@@ -646,7 +756,10 @@ def run_benchmark(model_name: str, base_url: str, filter_type: str | None = None
         else:
             mark = "NO EXPECTED"
         mode_tag = f" [{result.get('mode', 'rlm')}]" if result.get("mode") else ""
-        print(f"[{done_n}/{len(pending)}] {result['task_id']} {mark}{mode_tag} ({result.get('seconds', 0):.0f}s)", flush=True)
+        print(
+            f"[{done_n}/{len(pending)}] {result['task_id']} {mark}{mode_tag} ({result.get('seconds', 0):.0f}s)",
+            flush=True,
+        )
         with open(results_path, "w") as f:
             json.dump(results, f, indent=2)
 
@@ -663,10 +776,12 @@ def summarize_accuracy(results: list) -> dict:
 
     Operates on the real result record shape: {"correct": bool|None, "error": str?}.
     """
+
     def is_infra(r):
         err = (r.get("error") or "").lower()
-        return bool(err) and ("timeout" in err or "overflow" in err or "crash" in err
-                              or "context" in err)
+        return bool(err) and (
+            "timeout" in err or "overflow" in err or "crash" in err or "context" in err
+        )
 
     attempted = len(results)
     correct = sum(1 for r in results if r.get("correct") is True)
@@ -687,11 +802,19 @@ def summarize_accuracy(results: list) -> dict:
 def _print_summary(model_name, results, results_path, correct, failed, timed_out):
     s = summarize_accuracy(results)
     total = s["attempted"]
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print(f"Model:     {model_name}")
-    print(f"Correct:   {s['correct']}/{total} ({s['accuracy_pct']:.1f}%)" if total else "Correct:   0/0")
-    print(f"Wrong:     {s['wrong']}/{total} ({s['wrong_pct']:.1f}%)   [genuine wrong answers]")
-    print(f"InfraFail: {s['infra_fail']}/{total} ({s['infra_fail_pct']:.1f}%)   [timeout/ctx-ovf/crash, NOT scored as wrong]")
+    print(
+        f"Correct:   {s['correct']}/{total} ({s['accuracy_pct']:.1f}%)"
+        if total
+        else "Correct:   0/0"
+    )
+    print(
+        f"Wrong:     {s['wrong']}/{total} ({s['wrong_pct']:.1f}%)   [genuine wrong answers]"
+    )
+    print(
+        f"InfraFail: {s['infra_fail']}/{total} ({s['infra_fail_pct']:.1f}%)   [timeout/ctx-ovf/crash, NOT scored as wrong]"
+    )
 
     by_type = {}
     for r in results:
@@ -706,46 +829,166 @@ def _print_summary(model_name, results, results_path, correct, failed, timed_out
     for t, stats in sorted(by_type.items()):
         pct = stats["correct"] / stats["total"] * 100 if stats["total"] else 0
         avg = stats["time"] / stats["total"] if stats["total"] else 0
-        print(f"  {t:12s}  {stats['correct']}/{stats['total']} ({pct:.0f}%)  avg {avg:.0f}s")
+        print(
+            f"  {t:12s}  {stats['correct']}/{stats['total']} ({pct:.0f}%)  avg {avg:.0f}s"
+        )
 
     print(f"\nResults saved to {results_path}")
 
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True)
     parser.add_argument("--url", required=True)
     parser.add_argument("--tasks", default=None, help="Filter: niah, agg, multihop")
-    parser.add_argument("--tasks-dir", default="tasks", help="Directory of task JSON files (default: tasks)")
+    parser.add_argument(
+        "--tasks-dir",
+        default="tasks",
+        help="Directory of task JSON files (default: tasks)",
+    )
     parser.add_argument("--quiet", action="store_true")
-    parser.add_argument("--ignore-alerts", action="store_true",
-                        help="run even if a `page` alert is firing (e.g. GPU sysmem spill). "
-                             "Overrides the abort, not the fact that the numbers are suspect.")
-    parser.add_argument("--max-depth", type=int, default=3, help="Max recursion depth (default: 3)")
-    parser.add_argument("--max-iterations", type=int, default=10, help="Max REPL iterations (default: 10)")
-    parser.add_argument("--timeout", type=int, default=600, help="RLM timeout in seconds (default: 600)")
-    parser.add_argument("--concurrency", type=int, default=1, help="Tasks to run in parallel (process pool); match server slot count (default: 1)")
-    parser.add_argument("--direct-threshold", type=int, default=0, help="Context char length below which tasks bypass RLM and use direct LLM call (default: 0 = disabled)")
-    parser.add_argument("--candidates", type=int, default=1, help="Number of trajectory candidates per task for SRLM selection (default: 1)")
-    parser.add_argument("--candidate-temperature", type=float, default=None, help="Temperature for multi-trajectory candidate sampling (default: None = server default)")
-    parser.add_argument("--candidate-parallel", type=int, default=1, help="Trajectory candidates to run concurrently per task; match server slot count (default: 1 = sequential)")
-    parser.add_argument("--confidence", action="store_true", help="Enable verbalized confidence scoring for candidate selection")
-    parser.add_argument("--scheduler-max-concurrent", type=int, default=None, help="Per-process RequestScheduler cap (enables unified-KV contention retries at p1); None disables (default)")
-    parser.add_argument("--scheduler-coordination-dir", default=None, help="Shared lock dir extending p1 contention-retry exclusivity across worker processes (requires --scheduler-max-concurrent)")
-    parser.add_argument("--max-tasks", type=int, default=None, help="Run at most N pending tasks this invocation (smoke/limited runs); interleaved order makes the first N a cross-family mix")
-    parser.add_argument("--arm", default=None, choices=["find_off", "baseline", "steer_fewshot"], help="corpus-NIAH A/B arm: tool/briefing variant for corpus_niah tasks. Writes per-arm results (slug__arm.json). Ignored by ordinary tasks (default: None)")
-    parser.add_argument("--soft-timeout-pct", type=float, default=None, help="Inject a one-time wrap-up message at this fraction of --timeout (0<pct<1), converting the slow tail into a best-effort answer instead of a 504 (prehend finding #4); None disables (default)")
-    parser.add_argument("--memory-bank", default=None, help="Path to a prehend experience-memory bank dir; when set, wraps the SRLM in a MemoryHarness (retrieve/inject/collect) so each solve grows the bank (ADR-0005). None disables (default = byte-identical bare SRLM)")
-    parser.add_argument("--embed-model", default=None, help="Embedding model id served at --url, used to embed experiences for retrieval (required with --memory-bank)")
-    parser.add_argument("--reflect-model", default=None, help="Model id served at --url, used to distill solved traces into experiences (required with --memory-bank)")
-    parser.add_argument("--embed-url", default=None, help="OpenAI-compatible base URL for the embedding model when served separately from --url (e.g. http://localhost:8081/v1 for bge-m3); defaults to --url")
-    parser.add_argument("--memory-k-max", type=int, default=None, help="Max experiences to inject per solve (prehend default 3); lower = less strategy-perturbing noise")
-    parser.add_argument("--memory-min-cosine", type=float, default=None, help="Min cosine similarity for an experience to be retrieved (prehend default 0.65); higher = stricter relevance")
-    parser.add_argument("--subcall-context-limit", type=int, default=(int(os.environ["PREHEND_SUBCALL_CONTEXT_LIMIT"]) if os.environ.get("PREHEND_SUBCALL_CONTEXT_LIMIT") else None), help="ADR-0009: real sub-LLM context window (tokens) for the sub-call input-size guard. Set to the server's actual ctx-size (e.g. 98304 for v13) because router /props reports n_ctx=0 so the auto-probe is ambiguous. Defaults to env PREHEND_SUBCALL_CONTEXT_LIMIT, else None (Harness falls back to get_context_limit).")
-    parser.add_argument("--seed", type=int, default=42, help="Sampling seed sent on every inference connection (orchestrator + map-reduce sub-calls) for reproducible runs (default: 42)")
-    parser.add_argument("--strict-scoring", action="store_true", help="Score the committed answer (after a final 'answer:' marker or last line) with exact/numeric match and reject hedged enumerations, instead of the loose whole-response substring match (devils_advocate_coldwarm rec #3)")
-    parser.add_argument("--context-signature", action="store_true", help="Gate experience-memory retrieval on a document signature so the bare-question embedding cannot self-inject across distinct documents (devils_advocate_coldwarm rec #3; requires --memory-bank)")
+    parser.add_argument(
+        "--ignore-alerts",
+        action="store_true",
+        help="run even if a `page` alert is firing (e.g. GPU sysmem spill). "
+        "Overrides the abort, not the fact that the numbers are suspect.",
+    )
+    parser.add_argument(
+        "--max-depth", type=int, default=3, help="Max recursion depth (default: 3)"
+    )
+    parser.add_argument(
+        "--max-iterations",
+        type=int,
+        default=10,
+        help="Max REPL iterations (default: 10)",
+    )
+    parser.add_argument(
+        "--timeout", type=int, default=600, help="RLM timeout in seconds (default: 600)"
+    )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=1,
+        help="Tasks to run in parallel (process pool); match server slot count (default: 1)",
+    )
+    parser.add_argument(
+        "--direct-threshold",
+        type=int,
+        default=0,
+        help="Context char length below which tasks bypass RLM and use direct LLM call (default: 0 = disabled)",
+    )
+    parser.add_argument(
+        "--candidates",
+        type=int,
+        default=1,
+        help="Number of trajectory candidates per task for SRLM selection (default: 1)",
+    )
+    parser.add_argument(
+        "--candidate-temperature",
+        type=float,
+        default=None,
+        help="Temperature for multi-trajectory candidate sampling (default: None = server default)",
+    )
+    parser.add_argument(
+        "--candidate-parallel",
+        type=int,
+        default=1,
+        help="Trajectory candidates to run concurrently per task; match server slot count (default: 1 = sequential)",
+    )
+    parser.add_argument(
+        "--confidence",
+        action="store_true",
+        help="Enable verbalized confidence scoring for candidate selection",
+    )
+    parser.add_argument(
+        "--scheduler-max-concurrent",
+        type=int,
+        default=None,
+        help="Per-process RequestScheduler cap (enables unified-KV contention retries at p1); None disables (default)",
+    )
+    parser.add_argument(
+        "--scheduler-coordination-dir",
+        default=None,
+        help="Shared lock dir extending p1 contention-retry exclusivity across worker processes (requires --scheduler-max-concurrent)",
+    )
+    parser.add_argument(
+        "--max-tasks",
+        type=int,
+        default=None,
+        help="Run at most N pending tasks this invocation (smoke/limited runs); interleaved order makes the first N a cross-family mix",
+    )
+    parser.add_argument(
+        "--arm",
+        default=None,
+        choices=["find_off", "baseline", "steer_fewshot"],
+        help="corpus-NIAH A/B arm: tool/briefing variant for corpus_niah tasks. Writes per-arm results (slug__arm.json). Ignored by ordinary tasks (default: None)",
+    )
+    parser.add_argument(
+        "--soft-timeout-pct",
+        type=float,
+        default=None,
+        help="Inject a one-time wrap-up message at this fraction of --timeout (0<pct<1), converting the slow tail into a best-effort answer instead of a 504 (prehend finding #4); None disables (default)",
+    )
+    parser.add_argument(
+        "--memory-bank",
+        default=None,
+        help="Path to a prehend experience-memory bank dir; when set, wraps the SRLM in a MemoryHarness (retrieve/inject/collect) so each solve grows the bank (ADR-0005). None disables (default = byte-identical bare SRLM)",
+    )
+    parser.add_argument(
+        "--embed-model",
+        default=None,
+        help="Embedding model id served at --url, used to embed experiences for retrieval (required with --memory-bank)",
+    )
+    parser.add_argument(
+        "--reflect-model",
+        default=None,
+        help="Model id served at --url, used to distill solved traces into experiences (required with --memory-bank)",
+    )
+    parser.add_argument(
+        "--embed-url",
+        default=None,
+        help="OpenAI-compatible base URL for the embedding model when served separately from --url (e.g. http://localhost:8081/v1 for bge-m3); defaults to --url",
+    )
+    parser.add_argument(
+        "--memory-k-max",
+        type=int,
+        default=None,
+        help="Max experiences to inject per solve (prehend default 3); lower = less strategy-perturbing noise",
+    )
+    parser.add_argument(
+        "--memory-min-cosine",
+        type=float,
+        default=None,
+        help="Min cosine similarity for an experience to be retrieved (prehend default 0.65); higher = stricter relevance",
+    )
+    parser.add_argument(
+        "--subcall-context-limit",
+        type=int,
+        default=(
+            int(os.environ["PREHEND_SUBCALL_CONTEXT_LIMIT"])
+            if os.environ.get("PREHEND_SUBCALL_CONTEXT_LIMIT")
+            else None
+        ),
+        help="ADR-0009: real sub-LLM context window (tokens) for the sub-call input-size guard. Set to the server's actual ctx-size (e.g. 98304 for v13) because router /props reports n_ctx=0 so the auto-probe is ambiguous. Defaults to env PREHEND_SUBCALL_CONTEXT_LIMIT, else None (Harness falls back to get_context_limit).",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Sampling seed sent on every inference connection (orchestrator + map-reduce sub-calls) for reproducible runs (default: 42)",
+    )
+    parser.add_argument(
+        "--strict-scoring",
+        action="store_true",
+        help="Score the committed answer (after a final 'answer:' marker or last line) with exact/numeric match and reject hedged enumerations, instead of the loose whole-response substring match (devils_advocate_coldwarm rec #3)",
+    )
+    parser.add_argument(
+        "--context-signature",
+        action="store_true",
+        help="Gate experience-memory retrieval on a document signature so the bare-question embedding cannot self-inject across distinct documents (devils_advocate_coldwarm rec #3; requires --memory-bank)",
+    )
     args = parser.parse_args()
     if args.memory_bank and not (args.embed_model and args.reflect_model):
         parser.error("--memory-bank requires --embed-model and --reflect-model")
@@ -753,5 +996,36 @@ if __name__ == "__main__":
     # Refuse to benchmark a sick box. A run on a spilling GPU produces numbers that look like
     # model quality and are actually a broken machine - see src/model_lab/ops/_health.py.
     from model_lab.ops import _health
+
     _health.preflight(ignore=args.ignore_alerts)
-    run_benchmark(args.model, args.url, args.tasks, verbose=not args.quiet, max_depth=args.max_depth, max_iterations=args.max_iterations, timeout=args.timeout, tasks_dir=Path(args.tasks_dir), concurrency=args.concurrency, direct_threshold=args.direct_threshold, n_candidates=args.candidates, candidate_temperature=args.candidate_temperature, candidate_parallel=args.candidate_parallel, confidence_elicitation=args.confidence, scheduler_max_concurrent=args.scheduler_max_concurrent, scheduler_coordination_dir=args.scheduler_coordination_dir, max_tasks=args.max_tasks, soft_timeout_pct=args.soft_timeout_pct, memory_bank=args.memory_bank, embed_model=args.embed_model, reflect_model=args.reflect_model, embed_url=args.embed_url, memory_k_max=args.memory_k_max, memory_min_cosine=args.memory_min_cosine, subcall_context_limit=args.subcall_context_limit, seed=args.seed, strict_scoring=args.strict_scoring, context_signature=args.context_signature, arm=args.arm)
+    run_benchmark(
+        args.model,
+        args.url,
+        args.tasks,
+        verbose=not args.quiet,
+        max_depth=args.max_depth,
+        max_iterations=args.max_iterations,
+        timeout=args.timeout,
+        tasks_dir=Path(args.tasks_dir),
+        concurrency=args.concurrency,
+        direct_threshold=args.direct_threshold,
+        n_candidates=args.candidates,
+        candidate_temperature=args.candidate_temperature,
+        candidate_parallel=args.candidate_parallel,
+        confidence_elicitation=args.confidence,
+        scheduler_max_concurrent=args.scheduler_max_concurrent,
+        scheduler_coordination_dir=args.scheduler_coordination_dir,
+        max_tasks=args.max_tasks,
+        soft_timeout_pct=args.soft_timeout_pct,
+        memory_bank=args.memory_bank,
+        embed_model=args.embed_model,
+        reflect_model=args.reflect_model,
+        embed_url=args.embed_url,
+        memory_k_max=args.memory_k_max,
+        memory_min_cosine=args.memory_min_cosine,
+        subcall_context_limit=args.subcall_context_limit,
+        seed=args.seed,
+        strict_scoring=args.strict_scoring,
+        context_signature=args.context_signature,
+        arm=args.arm,
+    )

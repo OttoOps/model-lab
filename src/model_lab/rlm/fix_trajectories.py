@@ -49,7 +49,8 @@ def load_task_answers() -> dict[str, str]:
 def has_subcalls(entries: list[dict]) -> bool:
     return any(
         "llm_query" in e.get("response", "") or "rlm_query" in e.get("response", "")
-        for e in entries if "response" in e
+        for e in entries
+        if "response" in e
     )
 
 
@@ -84,7 +85,11 @@ def fix_trajectory(entries: list[dict], expected_answer: str) -> list[dict] | No
         code_blocks = it.get("code_blocks", [])
 
         # Skip iterations that are pure error propagation
-        if "Error code: 400" in response and "llm_query" not in response and "rlm_query" not in response:
+        if (
+            "Error code: 400" in response
+            and "llm_query" not in response
+            and "rlm_query" not in response
+        ):
             continue
 
         # Build the turn
@@ -101,7 +106,10 @@ def fix_trajectory(entries: list[dict], expected_answer: str) -> list[dict] | No
             var_name = final_match.group(1)
             # If the variable name doesn't look like a value, replace with expected
             if not var_name.replace(".", "").isdigit() and expected_answer:
-                patched_response = patched_response[:final_match.start()] + f"FINAL({expected_answer})"
+                patched_response = (
+                    patched_response[: final_match.start()]
+                    + f"FINAL({expected_answer})"
+                )
 
         fixed_turns.append({"role": "assistant", "content": patched_response})
 
@@ -126,7 +134,9 @@ def fix_trajectory(entries: list[dict], expected_answer: str) -> list[dict] | No
             if repl_output.strip():
                 if len(repl_output) > 2000:
                     repl_output = repl_output[:2000] + f"\n... (truncated)"
-                fixed_turns.append({"role": "user", "content": f"[REPL Output]:\n{repl_output}"})
+                fixed_turns.append(
+                    {"role": "user", "content": f"[REPL Output]:\n{repl_output}"}
+                )
 
     if not fixed_turns:
         return None
@@ -143,7 +153,13 @@ def main():
         good_task_ids.add(extract_task_id(f.name))
 
     fixed_conversations = []
-    stats = {"total": 0, "has_subcalls": 0, "fixed": 0, "skipped_no_subcalls": 0, "skipped_unfixable": 0}
+    stats = {
+        "total": 0,
+        "has_subcalls": 0,
+        "fixed": 0,
+        "skipped_no_subcalls": 0,
+        "skipped_unfixable": 0,
+    }
 
     for f in sorted(BENCHMARKS_DIR.glob("*.jsonl")):
         task_id = extract_task_id(f.name)
@@ -164,16 +180,20 @@ def main():
 
         # Build ShareGPT conversation
         sharegpt_conv = {"conversations": []}
-        sharegpt_conv["conversations"].append({
-            "from": "system",
-            "value": RLM_SYSTEM_PROMPT,
-        })
+        sharegpt_conv["conversations"].append(
+            {
+                "from": "system",
+                "value": RLM_SYSTEM_PROMPT,
+            }
+        )
         role_map = {"user": "human", "assistant": "gpt"}
         for turn in fixed:
-            sharegpt_conv["conversations"].append({
-                "from": role_map.get(turn["role"], turn["role"]),
-                "value": turn["content"],
-            })
+            sharegpt_conv["conversations"].append(
+                {
+                    "from": role_map.get(turn["role"], turn["role"]),
+                    "value": turn["content"],
+                }
+            )
 
         fixed_conversations.append(sharegpt_conv)
         stats["fixed"] += 1

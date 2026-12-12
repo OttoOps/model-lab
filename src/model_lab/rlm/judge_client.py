@@ -4,6 +4,7 @@ Wiring confirmed empirically 2026-06-01 (see docs/design/specs/2026-06-01-realis
 the 26B's CoT lands in a separate reasoning_content channel, so `content` is the clean
 'VERDICT: YES/NO'; enable_thinking is the same chat_template_kwargs knob mapreduce.py
 use with False. max_tokens=2048 holds reasoning + verdict (probe used 254, finish=stop)."""
+
 import os
 import time
 
@@ -16,7 +17,9 @@ JUDGE_MODEL = "google/gemma-4-26b-a4b"
 _EXTRA_BODY = {"chat_template_kwargs": {"enable_thinking": True}}
 
 
-def ensure_loaded(base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.0) -> None:
+def ensure_loaded(
+    base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.0
+) -> None:
     """POST /models/load and poll a tiny chat until it returns 200 (cold load ~150s)."""
     root = base_url.rstrip("/")
     if root.endswith("/v1"):
@@ -27,7 +30,9 @@ def ensure_loaded(base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.
             # Non-2xx is not fatal: the model may already be loaded (redundant load on a re-run),
             # or the id may be wrong - the poll loop below is the real readiness gate and will time
             # out with a clear error if the model never serves.
-            print(f"[judge_client] /models/load returned {resp.status_code}: {resp.text[:200]} (continuing to poll)")
+            print(
+                f"[judge_client] /models/load returned {resp.status_code}: {resp.text[:200]} (continuing to poll)"
+            )
     except httpx.HTTPError as e:
         print(f"[judge_client] /models/load request failed: {e} (continuing to poll)")
     deadline = time.monotonic() + timeout
@@ -35,7 +40,11 @@ def ensure_loaded(base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.
         try:
             r = httpx.post(
                 f"{root}/v1/chat/completions",
-                json={"model": model, "messages": [{"role": "user", "content": "hi"}], "max_tokens": 4},
+                json={
+                    "model": model,
+                    "messages": [{"role": "user", "content": "hi"}],
+                    "max_tokens": 4,
+                },
                 timeout=30.0,
             )
             if r.status_code == 200:
@@ -46,8 +55,12 @@ def ensure_loaded(base_url: str, model: str = JUDGE_MODEL, timeout: float = 300.
     raise TimeoutError(f"judge model {model} did not become ready within {timeout}s")
 
 
-def make_judge_fn(base_url: str | None = None, model: str = JUDGE_MODEL,
-                  wait_for_load: bool = True, client=None):
+def make_judge_fn(
+    base_url: str | None = None,
+    model: str = JUDGE_MODEL,
+    wait_for_load: bool = True,
+    client=None,
+):
     """Return judge_fn(query, expected, answer) -> bool|None backed by the 26B CoT judge.
     Pass `client` (an OpenAI-like object) to inject a fake in tests; pass wait_for_load=False to skip
     the model-load wait."""

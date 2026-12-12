@@ -82,7 +82,8 @@ def trajectory_to_examples(entries: list[dict]) -> list[list[dict]]:
         return []
 
     iterations = [
-        e for e in entries
+        e
+        for e in entries
         if "prompt" in e and "response" in e and "root_model" not in e
     ]
 
@@ -124,7 +125,9 @@ def convert_all(results_path: Path | None = None):
     trajectories_used = 0
 
     # Group candidates by base task id for best-of-K selection
-    candidates_by_task: dict[str, list[tuple[Path, list[dict], int]]] = defaultdict(list)
+    candidates_by_task: dict[str, list[tuple[Path, list[dict], int]]] = defaultdict(
+        list
+    )
     for jsonl_file in sorted(raw_dir.glob("*.jsonl")):
         task_id = jsonl_file.stem.split("_202")[0]  # strip timestamp
         if correct_task_ids and task_id not in correct_task_ids:
@@ -136,10 +139,13 @@ def convert_all(results_path: Path | None = None):
             skipped += 1
             continue
 
-        n_iterations = len([
-            e for e in entries
-            if "prompt" in e and "response" in e and "root_model" not in e
-        ])
+        n_iterations = len(
+            [
+                e
+                for e in entries
+                if "prompt" in e and "response" in e and "root_model" not in e
+            ]
+        )
         base = _base_task_id(task_id)
         candidates_by_task[base].append((jsonl_file, entries, n_iterations))
 
@@ -158,22 +164,28 @@ def convert_all(results_path: Path | None = None):
 
         trajectories_used += 1
         for i, turns in enumerate(examples):
-            all_conversations.append({
-                "source": best_file.name,
-                "step": i,
-                "conversations": turns,
-            })
+            all_conversations.append(
+                {
+                    "source": best_file.name,
+                    "step": i,
+                    "conversations": turns,
+                }
+            )
 
     # Write in Unsloth's expected format (list of conversation objects)
     output_path = sft_dir / "training_data.json"
     with open(output_path, "w") as f:
         json.dump(all_conversations, f, indent=2)
 
-    print(f"Converted {trajectories_used} trajectories -> {len(all_conversations)} "
-          f"per-step examples ({skipped} trajectories skipped)")
+    print(
+        f"Converted {trajectories_used} trajectories -> {len(all_conversations)} "
+        f"per-step examples ({skipped} trajectories skipped)"
+    )
     if multi_candidate_tasks:
-        print(f"Best-of-K selection: {multi_candidate_tasks} tasks with multiple "
-              f"candidates, selected shortest trace for each")
+        print(
+            f"Best-of-K selection: {multi_candidate_tasks} tasks with multiple "
+            f"candidates, selected shortest trace for each"
+        )
     print(f"Output: {output_path}")
 
     # Also write in ShareGPT format (common for Unsloth)
@@ -182,10 +194,12 @@ def convert_all(results_path: Path | None = None):
         sharegpt_conv = {"conversations": []}
         for turn in conv["conversations"]:
             role_map = {"system": "system", "user": "human", "assistant": "gpt"}
-            sharegpt_conv["conversations"].append({
-                "from": role_map.get(turn["role"], turn["role"]),
-                "value": turn["content"],
-            })
+            sharegpt_conv["conversations"].append(
+                {
+                    "from": role_map.get(turn["role"], turn["role"]),
+                    "value": turn["content"],
+                }
+            )
         sharegpt.append(sharegpt_conv)
 
     sharegpt_path = sft_dir / "training_data_sharegpt.json"
