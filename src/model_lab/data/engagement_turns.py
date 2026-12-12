@@ -4,6 +4,7 @@ The non-grounding failure is a FIRST-TURN decision: answer/refuse from parametri
 vs start retrieving. These helpers locate that decision point in a trajectory flow
 (assistant + [REPL Output] turns, as produced by the confab builder's flow filter).
 """
+
 from model_lab.data.confab_spans import is_repl_output
 
 

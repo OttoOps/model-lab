@@ -12,6 +12,7 @@ only by the `[:20000]` slice. Teaches "slice docs before extraction, never send 
 
     python -m model_lab.data.build_slicing_pairs --src SFT.jsonl --out PAIRS.json
 """
+
 import argparse
 import json
 import re
@@ -50,12 +51,16 @@ def main():
     n = len(seq)
     print(f"wrote {n} slicing pairs -> {args.out}")
     if n:
-        print(f"seq tok: min {seq[0]} p50 {seq[n//2]} max {seq[-1]}")
+        print(f"seq tok: min {seq[0]} p50 {seq[n // 2]} max {seq[-1]}")
         p = pairs[0]
         cs = re.search(r"docs\[[^\]]+\]\[:\d+\]", p["chosen"])
         rs = re.search(r"docs\[[^\]]+\](?!\[)", p["rejected"])
-        print("chosen has slice:", cs.group(0) if cs else None,
-              "| rejected full:", rs.group(0) if rs else None)
+        print(
+            "chosen has slice:",
+            cs.group(0) if cs else None,
+            "| rejected full:",
+            rs.group(0) if rs else None,
+        )
 
 
 if __name__ == "__main__":

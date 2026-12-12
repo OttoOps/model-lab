@@ -22,6 +22,7 @@ QUANTITIES, not ids, and are left untouched - remapping them corrupts the facts.
 An id is a 1-3 digit base, optionally a dotted part (`094`, `094.3`). The base is remapped;
 the dotted suffix rides along so sibling parts stay siblings under the new base.
 """
+
 import argparse
 import json
 import random
@@ -30,7 +31,9 @@ from pathlib import Path
 
 # The three id-bearing contexts. Each captures the surrounding syntax + the base id + dot,
 # so the replacement can swap only the base and rebuild the token verbatim.
-_BRACKET = re.compile(r"(?P<pre>\[(?:Doc\s+)?)(?P<base>\d{1,3})(?P<dot>\.\d+)?(?P<post>\])")
+_BRACKET = re.compile(
+    r"(?P<pre>\[(?:Doc\s+)?)(?P<base>\d{1,3})(?P<dot>\.\d+)?(?P<post>\])"
+)
 _QUOTED = re.compile(r"(?P<q>['\"])(?P<base>\d{1,3})(?P<dot>\.\d+)?(?P=q)")
 _DOCPREF = re.compile(r"(?P<pre>\bDoc(?:ument)?\s+)(?P<base>\d{1,3})(?P<dot>\.\d+)?\b")
 _ID_PATTERNS = (_BRACKET, _QUOTED, _DOCPREF)
@@ -50,12 +53,16 @@ def build_id_remap(text: str, seed: int) -> dict:
 
 def apply_id_remap(text: str, remap: dict) -> str:
     """Swap every id-context base for its remap, preserving quotes/brackets and dotted suffix."""
+
     def repl(m: re.Match) -> str:
         gd = m.groupdict()
         base = remap.get(gd["base"], gd["base"]) + (gd.get("dot") or "")
-        if "q" in gd and gd.get("q"):                       # quoted form
+        if "q" in gd and gd.get("q"):  # quoted form
             return gd["q"] + base + gd["q"]
-        return gd.get("pre", "") + base + gd.get("post", "")  # bracket / Doc-prefixed form
+        return (
+            gd.get("pre", "") + base + gd.get("post", "")
+        )  # bracket / Doc-prefixed form
+
     for pat in _ID_PATTERNS:
         text = pat.sub(repl, text)
     return text
@@ -96,7 +103,11 @@ def build_dataset(src: list, variants: int = 2, seed: int = 0):
         has_id = any(pat.search(joined) for pat in _ID_PATTERNS)
         for v in range(variants):
             s = shuffle_example(ex, seed=seed + 1000 * i + v)
-            if has_id and s["prompt"] == ex["prompt"] and s["completion"] == ex["completion"]:
+            if (
+                has_id
+                and s["prompt"] == ex["prompt"]
+                and s["completion"] == ex["completion"]
+            ):
                 leak += 1
             out.append({"prompt": s["prompt"], "completion": s["completion"]})
 

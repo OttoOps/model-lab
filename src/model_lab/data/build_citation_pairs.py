@@ -12,6 +12,7 @@ train_orpo._encode_pair's string-prompt path (no fragile think-marker round-trip
 
     python -m model_lab.data.build_citation_pairs --src SFT.jsonl --out PAIRS.json
 """
+
 import argparse
 import json
 import re
@@ -49,7 +50,9 @@ def main():
             continue
         n_cited += 1
         if (len(r["prompt"]) + len(c)) // 4 > MAX_TOK:
-            n_dropped += 1  # defensive: drop over-length (don't truncate -> keep grounding)
+            n_dropped += (
+                1  # defensive: drop over-length (don't truncate -> keep grounding)
+            )
             continue
         key = (r["prompt"], c)
         if key in seen:
@@ -62,7 +65,9 @@ def main():
     seq = sorted((len(p["prompt"]) + len(p["chosen"])) // 4 for p in pairs)
     n = len(seq)
     print(f"wrote {n} citation pairs -> {args.out}")
-    print(f"seq tok ~: min {seq[0]} p50 {seq[n//2]} max {seq[-1]} | over 6656: {sum(1 for x in seq if x>6656)}")
+    print(
+        f"seq tok ~: min {seq[0]} p50 {seq[n // 2]} max {seq[-1]} | over 6656: {sum(1 for x in seq if x > 6656)}"
+    )
     p = pairs[0]
     print("chosen tail:  ", repr(p["chosen"][-90:]))
     print("rejected tail:", repr(p["rejected"][-90:]))

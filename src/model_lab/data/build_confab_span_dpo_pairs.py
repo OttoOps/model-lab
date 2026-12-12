@@ -8,6 +8,7 @@ from the trajectory -> a minimal pair whose only difference is the confabulated 
         --results trajectories/results/run_results.json
     # -> trajectories/sft/dpo_pairs_confab_span_fixed.json
 """
+
 import argparse
 import copy
 import json
@@ -17,7 +18,12 @@ from model_lab.data.confab_spans import DOCID_RE, is_repl_output, prior_output_t
 
 ROOT = Path.cwd()
 
-from model_lab.rlm.convert_to_dpo import _base_task_id, extract_task_id, load_trajectory, trajectory_to_turns  # noqa: E402
+from model_lab.rlm.convert_to_dpo import (  # noqa: E402
+    _base_task_id,
+    extract_task_id,
+    load_trajectory,
+    trajectory_to_turns,
+)
 
 from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
 
@@ -48,7 +54,7 @@ def absent_docid(real_id, forbidden_text):
     whole_len = len(real_id.split(".", 1)[0])
     whole_range = {2: range(10, 100), 3: range(100, 1000)}[whole_len]
     for whole in whole_range:
-        for frac in ([f"{d}" for d in range(1, 10)] if has_dot else [""]):
+        for frac in [f"{d}" for d in range(1, 10)] if has_dot else [""]:
             cand = f"{whole}.{frac}" if has_dot else f"{whole}"
             if cand == real_id:
                 continue
@@ -92,8 +98,11 @@ def build(results_path, raw_dir, prefixes=("corpus_niah",)):
     is counted in the audit and dropped.
     """
     canon = canonical_system()
-    outcome = {r["task_id"]: r["outcome"] for r in json.load(open(results_path))
-               if r.get("task_id") and r.get("outcome")}
+    outcome = {
+        r["task_id"]: r["outcome"]
+        for r in json.load(open(results_path))
+        if r.get("task_id") and r.get("outcome")
+    }
     file_by_tid = {}
     for prefix in prefixes:
         for f in sorted(Path(raw_dir).glob(f"{prefix}_*.jsonl")):
@@ -117,11 +126,15 @@ def build(results_path, raw_dir, prefixes=("corpus_niah",)):
         if not turns:
             audit["dropped_no_turns"] += 1
             continue
-        first_user = next((t for t in turns if t["role"] == "user" and not is_repl_output(t)), None)
+        first_user = next(
+            (t for t in turns if t["role"] == "user" and not is_repl_output(t)), None
+        )
         # assistant + [REPL Output] turns, in order, with the repeated system/context-user
         # turns dropped -- this is the clean interleaved conditioning flow.
         flow = [t for t in turns if t["role"] == "assistant" or is_repl_output(t)]
-        last_asst_idx = max((i for i, t in enumerate(flow) if t["role"] == "assistant"), default=None)
+        last_asst_idx = max(
+            (i for i, t in enumerate(flow) if t["role"] == "assistant"), default=None
+        )
         if first_user is None or last_asst_idx is None:
             audit["dropped_no_first_user"] += 1
             continue
@@ -130,7 +143,9 @@ def build(results_path, raw_dir, prefixes=("corpus_niah",)):
         if real_id is None:
             audit["dropped_non_extractive"] += 1
             continue
-        assistant_contents = "\n".join(t["content"] for t in flow if t["role"] == "assistant")
+        assistant_contents = "\n".join(
+            t["content"] for t in flow if t["role"] == "assistant"
+        )
         forbidden = out_text + "\n" + assistant_contents
         try:
             fake_id = absent_docid(real_id, forbidden)
@@ -139,18 +154,34 @@ def build(results_path, raw_dir, prefixes=("corpus_niah",)):
             continue
         chosen_completion = [flow[last_asst_idx]]
         rejected_completion = swap_final_id(chosen_completion, real_id, fake_id)
-        prompt = [{"role": "system", "content": canon}, first_user] + flow[:last_asst_idx]
-        pairs.append({"task_id": _base_task_id(tid), "prompt": prompt, "chosen": chosen_completion,
-                      "rejected": rejected_completion, "real_id": real_id, "fake_id": fake_id,
-                      "source": "swap"})
+        prompt = [{"role": "system", "content": canon}, first_user] + flow[
+            :last_asst_idx
+        ]
+        pairs.append(
+            {
+                "task_id": _base_task_id(tid),
+                "prompt": prompt,
+                "chosen": chosen_completion,
+                "rejected": rejected_completion,
+                "real_id": real_id,
+                "fake_id": fake_id,
+                "source": "swap",
+            }
+        )
         seen_ctx.add(first_user["content"][:200])
 
-    audit.update({
-        "pairs": len(pairs),
-        "distinct_contexts": len(seen_ctx),
-        "placeholder": sum("{custom_tools_section}" in p["prompt"][0]["content"] for p in pairs),
-        "consistent_with_canon": all(sha(p["prompt"][0]["content"]) == sha(canon) for p in pairs),
-    })
+    audit.update(
+        {
+            "pairs": len(pairs),
+            "distinct_contexts": len(seen_ctx),
+            "placeholder": sum(
+                "{custom_tools_section}" in p["prompt"][0]["content"] for p in pairs
+            ),
+            "consistent_with_canon": all(
+                sha(p["prompt"][0]["content"]) == sha(canon) for p in pairs
+            ),
+        }
+    )
     return pairs, audit
 
 
@@ -159,11 +190,17 @@ def main():
     ap.add_argument("--results", default=str(RESULTS))
     ap.add_argument("--raw", default=str(RAW))
     ap.add_argument("--out", default=str(OUT))
-    ap.add_argument("--prefixes", nargs="+", default=["corpus_niah"],
-                    help="raw-file task-id prefixes to include (v0.5 passes "
-                         "'corpus_niah icd10train_niah')")
+    ap.add_argument(
+        "--prefixes",
+        nargs="+",
+        default=["corpus_niah"],
+        help="raw-file task-id prefixes to include (v0.5 passes "
+        "'corpus_niah icd10train_niah')",
+    )
     args = ap.parse_args()
-    pairs, audit = build(Path(args.results), Path(args.raw), prefixes=tuple(args.prefixes))
+    pairs, audit = build(
+        Path(args.results), Path(args.raw), prefixes=tuple(args.prefixes)
+    )
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(pairs, indent=2))
     audit["out"] = args.out

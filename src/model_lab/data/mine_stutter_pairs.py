@@ -13,6 +13,7 @@ and would teach length preference, not stutter discrimination.
         --globs '/tmp/kb-ask-tests/traj/*.jsonl' \
         --out trajectories/orpo/stutter_pairs.json
 """
+
 import argparse
 import glob
 import json
@@ -24,8 +25,19 @@ _STUTTER = re.compile(r"\(\)(?:\(\))+")
 
 _ZEROARG = re.compile(r"\.\w+\(\)")
 # prefer string-ish zero-arg methods so the synthetic stutter matches the real .lower()() failure
-_STRING_METHODS = ("lower", "upper", "strip", "lstrip", "rstrip", "title",
-                   "split", "splitlines", "keys", "values", "items")
+_STRING_METHODS = (
+    "lower",
+    "upper",
+    "strip",
+    "lstrip",
+    "rstrip",
+    "title",
+    "split",
+    "splitlines",
+    "keys",
+    "values",
+    "items",
+)
 
 
 def has_stutter(text: str) -> bool:
@@ -56,11 +68,13 @@ def mine_file(path: str, max_chars: int = 20_000):
             prompt = rec.get("prompt") or []
             if not prompt:
                 continue
-            pairs.append({
-                "prompt": prompt,
-                "chosen": [{"role": "assistant", "content": repaired}],
-                "rejected": [{"role": "assistant", "content": resp}],
-            })
+            pairs.append(
+                {
+                    "prompt": prompt,
+                    "chosen": [{"role": "assistant", "content": repaired}],
+                    "rejected": [{"role": "assistant", "content": resp}],
+                }
+            )
     return pairs
 
 
@@ -83,7 +97,7 @@ def synthesize_stutter(text: str):
         chosen = _ZEROARG.search(text)
     if chosen is None:
         return None
-    return text[:chosen.end()] + "()" + text[chosen.end():]
+    return text[: chosen.end()] + "()" + text[chosen.end() :]
 
 
 def mine_synthetic_candidates(path: str, max_chars: int = 20_000):
@@ -106,11 +120,13 @@ def mine_synthetic_candidates(path: str, max_chars: int = 20_000):
             prompt = rec.get("prompt") or []
             if not prompt:
                 continue
-            out.append({
-                "prompt": prompt,
-                "chosen": [{"role": "assistant", "content": resp}],
-                "rejected": [{"role": "assistant", "content": corrupted}],
-            })
+            out.append(
+                {
+                    "prompt": prompt,
+                    "chosen": [{"role": "assistant", "content": resp}],
+                    "rejected": [{"role": "assistant", "content": corrupted}],
+                }
+            )
     return out
 
 
@@ -181,13 +197,25 @@ def main():
     ap.add_argument("--globs", nargs="+", default=["/tmp/kb-ask-tests/traj/*.jsonl"])
     ap.add_argument("--out", default="trajectories/orpo/stutter_pairs.json")
     ap.add_argument("--max-chars", type=int, default=20_000)
-    ap.add_argument("--synthetic-topup", type=int, default=0,
-                    help="add up to N synthetic minimal-contrast pairs from clean turns (0=off)")
-    ap.add_argument("--max-prompt-chars", type=int, default=0,
-                    help="bound each prompt to ~N chars (system turn + most-recent turns) to fit VRAM (0=off)")
-    ap.add_argument("--max-system-chars", type=int, default=0,
-                    help="cap the first (system) turn to N chars separately - drops the verbose tail of "
-                         "the ~10K-char system floor while keeping its functional head (0=use --max-prompt-chars)")
+    ap.add_argument(
+        "--synthetic-topup",
+        type=int,
+        default=0,
+        help="add up to N synthetic minimal-contrast pairs from clean turns (0=off)",
+    )
+    ap.add_argument(
+        "--max-prompt-chars",
+        type=int,
+        default=0,
+        help="bound each prompt to ~N chars (system turn + most-recent turns) to fit VRAM (0=off)",
+    )
+    ap.add_argument(
+        "--max-system-chars",
+        type=int,
+        default=0,
+        help="cap the first (system) turn to N chars separately - drops the verbose tail of "
+        "the ~10K-char system floor while keeping its functional head (0=use --max-prompt-chars)",
+    )
     args = ap.parse_args()
 
     files = sorted({f for g in args.globs for f in glob.glob(g)})
@@ -208,13 +236,18 @@ def main():
         # gather synthetic candidates per file for round-robin diversity
         per_file = []
         for path in files:
-            cands = [c for c in mine_synthetic_candidates(path, args.max_chars)
-                     if not _has_empty_message(c)]
+            cands = [
+                c
+                for c in mine_synthetic_candidates(path, args.max_chars)
+                if not _has_empty_message(c)
+            ]
             if cands:
                 per_file.append(cands)
         # build dedup key set from real pairs
-        seen = {(json.dumps(p["prompt"], sort_keys=True), p["chosen"][0]["content"])
-                for p in pairs}
+        seen = {
+            (json.dumps(p["prompt"], sort_keys=True), p["chosen"][0]["content"])
+            for p in pairs
+        }
         # round-robin across files until topup target or candidates exhausted
         indices = [0] * len(per_file)
         needed = args.synthetic_topup
@@ -227,7 +260,10 @@ def main():
                 while indices[fi] < len(cands):
                     c = cands[indices[fi]]
                     indices[fi] += 1
-                    key = (json.dumps(c["prompt"], sort_keys=True), c["chosen"][0]["content"])
+                    key = (
+                        json.dumps(c["prompt"], sort_keys=True),
+                        c["chosen"][0]["content"],
+                    )
                     if key not in seen:
                         seen.add(key)
                         pairs.append(c)
@@ -237,16 +273,25 @@ def main():
                         break
 
     if args.max_prompt_chars > 0:
-        pairs = [{**p, "prompt": _trim_prompt(p["prompt"], args.max_prompt_chars, args.max_system_chars)}
-                 for p in pairs]
+        pairs = [
+            {
+                **p,
+                "prompt": _trim_prompt(
+                    p["prompt"], args.max_prompt_chars, args.max_system_chars
+                ),
+            }
+            for p in pairs
+        ]
         pairs = [p for p in pairs if not _has_empty_message(p)]
         pairs = _dedup(pairs)  # trimming may merge previously-distinct contexts
 
     n_ctx = len({json.dumps(p["prompt"], sort_keys=True) for p in pairs})
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     json.dump(pairs, open(args.out, "w"), indent=1)
-    print(f"wrote {len(pairs)} pairs ({n_real} real + {n_syn} synthetic, "
-          f"{n_ctx} distinct prompt contexts) -> {args.out}")
+    print(
+        f"wrote {len(pairs)} pairs ({n_real} real + {n_syn} synthetic, "
+        f"{n_ctx} distinct prompt contexts) -> {args.out}"
+    )
 
 
 if __name__ == "__main__":

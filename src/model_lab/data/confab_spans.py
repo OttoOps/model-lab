@@ -1,5 +1,6 @@
 """Pure text/span helpers for confab-DPO data building. Copied verbatim from
 probe_output_conditioning.py so data scripts import them without probe's torch deps."""
+
 import re
 
 DOCID_RE = re.compile(r"\b\d{2,3}(?:\.\d{1,2})?\b")  # 300.5 / 104 / 002
@@ -27,7 +28,9 @@ def find_char_spans(haystack, needle):
 
 def is_repl_output(msg):
     """A REPL/tool-output turn: user role whose content is program output, not the task."""
-    return msg.get("role") == "user" and msg.get("content", "").lstrip().startswith(REPL_PREFIX)
+    return msg.get("role") == "user" and msg.get("content", "").lstrip().startswith(
+        REPL_PREFIX
+    )
 
 
 def prior_output_text(msgs):

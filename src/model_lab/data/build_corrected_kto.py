@@ -23,6 +23,7 @@ Outputs (CPU-only; no training, no GPU; originals untouched):
 
   python -m model_lab.data.build_corrected_kto
 """
+
 import argparse
 import glob
 import hashlib
@@ -72,22 +73,37 @@ def rewrite_system(example, canon):
     """Return a copy with prompt[0] (system) replaced by canon; everything else identical."""
     msgs = example["prompt"]
     new_prompt = [{"role": "system", "content": canon}] + msgs[1:]
-    return {"prompt": new_prompt, "completion": example["completion"], "label": example["label"]}
+    return {
+        "prompt": new_prompt,
+        "completion": example["completion"],
+        "label": example["label"],
+    }
 
 
 def verify(path, canon):
     rows = [json.loads(l) for l in open(path) if l.strip()]
     ph = sum("{custom_tools_section}" in r["prompt"][0]["content"] for r in rows)
-    nondoc = sum(not ("find(" in r["prompt"][0]["content"] and "docs" in r["prompt"][0]["content"])
-                 for r in rows)
+    nondoc = sum(
+        not (
+            "find(" in r["prompt"][0]["content"] and "docs" in r["prompt"][0]["content"]
+        )
+        for r in rows
+    )
     sys_hashes = {sha(r["prompt"][0]["content"]) for r in rows}
     des = sum(1 for r in rows if r["label"])
     und = len(rows) - des
-    ok = (ph == 0 and nondoc == 0 and sys_hashes == {sha(canon)})
-    return {"path": str(path), "rows": len(rows), "placeholder": ph, "missing_tooldoc": nondoc,
-            "distinct_system_hashes": sorted(sys_hashes), "desirable": des, "undesirable": und,
-            "rec_desirable_weight": round(und / des, 2) if des else None,
-            "consistent_with_canon": ok}
+    ok = ph == 0 and nondoc == 0 and sys_hashes == {sha(canon)}
+    return {
+        "path": str(path),
+        "rows": len(rows),
+        "placeholder": ph,
+        "missing_tooldoc": nondoc,
+        "distinct_system_hashes": sorted(sys_hashes),
+        "desirable": des,
+        "undesirable": und,
+        "rec_desirable_weight": round(und / des, 2) if des else None,
+        "consistent_with_canon": ok,
+    }
 
 
 def main():
@@ -95,15 +111,19 @@ def main():
     ap.add_argument("--log", default="/tmp/build_corrected_kto.log")
     args = ap.parse_args()
     log = open(args.log, "a")
+
     def say(m):
-        print(m, flush=True); log.write(m + "\n"); log.flush()
+        print(m, flush=True)
+        log.write(m + "\n")
+        log.flush()
 
     assert_heldout()  # originals still disjoint from current eval
     canon = canonical_system()
 
     orig = [json.loads(l) for l in open(ORIG) if l.strip()]
-    assert all(len(e["prompt"]) == 2 and e["prompt"][0]["role"] == "system" for e in orig), \
-        "unexpected original prompt structure (expected [system, first_user])"
+    assert all(
+        len(e["prompt"]) == 2 and e["prompt"][0]["role"] == "system" for e in orig
+    ), "unexpected original prompt structure (expected [system, first_user])"
     corrected_218 = [rewrite_system(e, canon) for e in orig]
     with open(OUT_218, "w") as fh:
         for e in corrected_218:
@@ -111,7 +131,7 @@ def main():
 
     # mined 75 = b2 file minus the original 218; normalise their system to canon too
     b2 = [json.loads(l) for l in open(B2) if l.strip()]
-    mined = [rewrite_system(e, canon) for e in b2[len(orig):]]
+    mined = [rewrite_system(e, canon) for e in b2[len(orig) :]]
     corrected_293 = corrected_218 + mined
     with open(OUT_293, "w") as fh:
         for e in corrected_293:

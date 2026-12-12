@@ -16,6 +16,7 @@ build_corrected_kto.canonical_system (sha 50cc142d50d6, len 13384, documents the
   python -m model_lab.data.build_corrected_dpo
   # -> trajectories/sft/dpo_pairs_corpus_fixed.json
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -40,15 +41,21 @@ def rewrite_system(pair, canon):
 
 def verify(pairs, canon):
     ph = sum("{custom_tools_section}" in p["prompt"][0]["content"] for p in pairs)
-    nondoc = sum(not ("find(" in p["prompt"][0]["content"] and "docs" in p["prompt"][0]["content"])
-                 for p in pairs)
+    nondoc = sum(
+        not (
+            "find(" in p["prompt"][0]["content"] and "docs" in p["prompt"][0]["content"]
+        )
+        for p in pairs
+    )
     sys_hashes = {sha(p["prompt"][0]["content"]) for p in pairs}
     return {
         "pairs": len(pairs),
         "placeholder": ph,
         "missing_tooldoc": nondoc,
         "distinct_system_hashes": sorted(sys_hashes),
-        "consistent_with_canon": (ph == 0 and nondoc == 0 and sys_hashes == {sha(canon)}),
+        "consistent_with_canon": (
+            ph == 0 and nondoc == 0 and sys_hashes == {sha(canon)}
+        ),
     }
 
 
@@ -60,8 +67,9 @@ def main():
 
     canon = canonical_system()
     orig = json.load(open(args.orig))
-    assert all(len(p["prompt"]) == 2 and p["prompt"][0]["role"] == "system" for p in orig), \
-        "unexpected DPO prompt structure (expected [system, first_user])"
+    assert all(
+        len(p["prompt"]) == 2 and p["prompt"][0]["role"] == "system" for p in orig
+    ), "unexpected DPO prompt structure (expected [system, first_user])"
     corrected = [rewrite_system(p, canon) for p in orig]
     Path(args.out).write_text(json.dumps(corrected, indent=2))
 
