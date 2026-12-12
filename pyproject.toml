@@ -1057,11 +1057,29 @@ ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = [
+    "accelerate.*",
+    "bitsandbytes.*",
+    "compressed_tensors.*",
+    "datasets.*",
     "evalscope.*",
     "evaluation_lib",
+    "huggingface_hub.*",
+    "liger_kernel.*",
+    "llmcompressor.*",
     "lm_eval.*",
+    "matplotlib.*",
+    "peft.*",
     "pyarrow.*",
+    "qwen3_moe_fused.*",
+    "reap.*",
+    "safetensors.*",
+    "soundfile",
     "tiktoken",
     "tokenizers",
+    "torch.*",
+    "torchaudio.*",
+    "transformers.*",
+    "trl.*",
+    "voxcpm.*",
 ]
 ignore_missing_imports = true
