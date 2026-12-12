@@ -4,25 +4,26 @@ import argparse
 import json
 import random
 import re
+from typing import Any, cast
 
 _ID = re.compile(r"\[\s*(\d{2,3}(?:\.\d+)?)\s*\]")
 
 
-def is_hard_positive(rec: dict) -> bool:
-    return rec["prompt"].count("REPL output:") >= 3
+def is_hard_positive(rec: dict[str, Any]) -> bool:
+    return cast(str, rec["prompt"]).count("REPL output:") >= 3
 
 
-def is_id_fidelity(rec: dict) -> bool:
+def is_id_fidelity(rec: dict[str, Any]) -> bool:
     ids = _ID.findall(rec["completion"])
     return bool(ids) and all(i in rec["prompt"] for i in ids)
 
 
 def mix(
-    new: list[dict],
-    anchor: list[dict],
+    new: list[dict[str, Any]],
+    anchor: list[dict[str, Any]],
     replay_frac: float,
     seed: int,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     rng = random.Random(seed)
     n_replay = round(len(new) * replay_frac / (1 - replay_frac))
     hard = [r for r in anchor if is_hard_positive(r)]
@@ -51,7 +52,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=505)
     args = ap.parse_args()
 
-    def load(p: str) -> list[dict]:
+    def load(p: str) -> list[dict[str, Any]]:
         with open(p) as f:
             return [json.loads(line) for line in f]
 

@@ -17,6 +17,7 @@ max_length>=6656).
 import argparse
 import json
 import re
+from typing import Any
 
 _BRK = re.compile(r"\s?\[\d{3}\]")  # bracket + optional leading space
 _READY = 'answer["ready"] = True'
@@ -30,16 +31,18 @@ _READY = 'answer["ready"] = True'
 MAX_TOK = 5120
 
 
-def comp(r):
+def comp(r: dict[str, Any]) -> str:
     return r.get("completion") or r.get("response") or ""
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     rows = [json.loads(line) for line in open(args.src)]  # noqa: SIM115  # close errors stay non-fatal until #7
+    pairs: list[dict[str, str]]
+    seen: set[tuple[str, str]]
     pairs, seen = [], set()
     n_cited = n_dropped = 0
     for r in rows:

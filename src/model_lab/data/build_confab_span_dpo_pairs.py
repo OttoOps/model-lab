@@ -13,7 +13,9 @@ confabulated id span.
 import argparse
 import copy
 import json
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from model_lab.data.confab_spans import DOCID_RE, is_repl_output, prior_output_text
 
@@ -33,12 +35,14 @@ OUT = ROOT / "trajectories" / "sft" / "dpo_pairs_confab_span_fixed.json"
 GROUNDED = "grounded_correct"
 
 
-def grounded_id_in(assistant_turns, output_text):
+def grounded_id_in(
+    assistant_turns: list[dict[str, Any]], output_text: str
+) -> str | None:
     """The doc-id asserted in the LAST assistant turn that also appears in output_text
     (extractive/grounded). None if no asserted id is grounded."""
     if not assistant_turns:
         return None
-    final = assistant_turns[-1]["content"]
+    final: str = assistant_turns[-1]["content"]
     for m in DOCID_RE.finditer(final):
         tok = m.group(0)
         if tok in output_text:
@@ -46,7 +50,7 @@ def grounded_id_in(assistant_turns, output_text):
     return None
 
 
-def absent_docid(real_id, forbidden_text):
+def absent_docid(real_id: str, forbidden_text: str) -> str:
     """A DOCID_RE-valid id != real_id and absent from forbidden_text. Deterministic:
     walk candidates in a fixed order (preserve the '.' shape so it stays plausible), and
     preserve real_id's whole-part digit length so digit-count isn't a confab
@@ -66,7 +70,9 @@ def absent_docid(real_id, forbidden_text):
     raise ValueError(f"no absent doc-id found for {real_id!r}")
 
 
-def swap_final_id(assistant_turns, real_id, fake_id):
+def swap_final_id(
+    assistant_turns: list[dict[str, Any]], real_id: str, fake_id: str
+) -> list[dict[str, Any]]:
     """Copy of the turns with real_id -> fake_id in the LAST turn only. Replaces only
     occurrences that are FULL DOCID_RE tokens exactly equal to real_id, so it never
     corrupts embedded digit runs (e.g. "51046") or longer ids that merely contain
@@ -79,7 +85,9 @@ def swap_final_id(assistant_turns, real_id, fake_id):
     return out
 
 
-def build(results_path, raw_dir, prefixes=("corpus_niah",)):
+def build(
+    results_path: Path, raw_dir: Path, prefixes: Iterable[str] = ("corpus_niah",)
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Assemble minimal swap-id DPO pairs from grounded-correct trajectories.
 
     Grounding-in-prompt construction: `trajectory_to_turns` repeats [system,
@@ -105,13 +113,15 @@ def build(results_path, raw_dir, prefixes=("corpus_niah",)):
         for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
         if r.get("task_id") and r.get("outcome")
     }
-    file_by_tid = {}
+    file_by_tid: dict[str, Path] = {}
     for prefix in prefixes:
         for f in sorted(Path(raw_dir).glob(f"{prefix}_*.jsonl")):
             file_by_tid.setdefault(extract_task_id(f.name), f)
 
+    seen_ctx: set[str]
+    pairs: list[dict[str, Any]]
     seen_ctx, pairs = set(), []
-    audit = {
+    audit: dict[str, Any] = {
         "dropped_non_extractive": 0,
         "dropped_no_absent": 0,
         "dropped_missing_file": 0,
@@ -188,7 +198,7 @@ def build(results_path, raw_dir, prefixes=("corpus_niah",)):
     return pairs, audit
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default=str(RESULTS))
     ap.add_argument("--raw", default=str(RAW))

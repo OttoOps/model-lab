@@ -17,6 +17,7 @@ for the pattern rationale.
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from model_lab.data.build_v13_sft_data import (
     _ID_PATTERNS,
@@ -25,7 +26,7 @@ from model_lab.data.build_v13_sft_data import (
 )
 
 
-def shuffle_example(ex: dict, seed: int) -> dict:
+def shuffle_example(ex: dict[str, Any], seed: int) -> dict[str, Any]:
     """Return a copy of ex with a per-example id-remap applied to every
     conversations.value."""
     joined = "\n".join(t.get("value", "") for t in ex["conversations"])
@@ -40,7 +41,9 @@ def shuffle_example(ex: dict, seed: int) -> dict:
     return {"conversations": out}
 
 
-def build(src: list, variants: int = 2, seed: int = 0) -> tuple[list, dict]:
+def build(
+    src: list[dict[str, Any]], variants: int = 2, seed: int = 0
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
     out, leak = [], 0
     for i, ex in enumerate(src):
         joined = "\n".join(t.get("value", "") for t in ex["conversations"])
