@@ -36,7 +36,8 @@ def main() -> None:
     index_path = out / "index.jsonl"
     done = set()
     if index_path.exists():
-        done = {json.loads(line)["ask_idx"] for line in open(index_path)}  # noqa: SIM115  # see #4
+        with open(index_path) as f:
+            done = {json.loads(line)["ask_idx"] for line in f}
 
     asks = json.loads(Path(args.asks).read_text())
     for i, a in enumerate(asks):

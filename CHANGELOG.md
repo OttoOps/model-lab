@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `model_lab.merge.extract_text_tower`, `model_lab.merge.quant_w4a16_ct`,
+  `model_lab.ops.vram_probe_unified`, `model_lab.opsd.gen_traj`,
+  `model_lab.opsd.killtest` and `model_lab.tasks.augment_tasks` now fail when
+  closing a JSON file fails, such as `ENOSPC` on a full disk. Before, they
+  printed an ignored-exception warning and carried on, so
+  `extract_text_tower` could exit 0 with a truncated `config.json` and
+  `augment_tasks` with a truncated task file.
+
 ## [0.1.1] - 2026-12-10
 
 ### Fixed

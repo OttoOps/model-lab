@@ -49,7 +49,10 @@ def main() -> None:
         if stem not in want:
             continue
         path = TASKS_DIR / f"{stem}.json"
-        existing = json.load(open(path)) if path.exists() else []  # noqa: SIM115  # see #4
+        existing = []
+        if path.exists():
+            with open(path) as f:
+                existing = json.load(f)
         have = len(existing)
         need = args.goal - have
         if need <= 0:
@@ -59,7 +62,8 @@ def main() -> None:
         for k, t in enumerate(new):  # continue ids after the existing ones
             t["id"] = f"{prefix}_{have + k:03d}"
         existing.extend(new)
-        json.dump(existing, open(path, "w"), indent=2)  # noqa: SIM115  # see #4
+        with open(path, "w") as f:
+            json.dump(existing, f, indent=2)
         print(
             f"{stem}: {have} -> {len(existing)} (+{need}, "
             f"new ids {prefix}_{have:03d}..{have + need - 1:03d})"

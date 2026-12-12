@@ -64,8 +64,9 @@ def _remap(key: str) -> str | None:
 def _shard_files(src: Path) -> list[Path]:
     idx = src / "model.safetensors.index.json"
     if idx.exists():
-        files = sorted({src / f for f in json.load(open(idx))["weight_map"].values()})  # noqa: SIM115  # see #4
-        return files
+        with open(idx) as index_in:
+            weight_map = json.load(index_in)["weight_map"]
+        return sorted({src / name for name in weight_map.values()})
     return [src / "model.safetensors"]
 
 
@@ -73,7 +74,8 @@ def extract(src: Path, dst: Path) -> None:
     dst.mkdir(parents=True, exist_ok=True)
 
     # config: promote text_config, relabel arch
-    cfg = json.load(open(src / "config.json"))  # noqa: SIM115  # see #4
+    with open(src / "config.json") as cfg_in:
+        cfg = json.load(cfg_in)
     tc = cfg.get("text_config")
     if tc is None:
         raise SystemExit(
@@ -89,7 +91,8 @@ def extract(src: Path, dst: Path) -> None:
     dropped = strip_null_moe_keys(tc)
     if dropped:
         print(f"  stripped null MoE keys: {', '.join(dropped)}")
-    json.dump(tc, open(dst / "config.json", "w"), indent=2)  # noqa: SIM115  # see #4
+    with open(dst / "config.json", "w") as cfg_out:
+        json.dump(tc, cfg_out, indent=2)
 
     # weights: stream shards, remap, repack into ~5GB shards
     weight_map: dict[str, str]
@@ -133,11 +136,12 @@ def extract(src: Path, dst: Path) -> None:
             (dst / old).rename(dst / new)
         rename[old] = new
     weight_map = {k: rename[v] for k, v in weight_map.items()}
-    json.dump(
-        {"metadata": {"format": "pt"}, "weight_map": weight_map},
-        open(dst / "model.safetensors.index.json", "w"),  # noqa: SIM115  # see #4
-        indent=2,
-    )
+    with open(dst / "model.safetensors.index.json", "w") as index_out:
+        json.dump(
+            {"metadata": {"format": "pt"}, "weight_map": weight_map},
+            index_out,
+            indent=2,
+        )
 
     for fn in _COPY_FILES:
         if (src / fn).exists():
