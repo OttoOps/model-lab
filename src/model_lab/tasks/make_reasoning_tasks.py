@@ -15,6 +15,7 @@ Task types:
 import json
 import random
 from pathlib import Path
+from typing import Any
 
 TASKS_DIR = Path("tasks")
 
@@ -115,7 +116,7 @@ def pad_with_noise(text: str, noise_lines: int = 5) -> str:
     return text + "\n" + "\n".join(noise)
 
 
-def make_sentiment_tasks(count: int = 15) -> list[dict]:
+def make_sentiment_tasks(count: int = 15) -> list[dict[str, str]]:
     """
     Lots of reviews for a product, padded with noise. Model must read
     chunks via sub-calls to determine overall sentiment - can't regex this.
@@ -243,7 +244,7 @@ POLICY_RULES = [
 ]
 
 
-def make_policy_tasks(count: int = 10) -> list[dict]:
+def make_policy_tasks(count: int = 10) -> list[dict[str, Any]]:
     """
     Rules in one part of the document, scenarios in another, separated by noise.
     Model must read rules via sub-call, then read scenario via sub-call, then reason.
@@ -315,7 +316,7 @@ in Section 3.{i + 1} above.
     return tasks
 
 
-def make_contradiction_tasks(count: int = 10) -> list[dict]:
+def make_contradiction_tasks(count: int = 10) -> list[dict[str, str]]:
     """
     Document with statements that contradict each other, separated by noise.
     Model must find and compare statements via sub-calls.
@@ -414,7 +415,7 @@ def make_contradiction_tasks(count: int = 10) -> list[dict]:
     return tasks
 
 
-def main():
+def main() -> None:
     TASKS_DIR.mkdir(parents=True, exist_ok=True)
 
     sentiment = make_sentiment_tasks(count=15)

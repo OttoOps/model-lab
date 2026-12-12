@@ -19,7 +19,9 @@ Scored by corpus_niah.score_outcome (3-way + grounding flag), not grading.py alo
 import json
 import random
 import zlib
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 TASKS_DIR = Path("tasks")
 EVAL_TASKS_DIR = Path("eval_tasks")
@@ -172,7 +174,7 @@ def _build_codeset(
     return rows, pairs
 
 
-def _split(rows: list[str], n_parts: int) -> list[list[str]]:
+def _split[T](rows: list[T], n_parts: int) -> list[list[T]]:
     """Split row list into n_parts contiguous chunks (>=1 row each where possible)."""
     n_parts = max(1, min(n_parts, len(rows)))
     size = len(rows) // n_parts
@@ -186,7 +188,7 @@ def _split(rows: list[str], n_parts: int) -> list[list[str]]:
 
 def _assemble(
     rng: random.Random,
-    records: list[dict],
+    records: list[dict[str, Any]],
     *,
     task_id: str,
     title: str,
@@ -195,7 +197,7 @@ def _assemble(
     answer_name: str,
     n_parts: int,
     n_filler: int,
-) -> dict:
+) -> dict[str, Any]:
     """Shared corpus assembly: split records into dotted parts with NON-INDICATIVE
     summaries, plant the needle in a middle part, add filler decoys, and pose the
     withheld-pairing query. `records` are {code, label, row}; `row` is the rendered
@@ -267,7 +269,7 @@ def make_corpus_niah(
     n_filler: int = 8,
     n_rows: int = 900,
     n_parts: int = 12,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Synthetic bulk: a synthetic code whose synthetic LABEL lives in one part of a
     split code-set doc, queried with the pairing withheld."""
     rng = random.Random(seed)
@@ -306,7 +308,7 @@ def make_corpus_niah_from_pool(
     n_rows: int = 900,
     n_parts: int = 12,
     n_filler: int = 8,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Real-slice bulk: build corpora from a pool of REAL (code, label) pairs (e.g.
     ICD-10-CM). Per task, sample n_rows distinct pairs into a split code set and plant
     one as the withheld-pairing needle. Same corpus structure as the synthetic path,
@@ -338,7 +340,7 @@ def make_corpus_niah_from_pool(
     return tasks
 
 
-def _pick_col(cols, candidates) -> str | None:
+def _pick_col(cols: Iterable[str], candidates: Iterable[str]) -> str | None:
     """Case-insensitive first-match of candidate column names against actual columns.
     The live HF set ships capitalized 'Code'/'Description', so a lowercase-only match
     misses them; candidate order is the tie-break (first listed wins)."""
@@ -353,8 +355,14 @@ def load_icd10_pairs(
     dataset: str = "Neural-Nook/icd10-codes-data",
     *,
     split: str = "train",
-    code_cols=("code", "icd10_code", "icd_code"),
-    label_cols=("description", "long_description", "desc", "name", "title"),
+    code_cols: Iterable[str] = ("code", "icd10_code", "icd_code"),
+    label_cols: Iterable[str] = (
+        "description",
+        "long_description",
+        "desc",
+        "name",
+        "title",
+    ),
     limit: int | None = None,
 ) -> list[tuple[str, str]]:
     """Load (code, label) pairs from a public ICD-10-CM HF dataset (public domain).
@@ -380,7 +388,7 @@ def load_icd10_pairs(
     return out
 
 
-def eval_needle_codes(paths) -> set[str]:
+def eval_needle_codes(paths: Iterable[str | Path]) -> set[str]:
     """Needle codes of existing eval sets (for train-slice exclusion). Fails loud on a
     missing file: silent skip would quietly break needle-disjointness."""
     codes = set()
@@ -390,11 +398,13 @@ def eval_needle_codes(paths) -> set[str]:
     return codes
 
 
-def exclude_codes(pool, codes: set[str]):
+def exclude_codes(
+    pool: Iterable[tuple[str, str]], codes: set[str]
+) -> list[tuple[str, str]]:
     return [(c, label) for c, label in pool if c not in codes]
 
 
-def _write(out_dir: Path, name: str, tasks: list[dict]) -> None:
+def _write(out_dir: Path, name: str, tasks: list[dict[str, Any]]) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{name}.json"
     with open(path, "w") as f:

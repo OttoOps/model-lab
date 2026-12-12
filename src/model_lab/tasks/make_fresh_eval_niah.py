@@ -14,6 +14,7 @@ Run:  .venv/bin/python -m model_lab.tasks.make_fresh_eval_niah --count 200
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from model_lab.tasks.make_corpus_niah_tasks import (
     EVAL_TASKS_DIR,
@@ -40,7 +41,7 @@ def _load_excluded() -> set[str]:
 
 def main(count: int, seed: int, out_name: str) -> None:
     excluded = _load_excluded()
-    kept: list[dict] = []
+    kept: list[dict[str, Any]] = []
     attempt_seed = seed
     # Generate in buffered batches and drop any task whose needle collides with the
     # excluded set, until we have `count` clean tasks. Collisions are near-zero, so

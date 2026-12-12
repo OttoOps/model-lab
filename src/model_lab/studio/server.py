@@ -5,6 +5,7 @@ import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import editor, records
@@ -201,7 +202,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(self._fresh_stats(p))
 
     def _tree(self) -> dict[str, object]:
-        files = []
+        files: list[dict[str, Any]] = []
         for dirpath, dirnames, filenames in os.walk(self.root):
             dirnames.sort()
             for name in sorted(filenames):

@@ -16,6 +16,7 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -35,7 +36,7 @@ def expand(p: str) -> Path:
     return Path(os.path.expanduser(p))
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
     ap.add_argument("version")
@@ -118,7 +119,7 @@ def main():
                         )
         else:
             size = None
-        pkg = {
+        pkg: dict[str, Any] = {
             "SPDXID": f"SPDXRef-artifact-{key}",
             "name": f"{a.model}-{a.version}:{key}",
             "primaryPackagePurpose": "AI",
