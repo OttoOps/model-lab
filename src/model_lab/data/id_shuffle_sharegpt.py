@@ -13,6 +13,7 @@ training. Bracket / quoted / Doc-prefixed forms are the id-bearing contexts; bar
 prose numbers (quantities like `15 sessions`) are untouched. See build_v13_sft_data
 for the pattern rationale.
 """
+
 import argparse
 import json
 import random
@@ -20,7 +21,11 @@ import re
 import sys
 from pathlib import Path
 
-from model_lab.data.build_v13_sft_data import _ID_PATTERNS, build_id_remap, apply_id_remap
+from model_lab.data.build_v13_sft_data import (
+    _ID_PATTERNS,
+    build_id_remap,
+    apply_id_remap,
+)
 
 
 def shuffle_example(ex: dict, seed: int) -> dict:
@@ -61,7 +66,9 @@ def build(src: list, variants: int = 2, seed: int = 0) -> tuple[list, dict]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default="trajectories/sft/training_data_sharegpt.json")
-    ap.add_argument("--out", default="trajectories/sft/training_data_sharegpt_shuffled.json")
+    ap.add_argument(
+        "--out", default="trajectories/sft/training_data_sharegpt_shuffled.json"
+    )
     ap.add_argument("--variants", type=int, default=2)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()

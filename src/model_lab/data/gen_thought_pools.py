@@ -11,6 +11,7 @@ so the downstream span-diversity gate always has enough variants.
 Reads/writes trajectories/variant_pools_v7.json IN PLACE (code pools already
 written by the variant-pool generator). Idempotent: re-running tops up to target.
 """
+
 import json
 import sys
 import urllib.request
@@ -25,15 +26,21 @@ TARGETS = {"THOUGHT_STEP0": 64, "THOUGHT_STEP1": 64, "THOUGHT_STEP2": 64}
 REQUIRED = {"THOUGHT_STEP1": ["{n}", "{ids}"]}
 
 MEANING = {
-    "THOUGHT_STEP0": ("the context is a librarian briefing above a document catalog, and the "
-                      "prescribed first move is a plain keyword triage of the manifest (read at "
-                      "most 8 docs) before any map-reduce"),
-    "THOUGHT_STEP1": ("triage left {n} candidate docs ({ids}), and the briefing's map step is ONE "
-                      "llm_query_batched call with one quoted-bullets extraction prompt per doc, "
-                      "capped at 300 words, after which the notes are read"),
-    "THOUGHT_STEP2": ("the extraction notes fully cover the question, so no more searching is "
-                      "needed; the reduce step synthesizes the final answer citing doc ids in "
-                      "square brackets and marks the answer ready"),
+    "THOUGHT_STEP0": (
+        "the context is a librarian briefing above a document catalog, and the "
+        "prescribed first move is a plain keyword triage of the manifest (read at "
+        "most 8 docs) before any map-reduce"
+    ),
+    "THOUGHT_STEP1": (
+        "triage left {n} candidate docs ({ids}), and the briefing's map step is ONE "
+        "llm_query_batched call with one quoted-bullets extraction prompt per doc, "
+        "capped at 300 words, after which the notes are read"
+    ),
+    "THOUGHT_STEP2": (
+        "the extraction notes fully cover the question, so no more searching is "
+        "needed; the reduce step synthesizes the final answer citing doc ids in "
+        "square brackets and marks the answer ready"
+    ),
 }
 
 FALLBACK = {
@@ -85,8 +92,12 @@ def valid(cand, pool_name, existing_keys):
 
 def ask_teacher(pool_name, existing, k):
     req = REQUIRED.get(pool_name, [])
-    ph_rule = (f" Keep the literal tokens {' and '.join(req)} exactly as written (they are filled "
-               f"in later) and put them where the count and id-list belong." if req else "")
+    ph_rule = (
+        f" Keep the literal tokens {' and '.join(req)} exactly as written (they are filled "
+        f"in later) and put them where the count and id-list belong."
+        if req
+        else ""
+    )
     examples = "\n".join(f"- {e}" for e in existing[:8])
     user = (
         f"These reasoning sentences all express the SAME idea: {MEANING[pool_name]}.\n\n"
@@ -96,15 +107,21 @@ def ask_teacher(pool_name, existing, k):
         f"- Same meaning, clearly different wording; do not reuse any 6-word span from the examples.{ph_rule}\n"
         f"- Output ONLY the new paraphrases, one per line, and nothing else."
     )
-    body = json.dumps({
-        "model": TEACHER,
-        "messages": [{"role": "user", "content": user}],
-        "temperature": 0.7, "top_p": 0.95, "max_tokens": 1200,
-        # gemma-4-26b is a thinking model; disable thinking so paraphrases land in
-        # content (not reasoning_content) - the no-think sub-call fix.
-        "chat_template_kwargs": {"enable_thinking": False},
-    }).encode()
-    r = urllib.request.Request(ENDPOINT, data=body, headers={"Content-Type": "application/json"})
+    body = json.dumps(
+        {
+            "model": TEACHER,
+            "messages": [{"role": "user", "content": user}],
+            "temperature": 0.7,
+            "top_p": 0.95,
+            "max_tokens": 1200,
+            # gemma-4-26b is a thinking model; disable thinking so paraphrases land in
+            # content (not reasoning_content) - the no-think sub-call fix.
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+    ).encode()
+    r = urllib.request.Request(
+        ENDPOINT, data=body, headers={"Content-Type": "application/json"}
+    )
     with urllib.request.urlopen(r, timeout=240) as resp:
         out = json.load(resp)
     text = out["choices"][0]["message"]["content"]
@@ -144,7 +161,9 @@ def main():
                 else:
                     failed_attempts += 1
             except Exception as e:
-                print(f"  [{name}] teacher chunk error/offline ({e!r})", file=sys.stderr)
+                print(
+                    f"  [{name}] teacher chunk error/offline ({e!r})", file=sys.stderr
+                )
                 failed_attempts += 1
                 if "Connection refused" in str(e) or "HTTP Error" in str(e):
                     break
@@ -158,12 +177,14 @@ def main():
                 keys.add(line_key(c))
         pools[name] = pool
         status = "OK" if len(pool) >= target else "SHORT"
-        print(f"  {name:16s} -> {len(pool)}/{target} [{status}] (source: {src})", file=sys.stderr)
+        print(
+            f"  {name:16s} -> {len(pool)}/{target} [{status}] (source: {src})",
+            file=sys.stderr,
+        )
         src = "seeds"
     data["version"] = "v7"
     OUT.write_text(json.dumps(data, indent=2))
     print(f"[thoughts] updated {OUT}", file=sys.stderr)
-
 
 
 if __name__ == "__main__":

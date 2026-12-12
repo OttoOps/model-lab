@@ -6,6 +6,7 @@ grad-accum window sees both populations.
 
     .venv/bin/python -m model_lab.data.build_v05_dataset
 """
+
 import argparse
 import json
 import random
@@ -26,15 +27,23 @@ def combine(swap_pairs, engagement_pairs, cap_ratio=1.0, seed=71):
             combined.append(swap_pairs[i])
         if i < len(eng):
             combined.append(eng[i])
-    audit = {"swap": len(swap_pairs), "engagement": len(eng),
-             "engagement_dropped_by_cap": dropped, "total": len(combined)}
+    audit = {
+        "swap": len(swap_pairs),
+        "engagement": len(eng),
+        "engagement_dropped_by_cap": dropped,
+        "total": len(combined),
+    }
     return combined, audit
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--swap", default=str(ROOT / "trajectories/sft/dpo_pairs_confab_span_v05.json"))
-    ap.add_argument("--engagement", default=str(ROOT / "trajectories/sft/dpo_pairs_engagement.json"))
+    ap.add_argument(
+        "--swap", default=str(ROOT / "trajectories/sft/dpo_pairs_confab_span_v05.json")
+    )
+    ap.add_argument(
+        "--engagement", default=str(ROOT / "trajectories/sft/dpo_pairs_engagement.json")
+    )
     ap.add_argument("--out", default=str(ROOT / "trajectories/sft/dpo_pairs_v05.json"))
     ap.add_argument("--cap-ratio", type=float, default=1.0)
     args = ap.parse_args()

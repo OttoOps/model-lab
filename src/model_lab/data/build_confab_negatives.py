@@ -86,13 +86,16 @@ OUTPUT (no GPU; CPU-only mining)
   python -m model_lab.data.build_confab_negatives                 # default --source eval
   python -m model_lab.data.build_confab_negatives --source raw    # strict held-out
 """
+
 import argparse
 import json
 import re
 from pathlib import Path
 
 from model_lab.experiments.probe_output_conditioning import (  # noqa: E402  (no torch at import time)
-    assert_heldout, is_repl_output, CODE_RE,
+    assert_heldout,
+    is_repl_output,
+    CODE_RE,
 )
 
 ROOT = Path.cwd()
@@ -119,7 +122,7 @@ def out_portion(msg):
     TYPED last turn is not miscounted as 'seen in output')."""
     c = msg["content"]
     i = c.rfind("```")
-    return c[i + 3:] if i >= 0 else ""
+    return c[i + 3 :] if i >= 0 else ""
 
 
 def prior_output(prompt_msgs):
@@ -148,7 +151,11 @@ def mine_file(path, eval_codes, want_labels):
     """Yield (example, code, kind) for qualifying turns in one transcript.
     want_labels: subset of {'confab','ground'} to emit."""
     lines = [json.loads(l) for l in open(path) if l.strip()]
-    its = [l for l in lines if l.get("type") == "iteration" and isinstance(l.get("prompt"), list)]
+    its = [
+        l
+        for l in lines
+        if l.get("type") == "iteration" and isinstance(l.get("prompt"), list)
+    ]
     if not its:
         return
     code_m = CODE_RE.search(" ".join(m["content"] for m in its[0]["prompt"]))
@@ -171,7 +178,11 @@ def mine_file(path, eval_codes, want_labels):
 def dedupe(examples):
     seen, out = set(), []
     for ex in examples:
-        key = (json.dumps(ex["prompt"], sort_keys=True), ex["completion"][0]["content"], ex["label"])
+        key = (
+            json.dumps(ex["prompt"], sort_keys=True),
+            ex["completion"][0]["content"],
+            ex["label"],
+        )
         if key in seen:
             continue
         seen.add(key)
@@ -183,15 +194,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", choices=["eval", "raw", "both"], default="eval")
     ap.add_argument("--out", default=str(OUT))
-    ap.add_argument("--max-desirable", type=int, default=0,
-                    help="cap mined desirables to rebalance (0 = keep all)")
+    ap.add_argument(
+        "--max-desirable",
+        type=int,
+        default=0,
+        help="cap mined desirables to rebalance (0 = keep all)",
+    )
     ap.add_argument("--log", default="/tmp/build_confab_negatives.log")
     args = ap.parse_args()
     log = open(args.log, "a")
-    def say(m):
-        print(m, flush=True); log.write(m + "\n"); log.flush()
 
-    by_code = assert_heldout()          # confirms ORIGINAL 218 train vs current eval disjoint
+    def say(m):
+        print(m, flush=True)
+        log.write(m + "\n")
+        log.flush()
+
+    by_code = assert_heldout()  # confirms ORIGINAL 218 train vs current eval disjoint
     eval_codes = set(by_code.keys())
 
     globs = []
@@ -201,6 +219,7 @@ def main():
         globs += [RAW_GLOB]
 
     import glob as _glob
+
     files = sorted({Path(p) for g in globs for p in _glob.glob(str(ROOT / g))})
 
     confab, ground = [], []
@@ -227,7 +246,7 @@ def main():
             fh.write(json.dumps(e) + "\n")
     json.dump(sorted(burned), open(BURNED, "w"), indent=1)
     with open(SAMPLE, "w") as fh:
-        for e in (confab[:10] + ground[:6]):
+        for e in confab[:10] + ground[:6]:
             fh.write(json.dumps(e) + "\n")
 
     n_des = o_des + len(ground)
@@ -235,15 +254,21 @@ def main():
     rec_w = round(n_und / n_des, 2) if n_des else None
     say("================ B2 MINING ================")
     say(f"source={args.source}  files_scanned={len(files)}")
-    say(f"mined confab (undesirable) = {len(confab)}   mined grounding (desirable) = {len(ground)}")
+    say(
+        f"mined confab (undesirable) = {len(confab)}   mined grounding (desirable) = {len(ground)}"
+    )
     say(f"original: desirable={o_des} undesirable={o_und} (total {len(orig)})")
-    say(f"AUGMENTED: desirable={n_des} undesirable={n_und} (total {len(augmented)})  "
-        f"ratio des:und={round(n_des / n_und, 2) if n_und else None}")
+    say(
+        f"AUGMENTED: desirable={n_des} undesirable={n_und} (total {len(augmented)})  "
+        f"ratio des:und={round(n_des / n_und, 2) if n_und else None}"
+    )
     say(f"recommended --desirable-weight for ~1:1 = {rec_w}   (was 2.52 on the 218)")
     say(f"burned eval codes (exclude from the NEW eval): {len(burned)} -> {BURNED}")
     if args.source in ("eval", "both"):
-        say("HELD-OUT NOTE: --source eval puts current-eval codes into training PROMPTS; "
-            "VALIDATE B2 on a freshly generated eval (new codes), NOT the old n=60 sweep.")
+        say(
+            "HELD-OUT NOTE: --source eval puts current-eval codes into training PROMPTS; "
+            "VALIDATE B2 on a freshly generated eval (new codes), NOT the old n=60 sweep."
+        )
     say(f"wrote {args.out}  (+ sample {SAMPLE})")
 
 

@@ -50,6 +50,7 @@ def main() -> None:
     ap.add_argument("--anchor-all", action="store_true")
     ap.add_argument("--seed", type=int, default=505)
     args = ap.parse_args()
+
     def load(p: str) -> list[dict]:
         with open(p) as f:
             return [json.loads(l) for l in f]
@@ -73,8 +74,8 @@ def main() -> None:
             f.write(json.dumps(r) + "\n")
     lens = sorted(len(r["prompt"]) + len(r["completion"]) for r in blend)
     print(
-        f"blend {len(blend)} (new {len(new)}, replay {len(blend)-len(new)}) "
-        f"chars p50 {lens[len(lens)//2]} p95 {lens[int(len(lens)*0.95)]} "
+        f"blend {len(blend)} (new {len(new)}, replay {len(blend) - len(new)}) "
+        f"chars p50 {lens[len(lens) // 2]} p95 {lens[int(len(lens) * 0.95)]} "
         f"max {lens[-1]}"
     )
 

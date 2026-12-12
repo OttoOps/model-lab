@@ -15,6 +15,7 @@ lists; prompt = [system, first-user-with-context]).
     .venv/bin/python -m model_lab.data.build_corpus_dpo_pairs
     # -> trajectories/sft/dpo_pairs_corpus.json
 """
+
 import argparse
 import json
 from collections import defaultdict
@@ -39,8 +40,11 @@ CONFAB = "confabulated_or_wrong"
 
 def _has_final(turns) -> bool:
     return any(
-        ("FINAL" in t["content"]) or ("answer['ready']" in t["content"]) or ('answer["ready"]' in t["content"])
-        for t in turns if t["role"] == "assistant"
+        ("FINAL" in t["content"])
+        or ("answer['ready']" in t["content"])
+        or ('answer["ready"]' in t["content"])
+        for t in turns
+        if t["role"] == "assistant"
     )
 
 
@@ -105,11 +109,15 @@ def build(results_path: Path, raw_dir: Path, max_rejected_chars: int = 20000):
             dropped_runaway.append((base, rej_chars))
             continue
 
-        pairs.append({"task_id": base, "prompt": prompt, "chosen": chosen, "rejected": rejected})
+        pairs.append(
+            {"task_id": base, "prompt": prompt, "chosen": chosen, "rejected": rejected}
+        )
 
     return pairs, {
         "bases_total": len(cands_by_base),
-        "bases_with_both": sum(1 for b in cands_by_base.values() if b["grounded"] and b["confab"]),
+        "bases_with_both": sum(
+            1 for b in cands_by_base.values() if b["grounded"] and b["confab"]
+        ),
         "pairs": len(pairs),
         "dropped_runaway": len(dropped_runaway),
         "dropped_no_final": no_final,
