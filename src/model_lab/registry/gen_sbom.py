@@ -9,6 +9,7 @@ configs) are always hashed.
 
 Usage: src/model_lab/registry/gen_sbom.py gnosis-medpolicy v0.3 [--hash-weights]
 """
+
 import argparse, hashlib, json, os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,7 +36,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
     ap.add_argument("version")
-    ap.add_argument("--hash-weights", action="store_true", help="sha256 the (huge) weight files too")
+    ap.add_argument(
+        "--hash-weights", action="store_true", help="sha256 the (huge) weight files too"
+    )
     ap.add_argument("--created", default=None, help="RFC3339 timestamp (default: now)")
     a = ap.parse_args()
 
@@ -44,29 +47,48 @@ def main():
     created = a.created or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     spdxid = f"SPDXRef-{a.model}-{a.version}"
 
-    packages = [{
-        "SPDXID": spdxid,
-        "name": f"{a.model}-{a.version}",
-        "primaryPackagePurpose": "AI",
-        "downloadLocation": f"https://huggingface.co/{man['hf']['repo']}/tree/{man['hf']['tag']}",
-        "licenseDeclared": man.get("license", "NOASSERTION"),
-        "versionInfo": a.version,
-    }]
+    packages = [
+        {
+            "SPDXID": spdxid,
+            "name": f"{a.model}-{a.version}",
+            "primaryPackagePurpose": "AI",
+            "downloadLocation": f"https://huggingface.co/{man['hf']['repo']}/tree/{man['hf']['tag']}",
+            "licenseDeclared": man.get("license", "NOASSERTION"),
+            "versionInfo": a.version,
+        }
+    ]
     relationships = []
 
     # base model + training data provenance
     base = man.get("lineage", {}).get("base_model")
     if base:
-        packages.append({"SPDXID": "SPDXRef-base", "name": base,
-                         "downloadLocation": f"https://huggingface.co/{base}",
-                         "primaryPackagePurpose": "AI"})
-        relationships.append({"spdxElementId": spdxid, "relationshipType": "DESCENDANT_OF",
-                              "relatedSpdxElement": "SPDXRef-base"})
+        packages.append(
+            {
+                "SPDXID": "SPDXRef-base",
+                "name": base,
+                "downloadLocation": f"https://huggingface.co/{base}",
+                "primaryPackagePurpose": "AI",
+            }
+        )
+        relationships.append(
+            {
+                "spdxElementId": spdxid,
+                "relationshipType": "DESCENDANT_OF",
+                "relatedSpdxElement": "SPDXRef-base",
+            }
+        )
     td = (man.get("training_data") or {}).get("dpo_pairs")
     if td:
-        packages.append({"SPDXID": "SPDXRef-traindata", "name": td, "primaryPackagePurpose": "DATA"})
-        relationships.append({"spdxElementId": spdxid, "relationshipType": "GENERATED_FROM",
-                              "relatedSpdxElement": "SPDXRef-traindata"})
+        packages.append(
+            {"SPDXID": "SPDXRef-traindata", "name": td, "primaryPackagePurpose": "DATA"}
+        )
+        relationships.append(
+            {
+                "spdxElementId": spdxid,
+                "relationshipType": "GENERATED_FROM",
+                "relatedSpdxElement": "SPDXRef-traindata",
+            }
+        )
 
     # artifacts (weights) + small files
     files = []
@@ -82,19 +104,35 @@ def main():
             if a.hash_weights:
                 for f in sorted(loc.rglob("*")):
                     if f.is_file():
-                        files.append({"SPDXID": f"SPDXRef-file-{key}-{f.name}", "fileName": str(f.relative_to(loc)),
-                                      "checksums": [{"algorithm": "SHA256", "checksumValue": sha256(f)}]})
+                        files.append(
+                            {
+                                "SPDXID": f"SPDXRef-file-{key}-{f.name}",
+                                "fileName": str(f.relative_to(loc)),
+                                "checksums": [
+                                    {"algorithm": "SHA256", "checksumValue": sha256(f)}
+                                ],
+                            }
+                        )
         else:
             size = None
-        pkg = {"SPDXID": f"SPDXRef-artifact-{key}", "name": f"{a.model}-{a.version}:{key}",
-               "primaryPackagePurpose": "AI", "comment": f"format={art.get('format','')} hf_path={art.get('hf_path','')}/"}
+        pkg = {
+            "SPDXID": f"SPDXRef-artifact-{key}",
+            "name": f"{a.model}-{a.version}:{key}",
+            "primaryPackagePurpose": "AI",
+            "comment": f"format={art.get('format', '')} hf_path={art.get('hf_path', '')}/",
+        }
         if size is not None:
             pkg["comment"] += f" bytes={size}"
         if checksums:
             pkg["checksums"] = checksums
         packages.append(pkg)
-        relationships.append({"spdxElementId": f"SPDXRef-artifact-{key}", "relationshipType": "VARIANT_OF",
-                              "relatedSpdxElement": spdxid})
+        relationships.append(
+            {
+                "spdxElementId": f"SPDXRef-artifact-{key}",
+                "relationshipType": "VARIANT_OF",
+                "relatedSpdxElement": spdxid,
+            }
+        )
 
     doc = {
         "spdxVersion": "SPDX-3.0",
@@ -102,8 +140,11 @@ def main():
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": f"{a.model}-{a.version}-AIBOM",
         "documentNamespace": f"https://huggingface.co/{man['hf']['repo']}/spdx/{a.version}",
-        "creationInfo": {"created": created, "creators": ["Tool: model-lab/src/model_lab/registry/gen_sbom.py"],
-                         "comment": "AI-BOM (SPDX 3.0 AI profile flavor). Run with --hash-weights for full integrity hashes."},
+        "creationInfo": {
+            "created": created,
+            "creators": ["Tool: model-lab/src/model_lab/registry/gen_sbom.py"],
+            "comment": "AI-BOM (SPDX 3.0 AI profile flavor). Run with --hash-weights for full integrity hashes.",
+        },
         "profileConformance": ["core", "software", "ai", "dataset"],
         "packages": packages,
         "files": files,
@@ -111,7 +152,9 @@ def main():
     }
     out = vdir / "sbom.spdx.json"
     out.write_text(json.dumps(doc, indent=2))
-    print(f"wrote {out}  ({len(packages)} packages, {len(files)} files, hash_weights={a.hash_weights})")
+    print(
+        f"wrote {out}  ({len(packages)} packages, {len(files)} files, hash_weights={a.hash_weights})"
+    )
 
 
 if __name__ == "__main__":

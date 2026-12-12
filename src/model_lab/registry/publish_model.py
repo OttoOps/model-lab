@@ -15,6 +15,7 @@ Usage:
   src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3 --no-weights    # cards/meta/tags only
   src/model_lab/registry/publish_model.py gnosis-medpolicy v0.3 --repos gguf    # only the named quant repo(s)
 """
+
 import argparse, os, re
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def base_body(card_text: str) -> str:
     can mirror the full description/eval/lineage/license below its own header.
     Drops the '(here)' marker the base uses for its own (bf16) repo row."""
     body = re.sub(r"^---\n.*?\n---\n", "", card_text, count=1, flags=re.DOTALL)
-    body = re.sub(r"^\s*# .*?\n", "", body, count=1)          # drop leading H1
+    body = re.sub(r"^\s*# .*?\n", "", body, count=1)  # drop leading H1
     return body.replace(" (here)", "").strip()
 
 
@@ -47,7 +48,9 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
     """Format-specific 'what this build is for' section (QAT / Q4_0 framing,
     runtime targeting, run snippet) inserted above the mirrored base card."""
     name = base_repo.split("/")[-1]
-    qrepo = (man["hf"].get("quant_repos", {}) or {}).get(fmt_key, f"{base_repo}-{fmt_key.upper()}")
+    qrepo = (man["hf"].get("quant_repos", {}) or {}).get(
+        fmt_key, f"{base_repo}-{fmt_key.upper()}"
+    )
 
     if fmt_key == "w4a16":
         return (
@@ -66,7 +69,7 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
             "```bash\n"
             f"vllm serve {qrepo} --revision {tag} \\\n"
             "  --quantization compressed-tensors --kv-cache-dtype fp8_e4m3 \\\n"
-            "  --attention-config '{\"backend\":\"TRITON_ATTN\"}' --max-model-len 65536\n"
+            '  --attention-config \'{"backend":"TRITON_ATTN"}\' --max-model-len 65536\n'
             "```\n"
         )
 
@@ -78,11 +81,14 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
             if a.get("repo") == "gguf" and str(a.get("local", "")).endswith(".gguf")
         )
         q4 = next((f for f in ggufs if "Q4_0" in f), f"{name}-{tag}.Q4_0.gguf")
-        rows = "\n".join(
-            f"| `{f}` | {('Q4_0 (~7GB)' if 'Q4_0' in f else 'Q8_0 (~13GB)')} | "
-            f"{('recommended low-footprint build' if 'Q4_0' in f else 'near-lossless, larger')} |"
-            for f in ggufs
-        ) or f"| `{q4}` | Q4_0 (~7GB) | recommended low-footprint build |"
+        rows = (
+            "\n".join(
+                f"| `{f}` | {('Q4_0 (~7GB)' if 'Q4_0' in f else 'Q8_0 (~13GB)')} | "
+                f"{('recommended low-footprint build' if 'Q4_0' in f else 'near-lossless, larger')} |"
+                for f in ggufs
+            )
+            or f"| `{q4}` | Q4_0 (~7GB) | recommended low-footprint build |"
+        )
         return (
             "## This build: GGUF (Q4_0 + Q8_0)\n\n"
             "**For `llama.cpp`** and llama.cpp-based runtimes (LM Studio, Ollama).\n\n"
@@ -97,17 +103,28 @@ def quant_intro(fmt_key: str, base_repo: str, tag: str, man: dict) -> str:
             "```\n"
         )
 
-    return f"## This build: {fmt_key.upper()}\n\nDerived quantization of the base model.\n"
+    return (
+        f"## This build: {fmt_key.upper()}\n\nDerived quantization of the base model.\n"
+    )
 
 
 def quant_readme(fmt_key: str, man: dict, base_fm: dict, card_text: str) -> str:
-    base_repo = man["hf"]["repo"]; tag = man["hf"]["tag"]
-    label = {"gguf": "GGUF", "w4a16": "W4A16 (compressed-tensors)"}.get(fmt_key, fmt_key.upper())
+    base_repo = man["hf"]["repo"]
+    tag = man["hf"]["tag"]
+    label = {"gguf": "GGUF", "w4a16": "W4A16 (compressed-tensors)"}.get(
+        fmt_key, fmt_key.upper()
+    )
     base_url = f"https://huggingface.co/{base_repo}"
     # mirror the base content tags, swap the training-method tags for format tags
-    fmt_tags = {"w4a16": ["quantized", "w4a16", "compressed-tensors", "vllm"],
-                "gguf": ["quantized", "gguf", "llama.cpp"]}.get(fmt_key, ["quantized", fmt_key])
-    keep = [t for t in (base_fm.get("tags") or []) if t not in ("dpo", "slerp", "kto", "sft")]
+    fmt_tags = {
+        "w4a16": ["quantized", "w4a16", "compressed-tensors", "vllm"],
+        "gguf": ["quantized", "gguf", "llama.cpp"],
+    }.get(fmt_key, ["quantized", fmt_key])
+    keep = [
+        t
+        for t in (base_fm.get("tags") or [])
+        if t not in ("dpo", "slerp", "kto", "sft")
+    ]
     fm = {
         "license": base_fm.get("license", "apache-2.0"),
         "base_model": [base_repo],
@@ -118,33 +135,46 @@ def quant_readme(fmt_key: str, man: dict, base_fm: dict, card_text: str) -> str:
     banner = (
         f"# {base_repo.split('/')[-1]}-{label.split()[0]}\n\n"
         f"**{label}** quantization of [`{base_repo}`]({base_url}) at **`{tag}`** "
-        f"(`revision=\"{tag}\"`). "
+        f'(`revision="{tag}"`). '
         f"This card mirrors the [base model card]({base_url}/tree/{tag}) for the full description, "
         f"evaluation, lineage, intended use, and license; the base repo is canonical.\n\n"
     )
-    body = banner + quant_intro(fmt_key, base_repo, tag, man) + "\n---\n\n" + base_body(card_text) + "\n"
+    body = (
+        banner
+        + quant_intro(fmt_key, base_repo, tag, man)
+        + "\n---\n\n"
+        + base_body(card_text)
+        + "\n"
+    )
     return "---\n" + yaml.safe_dump(fm, sort_keys=False).strip() + "\n---\n\n" + body
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("model"); ap.add_argument("version")
+    ap.add_argument("model")
+    ap.add_argument("version")
     ap.add_argument("--no-weights", action="store_true")
     ap.add_argument("--private", action="store_true")
-    ap.add_argument("--repos", nargs="*", default=None,
-                    help="restrict to these repo keys (main/<quant keys>); default all")
+    ap.add_argument(
+        "--repos",
+        nargs="*",
+        default=None,
+        help="restrict to these repo keys (main/<quant keys>); default all",
+    )
     a = ap.parse_args()
 
     vdir = MODELS / a.model / a.version
     man = yaml.safe_load((vdir / "manifest.yaml").read_text())
-    main_repo = man["hf"]["repo"]; tag = man["hf"]["tag"]
+    main_repo = man["hf"]["repo"]
+    tag = man["hf"]["tag"]
     quant_repos = man["hf"].get("quant_repos", {}) or {}
     card_text = (vdir / "model-card.md").read_text()
     base_fm = front_matter(card_text)
     api = HfApi()
 
     # resolve repo key -> repo id
-    def repo_id(key): return main_repo if key == "main" else quant_repos[key]
+    def repo_id(key):
+        return main_repo if key == "main" else quant_repos[key]
 
     # which repo keys are in play
     keys = ["main"] + list(quant_repos.keys())
@@ -163,37 +193,61 @@ def main():
 
         # README
         if key == "main":
-            api.upload_file(path_or_fileobj=str(vdir / "model-card.md"), path_in_repo="README.md",
-                            repo_id=rid, commit_message=f"{tag} model card")
+            api.upload_file(
+                path_or_fileobj=str(vdir / "model-card.md"),
+                path_in_repo="README.md",
+                repo_id=rid,
+                commit_message=f"{tag} model card",
+            )
             for meta in ("manifest.yaml", "sbom.spdx.json"):
                 if (vdir / meta).exists():
-                    api.upload_file(path_or_fileobj=str(vdir / meta), path_in_repo=meta,
-                                    repo_id=rid, commit_message=f"{tag} {meta}")
+                    api.upload_file(
+                        path_or_fileobj=str(vdir / meta),
+                        path_in_repo=meta,
+                        repo_id=rid,
+                        commit_message=f"{tag} {meta}",
+                    )
         else:
             import tempfile
+
             rd = quant_readme(key, man, base_fm, card_text)
             with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as tf:
-                tf.write(rd); tmp = tf.name
-            api.upload_file(path_or_fileobj=tmp, path_in_repo="README.md", repo_id=rid,
-                            commit_message=f"{tag} {key} card")
+                tf.write(rd)
+                tmp = tf.name
+            api.upload_file(
+                path_or_fileobj=tmp,
+                path_in_repo="README.md",
+                repo_id=rid,
+                commit_message=f"{tag} {key} card",
+            )
             os.unlink(tmp)
 
         # weights
         if not a.no_weights:
             for name, art in arts_by_key.get(key, []):
-                loc = expand(art["local"]); dst = art.get("hf_path", "")
+                loc = expand(art["local"])
+                dst = art.get("hf_path", "")
                 if not loc.exists():
-                    print(f"  WARN {name}: {loc} missing, skip", flush=True); continue
+                    print(f"  WARN {name}: {loc} missing, skip", flush=True)
+                    continue
                 if loc.is_dir():
                     print(f"  upload {name} (folder) -> {dst or '<root>'}", flush=True)
-                    api.upload_folder(folder_path=str(loc), repo_id=rid, path_in_repo=dst,
-                                      ignore_patterns=["README.md", "training_args.bin", ".cache*"],
-                                      commit_message=f"{tag} {name}")
+                    api.upload_folder(
+                        folder_path=str(loc),
+                        repo_id=rid,
+                        path_in_repo=dst,
+                        ignore_patterns=["README.md", "training_args.bin", ".cache*"],
+                        commit_message=f"{tag} {name}",
+                    )
                 else:
                     pir = f"{dst}/{loc.name}" if dst else loc.name
                     print(f"  upload {name} (file) -> {pir}", flush=True)
-                    api.upload_file(path_or_fileobj=str(loc), path_in_repo=pir, repo_id=rid,
-                                    commit_message=f"{tag} {name}")
+                    api.upload_file(
+                        path_or_fileobj=str(loc),
+                        path_in_repo=pir,
+                        repo_id=rid,
+                        commit_message=f"{tag} {name}",
+                    )
 
         # tag
         try:
@@ -202,7 +256,10 @@ def main():
         except Exception as e:
             print(f"  tag note: {e}", flush=True)
 
-    print(f"\nPUBLISH_DONE {a.model} {tag} (repos: {', '.join(repo_id(k) for k in keys)})", flush=True)
+    print(
+        f"\nPUBLISH_DONE {a.model} {tag} (repos: {', '.join(repo_id(k) for k in keys)})",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

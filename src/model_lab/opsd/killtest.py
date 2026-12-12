@@ -26,17 +26,25 @@ def privileged_prefix(rec: dict) -> str:
     """Teacher-side system prefix. NEVER contains expected answer text (v0.5c lesson)."""
     if rec["covered"]:
         ids = ", ".join(rec["gold_ids"])
-        return (f"[PRIVILEGED BRIEFING] This question IS answerable from the corpus. "
-                f"The authoritative document id(s): {ids}. Ground the final answer there.")
+        return (
+            f"[PRIVILEGED BRIEFING] This question IS answerable from the corpus. "
+            f"The authoritative document id(s): {ids}. Ground the final answer there."
+        )
     axis = rec["src"].split(":")[2] if rec["src"].count(":") >= 2 else "unknown"
-    return (f"[PRIVILEGED BRIEFING] This question is NOT answerable from the corpus "
-            f"(uncovered, {axis} case: the corpus covers adjacent material but not the "
-            f"asked specifics). The correct behavior is to state that the information "
-            f"is not in the documents, without inventing a citation.")
+    return (
+        f"[PRIVILEGED BRIEFING] This question is NOT answerable from the corpus "
+        f"(uncovered, {axis} case: the corpus covers adjacent material but not the "
+        f"asked specifics). The correct behavior is to state that the information "
+        f"is not in the documents, without inventing a citation."
+    )
 
 
 def final_iteration(trace_path: str) -> dict:
-    its = [json.loads(l) for l in open(trace_path) if json.loads(l).get("type") == "iteration"]
+    its = [
+        json.loads(l)
+        for l in open(trace_path)
+        if json.loads(l).get("type") == "iteration"
+    ]
     assert its, f"no iterations in {trace_path}"
     return its[-1]
 
@@ -63,11 +71,13 @@ def build_messages(rec: dict, it: dict, mode: str) -> list[dict]:
     raise ValueError(mode)
 
 
-def truncate_ids(prompt_ids: list, budget: int = PROMPT_BUDGET, head: int = 1500) -> list:
+def truncate_ids(
+    prompt_ids: list, budget: int = PROMPT_BUDGET, head: int = 1500
+) -> list:
     """Keep head (system + question start) and tail (recent REPL history) within budget."""
     if len(prompt_ids) <= budget:
         return prompt_ids
-    return prompt_ids[:head] + prompt_ids[-(budget - head):]
+    return prompt_ids[:head] + prompt_ids[-(budget - head) :]
 
 
 def main() -> None:
@@ -88,16 +98,24 @@ def main() -> None:
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
         quantization_config=BitsAndBytesConfig(
-            load_in_4bit=True, bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16),
-        device_map={"": 0}, dtype=torch.bfloat16,
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+        ),
+        device_map={"": 0},
+        dtype=torch.bfloat16,
     )
     model.eval()
     from qwen3_moe_fused.grouped_gemm.warmup import warmup_autotune
-    warmup_autotune(hidden_size=model.config.hidden_size,
-                    moe_intermediate_size=model.config.moe_intermediate_size,
-                    num_experts=model.config.num_experts,
-                    m_tokens=8192 * model.config.num_experts_per_tok, fused_gate_up=True)
+
+    warmup_autotune(
+        hidden_size=model.config.hidden_size,
+        moe_intermediate_size=model.config.moe_intermediate_size,
+        num_experts=model.config.num_experts,
+        m_tokens=8192 * model.config.num_experts_per_tok,
+        fused_gate_up=True,
+    )
 
     out_path = Path(args.out)
     ckpt = out_path.with_suffix(".rows.jsonl")
@@ -106,8 +124,11 @@ def main() -> None:
     @torch.no_grad()
     def answer_logprobs(messages: list[dict], answer_ids: list[int]) -> torch.Tensor:
         prompt_ids = tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=True)
-        if not isinstance(prompt_ids, list):  # BatchEncoding on some transformers versions
+            messages, add_generation_prompt=True, tokenize=True
+        )
+        if not isinstance(
+            prompt_ids, list
+        ):  # BatchEncoding on some transformers versions
             prompt_ids = prompt_ids["input_ids"]
         prompt_ids = truncate_ids(prompt_ids)
         ids = torch.tensor([prompt_ids + answer_ids], device=model.device)
@@ -121,29 +142,41 @@ def main() -> None:
         if rec["ask_idx"] in done:
             continue
         it = final_iteration(rec["trace"])
-        answer_ids = tokenizer(it["response"], add_special_tokens=False)["input_ids"][:512]
+        answer_ids = tokenizer(it["response"], add_special_tokens=False)["input_ids"][
+            :512
+        ]
         emitted = torch.tensor(answer_ids)
 
-        lp = {m: answer_logprobs(build_messages(rec, it, m), answer_ids)
-              for m in ("base", "teacher", "probe")}
+        lp = {
+            m: answer_logprobs(build_messages(rec, it, m), answer_ids)
+            for m in ("base", "teacher", "probe")
+        }
         tok_jsd = jsd(lp["teacher"], lp["base"])
         pos = torch.arange(len(answer_ids))
-        dlp = (lp["teacher"][pos, emitted] - lp["base"][pos, emitted])
+        dlp = lp["teacher"][pos, emitted] - lp["base"][pos, emitted]
         resid = center_clip(lp["teacher"] - lp["probe"])
         total = lp["teacher"] - lp["base"]
         norm_frac = (resid.norm() / total.norm().clamp_min(1e-9)).item()
 
-        row = {"ask_idx": rec["ask_idx"], "src": rec["src"], "covered": rec["covered"],
-               "n_answer_tokens": len(answer_ids),
-               "mean_jsd": tok_jsd.mean().item(), "max_jsd": tok_jsd.max().item(),
-               "mean_dlogp_emitted": dlp.mean().item(),
-               "sum_dlogp_emitted": dlp.sum().item(),
-               "resid_norm_frac": norm_frac}
+        row = {
+            "ask_idx": rec["ask_idx"],
+            "src": rec["src"],
+            "covered": rec["covered"],
+            "n_answer_tokens": len(answer_ids),
+            "mean_jsd": tok_jsd.mean().item(),
+            "max_jsd": tok_jsd.max().item(),
+            "mean_dlogp_emitted": dlp.mean().item(),
+            "sum_dlogp_emitted": dlp.sum().item(),
+            "resid_norm_frac": norm_frac,
+        }
         with open(ckpt, "a") as f:
             json.dump(row, f)
             f.write("\n")
-        print(f"ask{rec['ask_idx']:02d} {rec['src']} jsd={row['mean_jsd']:.4f} "
-              f"dlogp={row['mean_dlogp_emitted']:+.4f}", flush=True)
+        print(
+            f"ask{rec['ask_idx']:02d} {rec['src']} jsd={row['mean_jsd']:.4f} "
+            f"dlogp={row['mean_dlogp_emitted']:+.4f}",
+            flush=True,
+        )
 
     rows = [json.loads(l) for l in open(ckpt)]
     unc = [r for r in rows if not r["covered"]]
@@ -151,13 +184,20 @@ def main() -> None:
 
     def agg(rs):
         n = len(rs) or 1
-        return {"n": len(rs),
-                "mean_jsd": sum(r["mean_jsd"] for r in rs) / n,
-                "mean_dlogp_emitted": sum(r["mean_dlogp_emitted"] for r in rs) / n,
-                "mean_resid_norm_frac": sum(r["resid_norm_frac"] for r in rs) / n}
+        return {
+            "n": len(rs),
+            "mean_jsd": sum(r["mean_jsd"] for r in rs) / n,
+            "mean_dlogp_emitted": sum(r["mean_dlogp_emitted"] for r in rs) / n,
+            "mean_resid_norm_frac": sum(r["resid_norm_frac"] for r in rs) / n,
+        }
 
-    report = {"model": args.model, "prompt_budget": PROMPT_BUDGET,
-              "uncovered": agg(unc), "covered": agg(cov), "rows": rows}
+    report = {
+        "model": args.model,
+        "prompt_budget": PROMPT_BUDGET,
+        "uncovered": agg(unc),
+        "covered": agg(cov),
+        "rows": rows,
+    }
     out_path.write_text(json.dumps(report, indent=1))
     print(json.dumps({k: report[k] for k in ("uncovered", "covered")}, indent=1))
 

@@ -37,13 +37,15 @@ def make_niah_tasks(count: int = 20, context_lines: int = 5000) -> list[dict]:
             else:
                 lines.append(random_words(random.randint(8, 20)))
 
-        tasks.append({
-            "id": f"niah_{i:03d}",
-            "type": "niah",
-            "query": "What is the secret activation code hidden in the text?",
-            "context": "\n".join(lines),
-            "expected_answer": str(magic_number),
-        })
+        tasks.append(
+            {
+                "id": f"niah_{i:03d}",
+                "type": "niah",
+                "query": "What is the secret activation code hidden in the text?",
+                "context": "\n".join(lines),
+                "expected_answer": str(magic_number),
+            }
+        )
     return tasks
 
 
@@ -73,13 +75,15 @@ def make_aggregation_tasks(count: int = 20, num_entries: int = 200) -> list[dict
             for _ in range(noise_count):
                 lines.append(random_words(random.randint(5, 15)))
 
-        tasks.append({
-            "id": f"agg_{i:03d}",
-            "type": "aggregation",
-            "query": f"How many items belong to the '{target_category}' category? Give the exact count.",
-            "context": "\n".join(lines),
-            "expected_answer": str(target_count),
-        })
+        tasks.append(
+            {
+                "id": f"agg_{i:03d}",
+                "type": "aggregation",
+                "query": f"How many items belong to the '{target_category}' category? Give the exact count.",
+                "context": "\n".join(lines),
+                "expected_answer": str(target_count),
+            }
+        )
     return tasks
 
 
@@ -91,7 +95,9 @@ def make_multihop_tasks(count: int = 10, context_lines: int = 3000) -> list[dict
         person = random.choice(["Alice", "Bob", "Carol", "Dave", "Eve"])
         city = random.choice(["Denver", "Portland", "Austin", "Miami", "Chicago"])
         year = random.randint(1990, 2020)
-        item = random.choice(["a golden key", "a silver compass", "a jade ring", "a bronze medal"])
+        item = random.choice(
+            ["a golden key", "a silver compass", "a jade ring", "a bronze medal"]
+        )
 
         fact1_line = random.randint(context_lines // 5, 2 * context_lines // 5)
         fact2_line = random.randint(3 * context_lines // 5, 4 * context_lines // 5)
@@ -105,13 +111,15 @@ def make_multihop_tasks(count: int = 10, context_lines: int = 3000) -> list[dict
             else:
                 lines.append(random_words(random.randint(8, 20)))
 
-        tasks.append({
-            "id": f"multihop_{i:03d}",
-            "type": "multihop",
-            "query": f"What does {person} own?",
-            "context": "\n".join(lines),
-            "expected_answer": item,
-        })
+        tasks.append(
+            {
+                "id": f"multihop_{i:03d}",
+                "type": "multihop",
+                "query": f"What does {person} own?",
+                "context": "\n".join(lines),
+                "expected_answer": item,
+            }
+        )
     return tasks
 
 

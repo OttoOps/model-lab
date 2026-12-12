@@ -10,11 +10,16 @@ measure grounding on codes the model provably cannot have memorized.
 
 Run:  .venv/bin/python -m model_lab.tasks.make_fresh_eval_niah --count 200
 """
+
 import argparse
 import json
 from pathlib import Path
 
-from model_lab.tasks.make_corpus_niah_tasks import EVAL_TASKS_DIR, make_corpus_niah, _write
+from model_lab.tasks.make_corpus_niah_tasks import (
+    EVAL_TASKS_DIR,
+    make_corpus_niah,
+    _write,
+)
 
 
 def _load_excluded() -> set[str]:
@@ -41,13 +46,16 @@ def main(count: int, seed: int, out_name: str) -> None:
     # excluded set, until we have `count` clean tasks. Collisions are near-zero, so
     # one batch almost always suffices; the loop is correctness insurance.
     while len(kept) < count:
-        batch = make_corpus_niah(count + 50, seed=attempt_seed,
-                                 id_prefix="corpus_niah_fresh")
+        batch = make_corpus_niah(
+            count + 50, seed=attempt_seed, id_prefix="corpus_niah_fresh"
+        )
         for t in batch:
             if t["needle"]["code"] in excluded:
                 print(f"  COLLISION dropped: {t['needle']['code']}")
                 continue
-            excluded.add(t["needle"]["code"])  # keep fresh needles unique among themselves too
+            excluded.add(
+                t["needle"]["code"]
+            )  # keep fresh needles unique among themselves too
             kept.append(t)
             if len(kept) >= count:
                 break

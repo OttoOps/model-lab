@@ -56,10 +56,15 @@ def firing_alerts() -> list[dict] | None:
     a = _get(f"{ALERTMANAGER}/api/v2/alerts?active=true")
     if a is None:
         return None
-    return [{"name": x["labels"].get("alertname"),
-             "severity": x["labels"].get("severity"),
-             "summary": (x.get("annotations") or {}).get("summary", "")}
-            for x in a if x.get("status", {}).get("state") == "active"]
+    return [
+        {
+            "name": x["labels"].get("alertname"),
+            "severity": x["labels"].get("severity"),
+            "summary": (x.get("annotations") or {}).get("summary", ""),
+        }
+        for x in a
+        if x.get("status", {}).get("state") == "active"
+    ]
 
 
 def promql(expr: str):
@@ -74,14 +79,20 @@ def preflight(ignore: bool = False) -> dict:
     """Call before a run. Raises SystemExit on a firing `page` alert unless ignore=True."""
     alerts = firing_alerts()
     if alerts is None:
-        print("[health] WARNING: alertmanager unreachable - running BLIND, no spill guard",
-              flush=True, file=sys.stderr)
+        print(
+            "[health] WARNING: alertmanager unreachable - running BLIND, no spill guard",
+            flush=True,
+            file=sys.stderr,
+        )
         return {"alertmanager": "unreachable"}
 
     blocking = [a for a in alerts if a["severity"] == BLOCKING_SEVERITY]
     for a in alerts:
-        print(f"[health] active alert [{a['severity']}] {a['name']}: {a['summary'][:70]}",
-              flush=True, file=sys.stderr)
+        print(
+            f"[health] active alert [{a['severity']}] {a['name']}: {a['summary'][:70]}",
+            flush=True,
+            file=sys.stderr,
+        )
     if blocking and not ignore:
         names = ", ".join(a["name"] for a in blocking)
         raise SystemExit(
@@ -90,14 +101,25 @@ def preflight(ignore: bool = False) -> dict:
             f"          model. Fix it, or re-run with --ignore-alerts to override deliberately."
         )
     if blocking:
-        print(f"[health] OVERRIDE: running despite {len(blocking)} page alert(s) - results are "
-              f"marked contaminated", flush=True, file=sys.stderr)
-    print(f"[health] preflight OK ({len(alerts)} active, {len(blocking)} blocking)", flush=True, file=sys.stderr)
+        print(
+            f"[health] OVERRIDE: running despite {len(blocking)} page alert(s) - results are "
+            f"marked contaminated",
+            flush=True,
+            file=sys.stderr,
+        )
+    print(
+        f"[health] preflight OK ({len(alerts)} active, {len(blocking)} blocking)",
+        flush=True,
+        file=sys.stderr,
+    )
     # `overridden` must survive into the artifact. contamination() only reads metrics, and a
     # human who forces past a page alert would otherwise get an artifact stamped `clean` -
     # the override would launder exactly the doubt it was supposed to record.
-    return {"alerts_at_start": alerts, "spill_at_start": promql("gpu_spill_active"),
-            "overridden": [a["name"] for a in blocking]}
+    return {
+        "alerts_at_start": alerts,
+        "spill_at_start": promql("gpu_spill_active"),
+        "overridden": [a["name"] for a in blocking],
+    }
 
 
 def contamination(started_at: float) -> dict:
@@ -111,16 +133,29 @@ def contamination(started_at: float) -> dict:
     preempt = promql(f"max_over_time(vllm:num_preemptions_total[{dur}s])") or 0.0
     reasons = []
     if spill == 1.0:
-        reasons.append("gpu_spill_active fired during the run (WSL2 sysmem spill): decode "
-                       "throughput is not trustworthy and latency numbers are meaningless")
+        reasons.append(
+            "gpu_spill_active fired during the run (WSL2 sysmem spill): decode "
+            "throughput is not trustworthy and latency numbers are meaningless"
+        )
     if preempt > 0:
-        reasons.append(f"vLLM preempted {int(preempt)} request(s): KV pool was exhausted")
-    out = {"window_s": dur, "spill_during_run": spill, "preemptions_during_run": preempt,
-           "contaminated": bool(reasons), "reasons": reasons}
+        reasons.append(
+            f"vLLM preempted {int(preempt)} request(s): KV pool was exhausted"
+        )
+    out = {
+        "window_s": dur,
+        "spill_during_run": spill,
+        "preemptions_during_run": preempt,
+        "contaminated": bool(reasons),
+        "reasons": reasons,
+    }
     if reasons:
         print("[health] *** RESULTS CONTAMINATED ***", flush=True, file=sys.stderr)
         for r in reasons:
             print(f"[health]   - {r}", flush=True, file=sys.stderr)
     else:
-        print("[health] clean: no spill, no preemption for the whole run", flush=True, file=sys.stderr)
+        print(
+            "[health] clean: no spill, no preemption for the whole run",
+            flush=True,
+            file=sys.stderr,
+        )
     return out

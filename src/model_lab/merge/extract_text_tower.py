@@ -19,6 +19,7 @@ v13-merged reproduces the known-good inference-server v13-text-native checkpoint
         --in .models/gnosis-medpolicy-0.2-dpo-s40-merged \
         --out .models/gnosis-medpolicy-0.2-dpo-s40-text
 """
+
 import argparse
 import json
 import shutil
@@ -31,10 +32,21 @@ from safetensors.torch import save_file
 from model_lab.merge._config_utils import strip_null_moe_keys
 
 _LM_PREFIX = "model.language_model."
-_DROP_PREFIXES = ("model.embed_audio", "model.embed_vision", "model.vision_embedder",
-                  "model.audio_tower", "model.vision_tower")
-_COPY_FILES = ("tokenizer.json", "tokenizer_config.json", "tokenizer.model",
-               "chat_template.jinja", "generation_config.json", "special_tokens_map.json")
+_DROP_PREFIXES = (
+    "model.embed_audio",
+    "model.embed_vision",
+    "model.vision_embedder",
+    "model.audio_tower",
+    "model.vision_tower",
+)
+_COPY_FILES = (
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "tokenizer.model",
+    "chat_template.jinja",
+    "generation_config.json",
+    "special_tokens_map.json",
+)
 _SHARD_BYTES = 5_000_000_000  # ~5GB shards, matching the source layout
 
 
@@ -43,7 +55,7 @@ def _remap(key: str) -> str | None:
     if any(key.startswith(p) for p in _DROP_PREFIXES):
         return None
     if key.startswith(_LM_PREFIX):
-        return "model." + key[len(_LM_PREFIX):]
+        return "model." + key[len(_LM_PREFIX) :]
     if key == "lm_head.weight":
         return None  # tied to embed_tokens
     return None  # anything else is multimodal scaffolding -> drop
@@ -64,13 +76,17 @@ def extract(src: Path, dst: Path):
     cfg = json.load(open(src / "config.json"))
     tc = cfg.get("text_config")
     if tc is None:
-        raise SystemExit(f"{src}/config.json has no text_config - not a Gemma4 Unified model")
+        raise SystemExit(
+            f"{src}/config.json has no text_config - not a Gemma4 Unified model"
+        )
     tc = dict(tc)
     tc["architectures"] = ["Gemma4ForCausalLM"]
     tc.setdefault("model_type", "gemma4_unified_text")
     if "dtype" in cfg and "dtype" not in tc:
         tc["dtype"] = cfg["dtype"]
-    dropped = strip_null_moe_keys(tc)  # dense model: drop null expert-sizing keys (HF warning)
+    dropped = strip_null_moe_keys(
+        tc
+    )  # dense model: drop null expert-sizing keys (HF warning)
     if dropped:
         print(f"  stripped null MoE keys: {', '.join(dropped)}")
     json.dump(tc, open(dst / "config.json", "w"), indent=2)
@@ -115,15 +131,28 @@ def extract(src: Path, dst: Path):
             (dst / old).rename(dst / new)
         rename[old] = new
     weight_map = {k: rename[v] for k, v in weight_map.items()}
-    json.dump({"metadata": {"format": "pt"}, "weight_map": weight_map},
-              open(dst / "model.safetensors.index.json", "w"), indent=2)
+    json.dump(
+        {"metadata": {"format": "pt"}, "weight_map": weight_map},
+        open(dst / "model.safetensors.index.json", "w"),
+        indent=2,
+    )
 
     for fn in _COPY_FILES:
         if (src / fn).exists():
             shutil.copy2(src / fn, dst / fn)
 
-    print(json.dumps({"src": str(src), "dst": str(dst), "kept": kept,
-                      "dropped": dropped, "shards": total}, indent=2))
+    print(
+        json.dumps(
+            {
+                "src": str(src),
+                "dst": str(dst),
+                "kept": kept,
+                "dropped": dropped,
+                "shards": total,
+            },
+            indent=2,
+        )
+    )
 
 
 def main():

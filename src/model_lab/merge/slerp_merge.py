@@ -38,8 +38,8 @@ SCHEDULES = {
     # t=0 -> pure model A (instruct), t=1 -> pure model B (fine-tuned)
     "variant-g": {
         "self_attn": [0.0, 0.5, 0.3, 0.7, 1.0],
-        "mlp":       [0.0, 0.3, 0.5, 0.7, 1.0],
-        "default":   [0.0, 0.4, 0.4, 0.7, 1.0],
+        "mlp": [0.0, 0.3, 0.5, 0.7, 1.0],
+        "default": [0.0, 0.4, 0.4, 0.7, 1.0],
     },
     "uniform-03": {"self_attn": [0.3], "mlp": [0.3], "default": [0.3]},
     "uniform-05": {"self_attn": [0.5], "mlp": [0.5], "default": [0.5]},
@@ -79,8 +79,9 @@ def slerp(v0: torch.Tensor, v1: torch.Tensor, t: float) -> torch.Tensor:
     else:
         omega = torch.acos(cos_omega)
         sin_omega = torch.sin(omega)
-        result = (torch.sin((1.0 - t) * omega) / sin_omega) * a + \
-                 (torch.sin(t * omega) / sin_omega) * b
+        result = (torch.sin((1.0 - t) * omega) / sin_omega) * a + (
+            torch.sin(t * omega) / sin_omega
+        ) * b
 
     # Defensive guard: a non-finite slerp result (e.g. a degenerate vector that slips
     # the cos guard, or a zero-norm row) quantizes to a malformed Q4_0 block that
@@ -134,8 +135,9 @@ def _layer_group(key: str) -> str:
     return "other"
 
 
-def merge(model_a: str, model_b: str, out_dir: Path,
-          schedule: dict, num_layers: int) -> None:
+def merge(
+    model_a: str, model_b: str, out_dir: Path, schedule: dict, num_layers: int
+) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     dir_a = _resolve_model(model_a)
@@ -145,11 +147,17 @@ def merge(model_a: str, model_b: str, out_dir: Path,
     t_schedules = {}
     for comp, points in schedule.items():
         t_schedules[comp] = _interp_schedule(points, num_layers)
-        print(f"  {comp} t range: {t_schedules[comp][0]:.3f} -> {t_schedules[comp][-1]:.3f}")
+        print(
+            f"  {comp} t range: {t_schedules[comp][0]:.3f} -> {t_schedules[comp][-1]:.3f}"
+        )
 
     # Collect all keys from model A
-    files_a = sorted(dir_a.glob("model-*.safetensors")) or sorted(dir_a.glob("model.safetensors"))
-    files_b = sorted(dir_b.glob("model-*.safetensors")) or sorted(dir_b.glob("model.safetensors"))
+    files_a = sorted(dir_a.glob("model-*.safetensors")) or sorted(
+        dir_a.glob("model.safetensors")
+    )
+    files_b = sorted(dir_b.glob("model-*.safetensors")) or sorted(
+        dir_b.glob("model.safetensors")
+    )
     if not files_a or not files_b:
         raise SystemExit(f"no safetensors in {dir_a} or {dir_b}")
 
@@ -171,7 +179,9 @@ def merge(model_a: str, model_b: str, out_dir: Path,
     if only_a or only_b:
         print(f"  keys only in A: {sorted(only_a) or '(none)'}")
         print(f"  keys only in B: {sorted(only_b) or '(none)'}")
-        print(f"  pass-through: {len(only_a) + len(only_b)} keys from their source model")
+        print(
+            f"  pass-through: {len(only_a) + len(only_b)} keys from their source model"
+        )
 
     # Group by layer (common keys get SLERP'd; unique keys pass through)
     groups = {}
@@ -227,7 +237,11 @@ def merge(model_a: str, model_b: str, out_dir: Path,
 
     # Write shard index
     index = {
-        "metadata": {"total_size": sum(f.stat().st_size for f in out_dir.glob("model-*.safetensors"))},
+        "metadata": {
+            "total_size": sum(
+                f.stat().st_size for f in out_dir.glob("model-*.safetensors")
+            )
+        },
         "weight_map": weight_map,
     }
     (out_dir / "model.safetensors.index.json").write_text(json.dumps(index, indent=2))
@@ -261,12 +275,18 @@ def main():
     ap.add_argument("--model-a", required=True, help="model A (instruct/base)")
     ap.add_argument("--model-b", required=True, help="model B (fine-tuned)")
     ap.add_argument("--output", required=True, help="output dir")
-    ap.add_argument("--schedule", choices=list(SCHEDULES.keys()),
-                    default="variant-g", help="t schedule preset")
-    ap.add_argument("--t", type=float, default=None,
-                    help="uniform t value (overrides --schedule)")
-    ap.add_argument("--num-layers", type=int, default=48,
-                    help="number of transformer layers")
+    ap.add_argument(
+        "--schedule",
+        choices=list(SCHEDULES.keys()),
+        default="variant-g",
+        help="t schedule preset",
+    )
+    ap.add_argument(
+        "--t", type=float, default=None, help="uniform t value (overrides --schedule)"
+    )
+    ap.add_argument(
+        "--num-layers", type=int, default=48, help="number of transformer layers"
+    )
     args = ap.parse_args()
 
     if args.t is not None:
@@ -280,8 +300,7 @@ def main():
         schedule = SCHEDULES[args.schedule]
         print(f"SLERP merge with schedule '{args.schedule}'")
 
-    merge(args.model_a, args.model_b, Path(args.output),
-          schedule, args.num_layers)
+    merge(args.model_a, args.model_b, Path(args.output), schedule, args.num_layers)
 
 
 if __name__ == "__main__":

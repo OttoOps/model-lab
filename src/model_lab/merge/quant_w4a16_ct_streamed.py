@@ -22,6 +22,7 @@ Usage:
         --in  .models/qwen36-35b-a3b-text-fused \
         --out /srv/models/qwen36-35b-a3b-w4a16-g32-ct-vllm
 """
+
 import argparse
 import json
 import shutil
@@ -79,13 +80,17 @@ _DEFAULT_VISION_CONFIG = {
 
 def _should_quantize(key: str, w: torch.Tensor, quant_lm_head: bool = False) -> bool:
     skip = _SKIP_SUBSTR_NO_LM_HEAD if quant_lm_head else _SKIP_SUBSTR
-    return (key.endswith(".weight")
-            and w.ndim == 2
-            and not key.endswith(_SKIP_SUFFIX)
-            and not any(s in key for s in skip))
+    return (
+        key.endswith(".weight")
+        and w.ndim == 2
+        and not key.endswith(_SKIP_SUFFIX)
+        and not any(s in key for s in skip)
+    )
 
 
-def _quantize_rtn(w: torch.Tensor, num_bits: int = NUM_BITS) -> tuple[torch.Tensor, torch.Tensor]:
+def _quantize_rtn(
+    w: torch.Tensor, num_bits: int = NUM_BITS
+) -> tuple[torch.Tensor, torch.Tensor]:
     """Symmetric int group RTN -> (weight_packed int32, weight_scale).
 
     memoryless_minmax observer (Google-exact): scale = max(|w|) / (qmax + 0.5)
@@ -114,7 +119,8 @@ def _quantize_rtn(w: torch.Tensor, num_bits: int = NUM_BITS) -> tuple[torch.Tens
 
 
 def _unfuse_and_quantize_experts(
-    key: str, w: torch.Tensor,
+    key: str,
+    w: torch.Tensor,
 ) -> dict[str, torch.Tensor]:
     """Unfuse a 3D fused expert tensor into per-expert quantized tensors."""
     results = {}
@@ -157,7 +163,7 @@ def _remap_key(key: str) -> str:
     lm_head.*            -> lm_head.*  (WeightsMapper handles the rest)
     """
     if key.startswith("model."):
-        return "model.language_model." + key[len("model."):]
+        return "model.language_model." + key[len("model.") :]
     return key
 
 
@@ -205,14 +211,16 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
             weight_map[tk] = shard_name
         save_file(tensors, dst / shard_name)
         del tensors
-        print(f"  [{si + 1}/{len(shard_files)}] {shard_name}: "
-              f"{len(keys)} in -> {sum(1 for k in weight_map if weight_map[k] == shard_name)} out",
-              flush=True)
+        print(
+            f"  [{si + 1}/{len(shard_files)}] {shard_name}: "
+            f"{len(keys)} in -> {sum(1 for k in weight_map if weight_map[k] == shard_name)} out",
+            flush=True,
+        )
 
     index = {
-        "metadata": {"total_size": sum(
-            f.stat().st_size for f in dst.glob("model-*.safetensors")
-        )},
+        "metadata": {
+            "total_size": sum(f.stat().st_size for f in dst.glob("model-*.safetensors"))
+        },
         "weight_map": weight_map,
     }
     (dst / "model.safetensors.index.json").write_text(json.dumps(index, indent=2))
@@ -242,7 +250,8 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
     head_own_group = lm_head_bits == 8
     config_groups = {
         "group_0": {
-            "targets": ["Linear"] + ([r"re:.*lm_head$"] if quant_lm_head and not head_own_group else []),
+            "targets": ["Linear"]
+            + ([r"re:.*lm_head$"] if quant_lm_head and not head_own_group else []),
             "weights": _weights(NUM_BITS),
         }
     }
@@ -281,7 +290,8 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
 
     for f in src.iterdir():
         if f.suffix == ".safetensors" or f.name in (
-            "model.safetensors.index.json", "config.json",
+            "model.safetensors.index.json",
+            "config.json",
         ):
             continue
         if not f.is_file():
@@ -290,19 +300,29 @@ def quantize_streamed(src: Path, dst: Path, lm_head_bits: int = 16) -> None:
         if not dest.exists():
             shutil.copy2(f, dest)
 
-    print(f"\n{stats['quantized']} linear + {stats['unfused_experts']} fused-expert "
-          f"tensors quantized, {stats['passthrough']} passthrough -> {dst}")
+    print(
+        f"\n{stats['quantized']} linear + {stats['unfused_experts']} fused-expert "
+        f"tensors quantized, {stats['passthrough']} passthrough -> {dst}"
+    )
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", dest="dst", required=True)
-    ap.add_argument("--lm-head-bits", type=int, choices=[4, 8, 16], default=None,
-                    help="lm_head weight width: 16=bf16 (default), 8=W8 (near-lossless, "
-                         "~0.5GB saved), 4=W4 (~0.73GB saved, gate quality first)")
-    ap.add_argument("--quant-lm-head", action="store_true",
-                    help="deprecated alias for --lm-head-bits 4")
+    ap.add_argument(
+        "--lm-head-bits",
+        type=int,
+        choices=[4, 8, 16],
+        default=None,
+        help="lm_head weight width: 16=bf16 (default), 8=W8 (near-lossless, "
+        "~0.5GB saved), 4=W4 (~0.73GB saved, gate quality first)",
+    )
+    ap.add_argument(
+        "--quant-lm-head",
+        action="store_true",
+        help="deprecated alias for --lm-head-bits 4",
+    )
     args = ap.parse_args()
     lm_head_bits = args.lm_head_bits
     if lm_head_bits is None:

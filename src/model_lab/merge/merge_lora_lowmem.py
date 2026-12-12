@@ -28,11 +28,17 @@ _ADAPTER_PREFIX = "base_model.model."
 
 
 def _base_key_of(lora_key: str) -> str:
-    k = lora_key[len(_ADAPTER_PREFIX):] if lora_key.startswith(_ADAPTER_PREFIX) else lora_key
-    return (k.replace(".lora_A.weight", ".weight")
-             .replace(".lora_B.weight", ".weight")
-             .replace(".lora_embedding_A", ".weight")
-             .replace(".lora_embedding_B", ".weight"))
+    k = (
+        lora_key[len(_ADAPTER_PREFIX) :]
+        if lora_key.startswith(_ADAPTER_PREFIX)
+        else lora_key
+    )
+    return (
+        k.replace(".lora_A.weight", ".weight")
+        .replace(".lora_B.weight", ".weight")
+        .replace(".lora_embedding_A", ".weight")
+        .replace(".lora_embedding_B", ".weight")
+    )
 
 
 def _load_adapter(adapter_dir: Path):
@@ -89,7 +95,9 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
     print(f"adapter: {len(A)} LoRA targets, scaling={scaling:.4f}")
 
     base_dir = _resolve_base(base)
-    base_files = sorted(base_dir.glob("model-*.safetensors")) or sorted(base_dir.glob("model.safetensors"))
+    base_files = sorted(base_dir.glob("model-*.safetensors")) or sorted(
+        base_dir.glob("model.safetensors")
+    )
     if not base_files:
         raise SystemExit(f"no safetensors in {base_dir}")
 
@@ -133,7 +141,9 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
                 if delta.shape != w.shape:
                     delta = delta.T
                 if delta.shape != w.shape:
-                    raise SystemExit(f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(delta.shape)}")
+                    raise SystemExit(
+                        f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(delta.shape)}"
+                    )
                 w = w + delta.to(w.dtype)
                 merged_keys += 1
                 del a, b, delta, A[key], B[key]
@@ -148,7 +158,9 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
                     if td.shape != base_w.shape:
                         td = td.T
                     if td.shape != base_w.shape:
-                        raise SystemExit(f"shape mismatch {tgt}: base {tuple(base_w.shape)} vs delta {tuple(td.shape)}")
+                        raise SystemExit(
+                            f"shape mismatch {tgt}: base {tuple(base_w.shape)} vs delta {tuple(td.shape)}"
+                        )
                     tensors[tgt] = base_w + td.to(base_w.dtype)
                     weight_map[tgt] = shard_name
                     merged_keys += 1
@@ -160,16 +172,24 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
 
         save_file(tensors, out_dir / shard_name)
         del tensors
-        print(f"  [{gi + 1}/{len(group_names)}] {shard_name} ({gname}): {len(keys)} tensors")
+        print(
+            f"  [{gi + 1}/{len(group_names)}] {shard_name} ({gname}): {len(keys)} tensors"
+        )
 
     expected = len(_load_adapter(adapter_dir)[1])
     if merged_keys != expected:
         leftover = set(A.keys())
-        raise SystemExit(f"merged {merged_keys}/{expected} but adapter has targets not in base: {leftover}")
+        raise SystemExit(
+            f"merged {merged_keys}/{expected} but adapter has targets not in base: {leftover}"
+        )
 
     # Write shard index
     index = {
-        "metadata": {"total_size": sum(f.stat().st_size for f in out_dir.glob("model-*.safetensors"))},
+        "metadata": {
+            "total_size": sum(
+                f.stat().st_size for f in out_dir.glob("model-*.safetensors")
+            )
+        },
         "weight_map": weight_map,
     }
     (out_dir / "model.safetensors.index.json").write_text(json.dumps(index, indent=2))
@@ -200,8 +220,11 @@ def merge(base: str, adapter_dir: Path, out_dir: Path) -> None:
 
 def main():
     ap = argparse.ArgumentParser(description="Low-memory LoRA merge for dense models")
-    ap.add_argument("--base", default="google/gemma-4-12B-it-qat-q4_0-unquantized",
-                    help="HF model id or local path to base model")
+    ap.add_argument(
+        "--base",
+        default="google/gemma-4-12B-it-qat-q4_0-unquantized",
+        help="HF model id or local path to base model",
+    )
     ap.add_argument("--adapter", required=True, help="path to LoRA adapter dir")
     ap.add_argument("--output", required=True, help="output dir for merged HF model")
     args = ap.parse_args()
