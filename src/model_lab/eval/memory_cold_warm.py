@@ -41,7 +41,7 @@ from model_lab.rlm import benchmark
 
 # isort: split
 # benchmark imports prehend.metrics, which registers its collectors before Bank loads.
-from prehend.memory.bank import Bank  # type: ignore[import-untyped]  # prehend ships no py.typed; the model_lab.rlm PR settles it for every import
+from prehend.memory.bank import Bank
 
 _REPO_ROOT = pathlib.Path.cwd()
 # Persistent bank location, reused across runs so the bank accumulates instead of
