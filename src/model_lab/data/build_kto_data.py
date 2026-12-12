@@ -73,9 +73,11 @@ def build(
     synth_stutter: int,
     prefixes: Iterable[str] = ("corpus_niah",),
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    with open(results_path) as fh:
+        results = json.load(fh)
     outcome_by_tid = {
         r["task_id"]: r["outcome"]
-        for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
+        for r in results
         if r.get("task_id") and r.get("outcome")
     }
     file_by_tid: dict[str, Path] = {}

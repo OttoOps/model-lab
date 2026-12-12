@@ -108,9 +108,11 @@ def build(
     else is counted in the audit and dropped.
     """
     canon = canonical_system()
+    with open(results_path) as fh:
+        results = json.load(fh)
     outcome = {
         r["task_id"]: r["outcome"]
-        for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
+        for r in results
         if r.get("task_id") and r.get("outcome")
     }
     file_by_tid: dict[str, Path] = {}

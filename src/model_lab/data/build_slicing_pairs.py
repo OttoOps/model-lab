@@ -31,7 +31,8 @@ def main() -> None:
     ap.add_argument("--src", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    rows = [json.loads(line) for line in open(args.src)]  # noqa: SIM115  # close errors stay non-fatal until #7
+    with open(args.src) as fh:
+        rows = [json.loads(line) for line in fh]
     pairs: list[dict[str, str]]
     seen: set[tuple[str, str]]
     pairs, seen = [], set()
@@ -49,7 +50,8 @@ def main() -> None:
             continue
         seen.add(key)
         pairs.append({"prompt": r["prompt"], "chosen": c, "rejected": rejected})
-    json.dump(pairs, open(args.out, "w"), indent=1)  # noqa: SIM115  # close errors stay non-fatal until #7
+    with open(args.out, "w") as fh:
+        json.dump(pairs, fh, indent=1)
     seq = sorted((len(p["prompt"]) + len(p["chosen"])) // 4 for p in pairs)
     n = len(seq)
     print(f"wrote {n} slicing pairs -> {args.out}")

@@ -53,8 +53,10 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "trajectories/sft/dpo_pairs_v05.json"))
     ap.add_argument("--cap-ratio", type=float, default=1.0)
     args = ap.parse_args()
-    swap = json.load(open(args.swap))  # noqa: SIM115  # close errors stay non-fatal until #7
-    eng = json.load(open(args.engagement))  # noqa: SIM115  # close errors stay non-fatal until #7
+    with open(args.swap) as fh:
+        swap = json.load(fh)
+    with open(args.engagement) as fh:
+        eng = json.load(fh)
     combined, audit = combine(swap, eng, args.cap_ratio)
     Path(args.out).write_text(json.dumps(combined, indent=2))
     audit["out"] = args.out
