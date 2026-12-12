@@ -303,7 +303,8 @@ def main() -> None:
 
     n_ctx = len({json.dumps(p["prompt"], sort_keys=True) for p in pairs})
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    json.dump(pairs, open(args.out, "w"), indent=1)  # noqa: SIM115  # close errors stay non-fatal until #7
+    with open(args.out, "w") as fh:
+        json.dump(pairs, fh, indent=1)
     print(
         f"wrote {len(pairs)} pairs ({n_real} real + {n_syn} synthetic, "
         f"{n_ctx} distinct prompt contexts) -> {args.out}"

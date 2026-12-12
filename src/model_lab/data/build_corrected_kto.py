@@ -55,12 +55,13 @@ def canonical_system() -> str:
     """The exact system string EVAL serves; assert all eval transcripts agree."""
     seen: dict[str, str] = {}
     for f in sorted(glob.glob(str(ROOT / EVAL_GLOB))):
-        for line in open(f):  # noqa: SIM115  # close errors stay non-fatal until #7
-            d = json.loads(line)
-            if d.get("type") == "iteration" and isinstance(d.get("prompt"), list):
-                s = d["prompt"][0]["content"]
-                seen.setdefault(sha(s), s)
-                break
+        with open(f) as fh:
+            for line in fh:
+                d = json.loads(line)
+                if d.get("type") == "iteration" and isinstance(d.get("prompt"), list):
+                    s = d["prompt"][0]["content"]
+                    seen.setdefault(sha(s), s)
+                    break
     if len(seen) != 1:
         raise SystemExit(f"eval transcripts disagree on system prompt: {list(seen)}")
     canon = next(iter(seen.values()))
@@ -83,7 +84,8 @@ def rewrite_system(example: dict[str, Any], canon: str) -> dict[str, Any]:
 
 
 def verify(path: Path, canon: str) -> dict[str, Any]:
-    rows = [json.loads(line) for line in open(path) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
+    with open(path) as fh:
+        rows = [json.loads(line) for line in fh if line.strip()]
     ph = sum("{custom_tools_section}" in r["prompt"][0]["content"] for r in rows)
     nondoc = sum(
         not (
@@ -112,39 +114,41 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--log", default="/tmp/build_corrected_kto.log")
     args = ap.parse_args()
-    log = open(args.log, "a")  # noqa: SIM115  # close errors stay non-fatal until #7
+    with open(args.log, "a") as log:
 
-    def say(m: str) -> None:
-        print(m, flush=True)
-        log.write(m + "\n")
-        log.flush()
+        def say(m: str) -> None:
+            print(m, flush=True)
+            log.write(m + "\n")
+            log.flush()
 
-    # originals still disjoint from current eval
-    assert_heldout()  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
-    canon = canonical_system()
+        # originals still disjoint from current eval
+        assert_heldout()  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
+        canon = canonical_system()
 
-    orig = [json.loads(line) for line in open(ORIG) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
-    assert all(
-        len(e["prompt"]) == 2 and e["prompt"][0]["role"] == "system" for e in orig
-    ), "unexpected original prompt structure (expected [system, first_user])"
-    corrected_218 = [rewrite_system(e, canon) for e in orig]
-    with open(OUT_218, "w") as fh:
-        for e in corrected_218:
-            fh.write(json.dumps(e) + "\n")
+        with open(ORIG) as fh:
+            orig = [json.loads(line) for line in fh if line.strip()]
+        assert all(
+            len(e["prompt"]) == 2 and e["prompt"][0]["role"] == "system" for e in orig
+        ), "unexpected original prompt structure (expected [system, first_user])"
+        corrected_218 = [rewrite_system(e, canon) for e in orig]
+        with open(OUT_218, "w") as fh:
+            for e in corrected_218:
+                fh.write(json.dumps(e) + "\n")
 
-    # mined 75 = b2 file minus the original 218; normalise their system to canon too
-    b2 = [json.loads(line) for line in open(B2) if line.strip()]  # noqa: SIM115  # close errors stay non-fatal until #7
-    mined = [rewrite_system(e, canon) for e in b2[len(orig) :]]
-    corrected_293 = corrected_218 + mined
-    with open(OUT_293, "w") as fh:
-        for e in corrected_293:
-            fh.write(json.dumps(e) + "\n")
+        # mined 75 = b2 file minus the original 218; normalise their system to canon too
+        with open(B2) as fh:
+            b2 = [json.loads(line) for line in fh if line.strip()]
+        mined = [rewrite_system(e, canon) for e in b2[len(orig) :]]
+        corrected_293 = corrected_218 + mined
+        with open(OUT_293, "w") as fh:
+            for e in corrected_293:
+                fh.write(json.dumps(e) + "\n")
 
-    say("================ CORRECTED KTO ================")
-    for p in (OUT_218, OUT_293):
-        v = verify(p, canon)
-        say(json.dumps(v, indent=1))
-    say(f"\nsample corrected system prompt (first 600 chars):\n{canon[:600]}")
+        say("================ CORRECTED KTO ================")
+        for p in (OUT_218, OUT_293):
+            v = verify(p, canon)
+            say(json.dumps(v, indent=1))
+        say(f"\nsample corrected system prompt (first 600 chars):\n{canon[:600]}")
 
 
 if __name__ == "__main__":

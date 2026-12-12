@@ -59,7 +59,9 @@ def build(
     results_path: Path, raw_dir: Path, max_rejected_chars: int = 20000
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     outcome_by_tid: dict[str, str] = {}
-    for r in json.load(open(results_path)):  # noqa: SIM115  # close errors stay non-fatal until #7
+    with open(results_path) as fh:
+        results = json.load(fh)
+    for r in results:
         tid = r.get("task_id")
         if tid and r.get("outcome"):
             outcome_by_tid[tid] = r["outcome"]

@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   printed an ignored-exception warning and carried on, so
   `extract_text_tower` could exit 0 with a truncated `config.json` and
   `augment_tasks` with a truncated task file.
+- The `model_lab.data` builders `build_citation_pairs`,
+  `build_confab_negatives`, `build_confab_span_dpo_pairs`,
+  `build_corpus_dpo_pairs`, `build_corrected_dpo`, `build_corrected_kto`,
+  `build_engagement_dpo_pairs`, `build_kto_data`, `build_slicing_pairs`,
+  `build_v05_dataset` and `mine_stutter_pairs` now fail when closing a file
+  fails, such as `ENOSPC` on a full disk. Before, they printed an
+  ignored-exception warning and exited 0, so a pair file or the
+  `build_confab_negatives` burned-code list could be left truncated, and
+  `build_confab_negatives` and `build_corrected_kto` never closed their
+  `--log` file and could lose its end.
 
 ## [0.1.1] - 2026-12-10
 

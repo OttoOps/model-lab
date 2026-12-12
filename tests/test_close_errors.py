@@ -11,6 +11,19 @@ from typing import IO, Any
 
 import pytest
 
+from model_lab.data import (
+    build_citation_pairs,
+    build_confab_negatives,
+    build_confab_span_dpo_pairs,
+    build_corpus_dpo_pairs,
+    build_corrected_dpo,
+    build_corrected_kto,
+    build_engagement_dpo_pairs,
+    build_kto_data,
+    build_slicing_pairs,
+    build_v05_dataset,
+    mine_stutter_pairs,
+)
 from model_lab.opsd import gen_traj, killtest
 from model_lab.tasks import augment_tasks
 
@@ -238,3 +251,242 @@ def test_gen_traj_raises_close_error_on_index_read(
     _fail_close_on(monkeypatch, gen_traj, index, "r")
     with pytest.raises(OSError, match="injected close error"):
         gen_traj.main()
+
+
+def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+_CITED = {"prompt": "p", "completion": 'answer["ready"] = True [123]'}
+_SLICED = {"prompt": "p", "completion": "llm_query_batched(docs[i][:20000])"}
+
+
+@pytest.mark.parametrize(
+    ("module", "row", "name", "mode"),
+    [
+        (build_citation_pairs, _CITED, "pairs.json", "w"),
+        (build_citation_pairs, _CITED, "src.jsonl", "r"),
+        (build_slicing_pairs, _SLICED, "pairs.json", "w"),
+        (build_slicing_pairs, _SLICED, "src.jsonl", "r"),
+    ],
+)
+def test_pair_builders_raise_close_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    module: ModuleType,
+    row: dict[str, str],
+    name: str,
+    mode: str,
+) -> None:
+    src = _write_jsonl(tmp_path / "src.jsonl", [row])
+    out = tmp_path / "pairs.json"
+    monkeypatch.setattr(sys, "argv", ["x", "--src", str(src), "--out", str(out)])
+    _fail_close_on(monkeypatch, module, tmp_path / name, mode)
+    with pytest.raises(OSError, match="injected close error"):
+        module.main()
+
+
+def test_mine_stutter_pairs_raises_close_error_on_write(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    traj = _write_jsonl(
+        tmp_path / "traj.jsonl",
+        [
+            {
+                "type": "iteration",
+                "response": "s.lower()()",
+                "prompt": [{"role": "user", "content": "q"}],
+            }
+        ],
+    )
+    out = tmp_path / "orpo" / "pairs.json"
+    monkeypatch.setattr(sys, "argv", ["x", "--globs", str(traj), "--out", str(out)])
+    _fail_close_on(monkeypatch, mine_stutter_pairs, out, "w")
+    with pytest.raises(OSError, match="injected close error"):
+        mine_stutter_pairs.main()
+
+
+_KTO_ROW = {
+    "prompt": [
+        {"role": "system", "content": "old"},
+        {"role": "user", "content": "u"},
+    ],
+    "completion": [{"role": "assistant", "content": "a"}],
+    "label": True,
+}
+
+
+@pytest.fixture
+def confab_negatives(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    sft = tmp_path / "trajectories" / "sft"
+    _write_jsonl(sft / "kto_data_corpus.jsonl", [_KTO_ROW])
+    _write_jsonl(tmp_path / "eval" / "t.jsonl", [{"type": "summary"}])
+    m = build_confab_negatives
+    monkeypatch.setattr(m, "ROOT", tmp_path)
+    monkeypatch.setattr(m, "ORIG", sft / "kto_data_corpus.jsonl")
+    monkeypatch.setattr(m, "BURNED", sft / "burned.json")
+    monkeypatch.setattr(m, "SAMPLE", sft / "sample.jsonl")
+    monkeypatch.setattr(m, "EVAL_GLOBS", ["eval/*.jsonl"])
+    monkeypatch.setattr(m, "assert_heldout", dict)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "x",
+            "--out",
+            str(sft / "b2.jsonl"),
+            "--log",
+            str(tmp_path / "run.log"),
+        ],
+    )
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("name", "mode"),
+    [
+        ("trajectories/sft/burned.json", "w"),
+        ("run.log", "a"),
+        ("trajectories/sft/kto_data_corpus.jsonl", "r"),
+        ("eval/t.jsonl", "r"),
+    ],
+)
+def test_build_confab_negatives_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, confab_negatives: Path, name: str, mode: str
+) -> None:
+    _fail_close_on(monkeypatch, build_confab_negatives, confab_negatives / name, mode)
+    with pytest.raises(OSError, match="injected close error"):
+        build_confab_negatives.main()
+
+
+def test_build_confab_negatives_logs_the_run(confab_negatives: Path) -> None:
+    build_confab_negatives.main()
+    log = (confab_negatives / "run.log").read_text()
+    assert log.startswith("================ B2 MINING ================\n")
+    assert "wrote " in log.splitlines()[-1]
+
+
+@pytest.fixture
+def corrected_kto(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    sft = tmp_path / "trajectories" / "sft"
+    _write_jsonl(sft / "orig.jsonl", [_KTO_ROW])
+    _write_jsonl(sft / "b2.jsonl", [_KTO_ROW, _KTO_ROW])
+    _write_jsonl(
+        tmp_path / "eval" / "t.jsonl",
+        [
+            {
+                "type": "iteration",
+                "prompt": [{"role": "system", "content": "find( docs"}],
+            }
+        ],
+    )
+    m = build_corrected_kto
+    monkeypatch.setattr(m, "ROOT", tmp_path)
+    monkeypatch.setattr(m, "ORIG", sft / "orig.jsonl")
+    monkeypatch.setattr(m, "B2", sft / "b2.jsonl")
+    monkeypatch.setattr(m, "OUT_218", sft / "fixed.jsonl")
+    monkeypatch.setattr(m, "OUT_293", sft / "b2_fixed.jsonl")
+    monkeypatch.setattr(m, "EVAL_GLOB", "eval/*.jsonl")
+    monkeypatch.setattr(m, "assert_heldout", dict)
+    monkeypatch.setattr(sys, "argv", ["x", "--log", str(tmp_path / "run.log")])
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("name", "mode"),
+    [
+        ("run.log", "a"),
+        ("trajectories/sft/orig.jsonl", "r"),
+        ("trajectories/sft/b2.jsonl", "r"),
+        ("trajectories/sft/fixed.jsonl", "r"),
+        ("eval/t.jsonl", "r"),
+    ],
+)
+def test_build_corrected_kto_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, corrected_kto: Path, name: str, mode: str
+) -> None:
+    _fail_close_on(monkeypatch, build_corrected_kto, corrected_kto / name, mode)
+    with pytest.raises(OSError, match="injected close error"):
+        build_corrected_kto.main()
+
+
+def test_build_corrected_kto_logs_the_run(corrected_kto: Path) -> None:
+    build_corrected_kto.main()
+    log = (corrected_kto / "run.log").read_text()
+    assert log.startswith("================ CORRECTED KTO ================\n")
+    assert "sample corrected system prompt" in log
+
+
+def _results(tmp_path: Path) -> Path:
+    path = tmp_path / "results.json"
+    path.write_text("[]")
+    (tmp_path / "raw").mkdir()
+    return path
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda r, raw: build_corpus_dpo_pairs.build(r, raw),
+        lambda r, raw: build_kto_data.build(r, raw, 1000, None, 0),
+        lambda r, raw: build_engagement_dpo_pairs.build(r, raw, (), canon="c"),
+        lambda r, raw: build_confab_span_dpo_pairs.build(r, raw, ()),
+    ],
+    ids=["corpus_dpo", "kto_data", "engagement", "confab_span"],
+)
+def test_results_readers_raise_close_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, build: Any
+) -> None:
+    results = _results(tmp_path)
+    monkeypatch.setattr(build_confab_span_dpo_pairs, "canonical_system", str)
+    for module in (
+        build_corpus_dpo_pairs,
+        build_kto_data,
+        build_engagement_dpo_pairs,
+        build_confab_span_dpo_pairs,
+    ):
+        _fail_close_on(monkeypatch, module, results, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        build(results, tmp_path / "raw")
+
+
+def test_build_corrected_dpo_raises_close_error_on_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    orig = tmp_path / "orig.json"
+    orig.write_text("[]")
+    monkeypatch.setattr(build_corrected_dpo, "canonical_system", str)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "--orig", str(orig), "--out", str(tmp_path / "out.json")],
+    )
+    _fail_close_on(monkeypatch, build_corrected_dpo, orig, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        build_corrected_dpo.main()
+
+
+@pytest.mark.parametrize("name", ["swap.json", "eng.json"])
+def test_build_v05_dataset_raises_close_error_on_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    for f in ("swap.json", "eng.json"):
+        (tmp_path / f).write_text("[]")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "x",
+            "--swap",
+            str(tmp_path / "swap.json"),
+            "--engagement",
+            str(tmp_path / "eng.json"),
+            "--out",
+            str(tmp_path / "out.json"),
+        ],
+    )
+    _fail_close_on(monkeypatch, build_v05_dataset, tmp_path / name, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        build_v05_dataset.main()
