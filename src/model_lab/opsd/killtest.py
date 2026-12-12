@@ -46,11 +46,12 @@ def privileged_prefix(rec: dict[str, Any]) -> str:
 
 
 def final_iteration(trace_path: str) -> dict[str, Any]:
-    its = [
-        json.loads(line)
-        for line in open(trace_path)  # noqa: SIM115  # see #4
-        if json.loads(line).get("type") == "iteration"
-    ]
+    with open(trace_path) as f:
+        its = [
+            json.loads(line)
+            for line in f
+            if json.loads(line).get("type") == "iteration"
+        ]
     assert its, f"no iterations in {trace_path}"
     return cast(dict[str, Any], its[-1])
 
@@ -133,11 +134,10 @@ def main() -> None:
 
     out_path = Path(args.out)
     ckpt = out_path.with_suffix(".rows.jsonl")
-    done = (
-        {json.loads(line)["ask_idx"] for line in open(ckpt)}  # noqa: SIM115  # see #4
-        if ckpt.exists()
-        else set()
-    )
+    done: set[int] = set()
+    if ckpt.exists():
+        with open(ckpt) as f:
+            done = {json.loads(line)["ask_idx"] for line in f}
 
     @torch.no_grad()  # type: ignore[untyped-decorator]  # torch resolves as Any
     def answer_logprobs(
@@ -158,48 +158,50 @@ def main() -> None:
         logits = out.logits[0, :-1, :]  # predictors of the answer tokens
         return torch.log_softmax(logits.float(), dim=-1)
 
-    for line in open(args.index):  # noqa: SIM115  # see #4
-        rec = json.loads(line)
-        if rec["ask_idx"] in done:
-            continue
-        it = final_iteration(rec["trace"])
-        answer_ids = tokenizer(it["response"], add_special_tokens=False)["input_ids"][
-            :512
-        ]
-        emitted = torch.tensor(answer_ids)
+    with open(args.index) as index_file:
+        for line in index_file:
+            rec = json.loads(line)
+            if rec["ask_idx"] in done:
+                continue
+            it = final_iteration(rec["trace"])
+            answer_ids = tokenizer(it["response"], add_special_tokens=False)[
+                "input_ids"
+            ][:512]
+            emitted = torch.tensor(answer_ids)
 
-        lp = {
-            m: answer_logprobs(build_messages(rec, it, m), answer_ids)
-            for m in ("base", "teacher", "probe")
-        }
-        tok_jsd = jsd(lp["teacher"], lp["base"])
-        pos = torch.arange(len(answer_ids))
-        dlp = lp["teacher"][pos, emitted] - lp["base"][pos, emitted]
-        resid = center_clip(lp["teacher"] - lp["probe"])
-        total = lp["teacher"] - lp["base"]
-        norm_frac = (resid.norm() / total.norm().clamp_min(1e-9)).item()
+            lp = {
+                m: answer_logprobs(build_messages(rec, it, m), answer_ids)
+                for m in ("base", "teacher", "probe")
+            }
+            tok_jsd = jsd(lp["teacher"], lp["base"])
+            pos = torch.arange(len(answer_ids))
+            dlp = lp["teacher"][pos, emitted] - lp["base"][pos, emitted]
+            resid = center_clip(lp["teacher"] - lp["probe"])
+            total = lp["teacher"] - lp["base"]
+            norm_frac = (resid.norm() / total.norm().clamp_min(1e-9)).item()
 
-        row = {
-            "ask_idx": rec["ask_idx"],
-            "src": rec["src"],
-            "covered": rec["covered"],
-            "n_answer_tokens": len(answer_ids),
-            "mean_jsd": tok_jsd.mean().item(),
-            "max_jsd": tok_jsd.max().item(),
-            "mean_dlogp_emitted": dlp.mean().item(),
-            "sum_dlogp_emitted": dlp.sum().item(),
-            "resid_norm_frac": norm_frac,
-        }
-        with open(ckpt, "a") as f:
-            json.dump(row, f)
-            f.write("\n")
-        print(
-            f"ask{rec['ask_idx']:02d} {rec['src']} jsd={row['mean_jsd']:.4f} "
-            f"dlogp={row['mean_dlogp_emitted']:+.4f}",
-            flush=True,
-        )
+            row = {
+                "ask_idx": rec["ask_idx"],
+                "src": rec["src"],
+                "covered": rec["covered"],
+                "n_answer_tokens": len(answer_ids),
+                "mean_jsd": tok_jsd.mean().item(),
+                "max_jsd": tok_jsd.max().item(),
+                "mean_dlogp_emitted": dlp.mean().item(),
+                "sum_dlogp_emitted": dlp.sum().item(),
+                "resid_norm_frac": norm_frac,
+            }
+            with open(ckpt, "a") as f:
+                json.dump(row, f)
+                f.write("\n")
+            print(
+                f"ask{rec['ask_idx']:02d} {rec['src']} jsd={row['mean_jsd']:.4f} "
+                f"dlogp={row['mean_dlogp_emitted']:+.4f}",
+                flush=True,
+            )
 
-    rows = [json.loads(line) for line in open(ckpt)]  # noqa: SIM115  # see #4
+    with open(ckpt) as f:
+        rows = [json.loads(line) for line in f]
     unc = [r for r in rows if not r["covered"]]
     cov = [r for r in rows if r["covered"]]
 

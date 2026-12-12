@@ -54,7 +54,8 @@ def main() -> int:
 
     tokenizer = AutoTokenizer.from_pretrained(args.model)
 
-    rows = [json.loads(line) for line in open(args.data) if line.strip()]  # noqa: SIM115  # see #4
+    with open(args.data) as f:
+        rows = [json.loads(line) for line in f if line.strip()]
     lens = sorted(
         ((tokenized_length(tokenizer, r), r) for r in rows), key=lambda t: t[0]
     )

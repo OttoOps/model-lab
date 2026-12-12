@@ -104,7 +104,8 @@ def main() -> None:
         print(f"[quant] stripped null MoE keys: {', '.join(dropped)}", flush=True)
 
     # sanity: the saved config must keep native dims AND carry quantization_config
-    cfg = json.load(open(Path(dst) / "config.json"))  # noqa: SIM115  # see #4
+    with open(Path(dst) / "config.json") as f:
+        cfg = json.load(f)
     qc = cfg.get("quantization_config", {})
     w = (qc.get("config_groups", {}).get("group_0", {}) or {}).get("weights", {})
     print(
