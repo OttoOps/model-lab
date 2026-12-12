@@ -23,6 +23,7 @@ Linear4bit`, so the experts stay in compute dtype (bf16) and dominate memory.
 ```python
 # Confirm via the safetensors header (no weight load):
 import json, struct
+
 with open(shard0, "rb") as f:
     n = struct.unpack("<Q", f.read(8))[0]
     hdr = json.loads(f.read(n))
@@ -76,12 +77,13 @@ activation fn; how the decoder calls experts (signature + whether hidden is `(M,
 Subclass the expert class. Replace the bare `Parameter`s with `MoeFusedLinear(in, out, E)` of the
 matching shape. Re-implement forward as the canonical fused MoE:
 ```python
-M, H = hidden.shape; K = top_k_index.shape[-1]
-x = hidden.unsqueeze(1).expand(M, K, H).reshape(M*K, H)
-sel = top_k_index.reshape(M*K)
+M, H = hidden.shape
+K = top_k_index.shape[-1]
+x = hidden.unsqueeze(1).expand(M, K, H).reshape(M * K, H)
+sel = top_k_index.reshape(M * K)
 m_offsets, sort_idx, inv = get_expert_offsets_and_idx(sel, num_experts)
 x = x[sort_idx]
-gate, up = self.gate_up_proj(x, m_offsets).chunk(2, -1)   # or two separate calls
+gate, up = self.gate_up_proj(x, m_offsets).chunk(2, -1)  # or two separate calls
 x = act(gate) * up
 x = self.down_proj(x, m_offsets)
 x = x[inv].view(M, K, H)

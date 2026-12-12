@@ -102,24 +102,32 @@ def make_rlm(task_name: str, verbose: bool = True, max_iterations: int = 10, max
 
 Then update the RLM constructor call (lines 72-95) to always use the custom prompt and max_output_chars. Change:
 
+<!-- fmt: off -->
 ```python
         max_depth=1,
 ```
+<!-- fmt: on -->
 to:
+<!-- fmt: off -->
 ```python
         max_depth=max_depth,
 ```
+<!-- fmt: on -->
 
 Change:
+<!-- fmt: off -->
 ```python
         custom_system_prompt=ORCHESTRATOR_PROMPT if force_subcalls else None,
         environment_kwargs={"max_output_chars": 500} if force_subcalls else None,
 ```
+<!-- fmt: on -->
 to:
+<!-- fmt: off -->
 ```python
         custom_system_prompt=ORCHESTRATOR_PROMPT,
         environment_kwargs={"max_output_chars": 500},
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 2: Update run_all to remove force_subcalls**
 
@@ -137,15 +145,19 @@ def run_all(verbose: bool = True, filter_type: str | None = None, max_depth: int
 
 Update `load_tasks()` call (line 151) to support filtering. Change:
 
+<!-- fmt: off -->
 ```python
     tasks = load_tasks()
 ```
+<!-- fmt: on -->
 
 to:
 
+<!-- fmt: off -->
 ```python
     tasks = load_tasks(filter_type)
 ```
+<!-- fmt: on -->
 
 Update `load_tasks` function (line 100) to accept and apply a filter, matching src/model_lab/rlm/benchmark.py's approach:
 
@@ -169,19 +181,23 @@ def load_tasks(filter_type: str | None = None) -> list[dict]:
 
 Update the make_rlm call inside run_all's loop (line 176). Change:
 
+<!-- fmt: off -->
 ```python
         iters = 20 if task_id.startswith(REASONING_PREFIXES) else 10
         rlm, logger = make_rlm(task_id, verbose=verbose, force_subcalls=force_subcalls, max_iterations=iters)
 ```
+<!-- fmt: on -->
 
 to:
 
+<!-- fmt: off -->
 ```python
         iters = max_iterations
         if max_iterations == 10 and task_id.startswith(REASONING_PREFIXES):
             iters = 20
         rlm, logger = make_rlm(task_id, verbose=verbose, max_iterations=iters, max_depth=max_depth)
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 3: Verify make_rlm imports cleanly**
 
@@ -222,11 +238,21 @@ with:
 ```python
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Generate RLM training trajectories")
     parser.add_argument("--quiet", action="store_true", help="Suppress verbose output")
-    parser.add_argument("--tasks", default=None, help="Filter tasks by type: niah, agg, multihop, etc.")
-    parser.add_argument("--max-depth", type=int, default=3, help="Max recursion depth (default: 3)")
-    parser.add_argument("--max-iterations", type=int, default=10, help="Max REPL iterations (default: 10)")
+    parser.add_argument(
+        "--tasks", default=None, help="Filter tasks by type: niah, agg, multihop, etc."
+    )
+    parser.add_argument(
+        "--max-depth", type=int, default=3, help="Max recursion depth (default: 3)"
+    )
+    parser.add_argument(
+        "--max-iterations",
+        type=int,
+        default=10,
+        help="Max REPL iterations (default: 10)",
+    )
     args = parser.parse_args()
     run_all(
         verbose=not args.quiet,
@@ -275,38 +301,48 @@ def run_benchmark(model_name: str, base_url: str, filter_type: str | None = None
 
 Change the RLM instantiation inside the loop (lines 94-109). Change:
 
+<!-- fmt: off -->
 ```python
             max_iterations=10,
             max_depth=1,
 ```
+<!-- fmt: on -->
 
 to:
 
+<!-- fmt: off -->
 ```python
             max_iterations=max_iterations,
             max_depth=max_depth,
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 3: Update argparse in \_\_main\_\_**
 
 Add two arguments to the existing parser (after line 202):
 
+<!-- fmt: off -->
 ```python
     parser.add_argument("--max-depth", type=int, default=3, help="Max recursion depth (default: 3)")
     parser.add_argument("--max-iterations", type=int, default=10, help="Max REPL iterations (default: 10)")
 ```
+<!-- fmt: on -->
 
 Update the `run_benchmark` call (line 204). Change:
 
+<!-- fmt: off -->
 ```python
     run_benchmark(args.model, args.url, args.tasks, verbose=not args.quiet)
 ```
+<!-- fmt: on -->
 
 to:
 
+<!-- fmt: off -->
 ```python
     run_benchmark(args.model, args.url, args.tasks, verbose=not args.quiet, max_depth=args.max_depth, max_iterations=args.max_iterations)
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 4: Verify argparse works**
 
@@ -356,6 +392,7 @@ Usage:
 
 Replace lines 35-39:
 
+<!-- fmt: off -->
 ```python
     elif cmd == "generate":
         from model_lab.rlm.generate import run_all
@@ -363,9 +400,11 @@ Replace lines 35-39:
         force_subcalls = "--force-subcalls" in sys.argv
         run_all(verbose=not quiet, force_subcalls=force_subcalls)
 ```
+<!-- fmt: on -->
 
 with:
 
+<!-- fmt: off -->
 ```python
     elif cmd == "generate":
         import argparse
@@ -383,11 +422,13 @@ with:
             max_iterations=args.max_iterations,
         )
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 3: Update benchmark branch**
 
 Replace lines 58-71:
 
+<!-- fmt: off -->
 ```python
     elif cmd == "benchmark":
         from model_lab.rlm.benchmark import run_benchmark
@@ -404,9 +445,11 @@ Replace lines 58-71:
             sys.exit(1)
         run_benchmark(model, url, task_filter)
 ```
+<!-- fmt: on -->
 
 with:
 
+<!-- fmt: off -->
 ```python
     elif cmd == "benchmark":
         import argparse
@@ -421,22 +464,27 @@ with:
         args = parser.parse_args(sys.argv[2:])
         run_benchmark(args.model, args.url, args.tasks, verbose=not args.quiet, max_depth=args.max_depth, max_iterations=args.max_iterations)
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 4: Update all branch**
 
 Replace lines 83-84:
 
+<!-- fmt: off -->
 ```python
         print("\n=== Step 2: Generate trajectories ===")
         run_all(verbose=True)
 ```
+<!-- fmt: on -->
 
 with:
 
+<!-- fmt: off -->
 ```python
         print("\n=== Step 2: Generate trajectories ===")
         run_all(verbose=True, max_depth=3)
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 5: Verify src/model_lab/rlm/main.py syntax**
 
@@ -472,7 +520,8 @@ to:
 def has_subcalls(entries: list[dict]) -> bool:
     return any(
         "llm_query" in e.get("response", "") or "rlm_query" in e.get("response", "")
-        for e in entries if "response" in e
+        for e in entries
+        if "response" in e
     )
 ```
 
@@ -480,15 +529,19 @@ def has_subcalls(entries: list[dict]) -> bool:
 
 Line 84 skips error iterations only if they don't contain `llm_query`. Update to also check `rlm_query`. Change:
 
+<!-- fmt: off -->
 ```python
         if "Error code: 400" in response and "llm_query" not in response:
 ```
+<!-- fmt: on -->
 
 to:
 
+<!-- fmt: off -->
 ```python
         if "Error code: 400" in response and "llm_query" not in response and "rlm_query" not in response:
 ```
+<!-- fmt: on -->
 
 - [ ] **Step 3: Verify syntax**
 
