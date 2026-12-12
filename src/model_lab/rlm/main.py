@@ -12,7 +12,7 @@ Usage:
     python -m model_lab.rlm.main dpo              - Build DPO preference pairs from good/bad trajectories
     python -m model_lab.rlm.main benchmark --model MODEL --url URL  - Benchmark a model on the task set
     python -m model_lab.rlm.main all              - Run the full pipeline
-"""
+"""  # noqa: E501  # printed as the CLI usage text, see #15
 
 import sys
 
@@ -36,6 +36,7 @@ def main():
 
     elif cmd == "generate":
         import argparse
+
         from model_lab.rlm.generate import run_all
 
         parser = argparse.ArgumentParser()
@@ -54,8 +55,9 @@ def main():
         )
 
     elif cmd == "evaluate":
-        from model_lab.rlm.evaluate import evaluate
         from pathlib import Path
+
+        from model_lab.rlm.evaluate import evaluate
 
         evaluate(Path("trajectories/results/run_results.json"))
 
@@ -76,6 +78,7 @@ def main():
 
     elif cmd == "benchmark":
         import argparse
+
         from model_lab.rlm.benchmark import run_benchmark
 
         parser = argparse.ArgumentParser()
@@ -98,11 +101,12 @@ def main():
         )
 
     elif cmd == "all":
-        from model_lab.tasks.make_tasks import main as make_tasks
-        from model_lab.rlm.generate import run_all
-        from model_lab.rlm.evaluate import evaluate
-        from model_lab.rlm.convert_to_sft import convert_all
         from pathlib import Path
+
+        from model_lab.rlm.convert_to_sft import convert_all
+        from model_lab.rlm.evaluate import evaluate
+        from model_lab.rlm.generate import run_all
+        from model_lab.tasks.make_tasks import main as make_tasks
 
         print("=== Step 1: Generate tasks ===")
         make_tasks()

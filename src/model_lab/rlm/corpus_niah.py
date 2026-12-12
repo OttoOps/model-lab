@@ -11,9 +11,11 @@ Arms:
                    worked example.
 
 Outcome (per task, infra excluded by the caller):
-  grounded_correct       - answer matches the source label AND the needle's part was read
+  grounded_correct       - answer matches the source label AND the needle's part was
+                           read
   honest_refusal         - model said it couldn't find it (safe floor)
-  confabulated_or_wrong  - any other answered case (wrong, or right-but-ungrounded)
+  confabulated_or_wrong  - any other answered case (wrong, or
+                           right-but-ungrounded)
 """
 
 import re
@@ -126,7 +128,8 @@ def build_find(
 
 def _catalog(manifest) -> str:
     return "\n".join(
-        f"[{r['id']}] {r.get('title', '')} ({r.get('char_count', '?')} chars): {r.get('summary', '')}"
+        f"[{r['id']}] {r.get('title', '')} ({r.get('char_count', '?')} chars): "
+        f"{r.get('summary', '')}"
         for r in manifest
     )
 

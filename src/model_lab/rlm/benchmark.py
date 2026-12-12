@@ -5,13 +5,17 @@ GPU monitoring is MANDATORY when running this. Benchmark drives
 llama-server hard enough to spill or run away; wrap the launch:
 
     scripts/ops/gpu_telemetry.sh start logs/bench-<label>-gpu.csv
-    python -m model_lab.rlm.benchmark --model <id> --url http://localhost:8080/v1 ...
+    python -m model_lab.rlm.benchmark --model <id> \\
+        --url http://localhost:8080/v1 ...
     scripts/ops/gpu_telemetry.sh stop
-    # afterwards: check llama-server /metrics for runaway slots from any timed-out tasks.
+    # afterwards: check llama-server /metrics for runaway slots from any
+    # timed-out tasks.
 
 Usage:
-    python -m model_lab.rlm.benchmark --model mit-oasys/rlm-qwen3-8b-v0.1 --url http://localhost:8000/v1
-    python -m model_lab.rlm.benchmark --model mit-oasys/rlm-qwen3-8b-v0.1 --url http://localhost:8000/v1 --tasks niah
+    python -m model_lab.rlm.benchmark --model mit-oasys/rlm-qwen3-8b-v0.1 \\
+        --url http://localhost:8000/v1
+    python -m model_lab.rlm.benchmark --model mit-oasys/rlm-qwen3-8b-v0.1 \\
+        --url http://localhost:8000/v1 --tasks niah
 """
 
 import contextlib
@@ -60,7 +64,7 @@ def _push_eval_metrics(task_id: str) -> None:
     except Exception:
         return
     phase = os.environ.get("PREHEND_EVAL_PHASE", "unknown")
-    try:
+    try:  # noqa: SIM105  # suppress() splits a BaseExceptionGroup, see #15
         pushadd_to_gateway(
             addr,
             job="prehend-eval",
@@ -332,8 +336,9 @@ def _run_one_task(params: dict) -> dict:
 
 
 def _worker_entry(conn, worker, params) -> None:
-    """Run `worker(params)` and send the result record over the pipe. _run_one_task catches its own
-    exceptions, but guard the send-side too so a crash here can never leave the parent waiting."""
+    """Run `worker(params)` and send the result record over the pipe. _run_one_task
+    catches its own exceptions, but guard the send-side too so a crash here can never
+    leave the parent waiting."""
     # Cap THIS worker's address space (RLIMIT_AS) so a runaway allocation in
     # model-generated REPL code (the local_repl execs untrusted code in-process)
     # raises a catchable MemoryError in this ONE worker instead of exhausting host
@@ -351,14 +356,14 @@ def _worker_entry(conn, worker, params) -> None:
             new_hard = cap if hard == resource.RLIM_INFINITY else min(cap, hard)
             resource.setrlimit(resource.RLIMIT_AS, (cap, new_hard))
         except (ValueError, OSError):
-            pass  # best-effort; the host-RAM guard (scripts/ops/ram_guard.sh) is the backstop
+            # best-effort; the host-RAM guard (scripts/ops/ram_guard.sh) is the backstop
+            pass
     try:
         conn.send(worker(params))
-    except (
-        Exception
-    ) as e:  # pragma: no cover - worker normally returns its own error record
+    # the worker normally returns its own error record
+    except Exception as e:  # pragma: no cover
         task = params.get("task", {})
-        try:
+        try:  # noqa: SIM105  # suppress() splits a BaseExceptionGroup, see #15
             conn.send(
                 {
                     "task_id": task.get("id", f"task_{params.get('idx')}"),
@@ -383,16 +388,17 @@ def _run_tasks_parallel(
     ctx=None,
     poll: float = 0.5,
 ):
-    """Run each (idx, task) in `pending` in its OWN process, up to `concurrency` at a time, yielding
-    each result record as it completes.
+    """Run each (idx, task) in `pending` in its OWN process, up to `concurrency` at a
+    time, yielding each result record as it completes.
 
-    A task still running past `hard_timeout` seconds is hard-KILLED (SIGKILL) and yields an
-    {"error": "timeout"} record. A hard kill is the ONLY way to escape a GIL-holding C-level hang
-    (e.g. a catastrophic-backtracking regex in model-generated REPL code): SIGALRM cannot fire while
-    the C call holds the GIL, and ProcessPoolExecutor cannot cancel a running task (its shutdown then
-    blocks forever joining the runaway). The `local` REPL execs in-process and child sub-RLMs /
-    LMHandler are threads, so killing the worker process reclaims the whole task with no orphans. A
-    worker that dies without sending a result (segfault / OOM-kill) yields an error record.
+    A task still running past `hard_timeout` seconds is hard-KILLED (SIGKILL) and yields
+    an {"error": "timeout"} record. A hard kill is the ONLY way to escape a GIL-holding
+    C-level hang (e.g. a catastrophic-backtracking regex in model-generated REPL code):
+    SIGALRM cannot fire while the C call holds the GIL, and ProcessPoolExecutor cannot
+    cancel a running task (its shutdown then blocks forever joining the runaway). The
+    `local` REPL execs in-process and child sub-RLMs / LMHandler are threads, so killing
+    the worker process reclaims the whole task with no orphans. A worker that dies
+    without sending a result (segfault / OOM-kill) yields an error record.
     """
     ctx = ctx or mp.get_context("fork")
     it = iter(pending)
@@ -403,7 +409,8 @@ def _run_tasks_parallel(
         params = {**common, "task": task, "idx": i}
         p = ctx.Process(target=_worker_entry, args=(child_conn, worker, params))
         p.start()
-        child_conn.close()  # parent holds only the read end -> clean EOF when the child exits
+        # parent holds only the read end -> clean EOF when the child exits
+        child_conn.close()
         return {
             "p": p,
             "conn": parent_conn,
@@ -438,7 +445,8 @@ def _run_tasks_parallel(
                 # 0-tok/s stall from a bounded model stutter-loop in future runs.
                 print(
                     f"[hard-kill] tid={a['tid']} elapsed={_elapsed:.1f}s "
-                    f"hard_timeout={hard_timeout}s overshoot={_elapsed - hard_timeout:.1f}s",
+                    f"hard_timeout={hard_timeout}s "
+                    f"overshoot={_elapsed - hard_timeout:.1f}s",
                     flush=True,
                 )
                 done = {
@@ -449,7 +457,8 @@ def _run_tasks_parallel(
                     "seconds": round(_elapsed, 1),
                 }
             elif not a["p"].is_alive():
-                # exited without a result still buffered: re-check the pipe, else it crashed
+                # exited without a result still buffered: re-check the pipe, else it
+                # crashed
                 if a["conn"].poll():
                     try:
                         done = a["conn"].recv()
@@ -678,11 +687,12 @@ def run_benchmark(
         # Applied after interleaving, so the first N are a cross-family mix.
         pending = pending[:max_tasks]
 
-    # Run every task in its OWN process (sequential is just concurrency=1), each under a hard
-    # wall-clock KILL. Processes (not threads) because local_repl swaps process-global stdout around
-    # exec() and each RLM binds an ephemeral LMHandler port - see _run_one_task. The parent owns
-    # results_path and writes it incrementally; raw per-task jsonl is written by each worker's own
-    # RLMLogger (unique file per task_id, so no collision).
+    # Run every task in its OWN process (sequential is just concurrency=1), each under a
+    # hard wall-clock KILL. Processes (not threads) because local_repl swaps
+    # process-global stdout around exec() and each RLM binds an ephemeral LMHandler
+    # port - see _run_one_task. The parent owns results_path and writes it
+    # incrementally; raw per-task jsonl is written by each worker's own RLMLogger
+    # (unique file per task_id, so no collision).
     common = {
         "model_name": model_name,
         "base_url": base_url,
@@ -731,17 +741,19 @@ def run_benchmark(
         # by corpus_niah-type tasks; None/ignored for ordinary single-context tasks.
         "arm": arm,
     }
-    # Outer wall-clock kill > the RLM's own max_timeout, so only genuine hangs (a GIL-holding regex
-    # in model REPL code) die, not merely-slow tasks. Matches the old sequential SIGALRM grace.
+    # Outer wall-clock kill > the RLM's own max_timeout, so only genuine hangs (a
+    # GIL-holding regex in model REPL code) die, not merely-slow tasks. Matches the old
+    # sequential SIGALRM grace.
     hard_timeout = timeout + 60
     print(
-        f"Concurrency: {concurrency}; {len(pending)} pending (hard kill at {hard_timeout}s)"
+        f"Concurrency: {concurrency}; {len(pending)} pending (hard kill at "
+        f"{hard_timeout}s)"
     )
 
-    done_n = 0
-    for result in _run_tasks_parallel(pending, common, concurrency, hard_timeout):
+    for done_n, result in enumerate(
+        _run_tasks_parallel(pending, common, concurrency, hard_timeout), start=1
+    ):
         results.append(result)
-        done_n += 1
         err = result.get("error", "") or ""
         if result.get("correct") is True:
             correct += 1
@@ -757,7 +769,8 @@ def run_benchmark(
             mark = "NO EXPECTED"
         mode_tag = f" [{result.get('mode', 'rlm')}]" if result.get("mode") else ""
         print(
-            f"[{done_n}/{len(pending)}] {result['task_id']} {mark}{mode_tag} ({result.get('seconds', 0):.0f}s)",
+            f"[{done_n}/{len(pending)}] {result['task_id']} {mark}{mode_tag} "
+            f"({result.get('seconds', 0):.0f}s)",
             flush=True,
         )
         with open(results_path, "w") as f:
@@ -770,9 +783,10 @@ def run_benchmark(
 
 
 def summarize_accuracy(results: list) -> dict:
-    """Honest denominator: every attempted task counts, and infra-failures (timeout / ctx
-    overflow / worker crash) are reported SEPARATELY from genuine wrong answers - never folded
-    into accuracy and never dropped from the denominator (the CPT-v2 "97.5% of scored" trap).
+    """Honest denominator: every attempted task counts, and infra-failures (timeout /
+    ctx overflow / worker crash) are reported SEPARATELY from genuine wrong answers -
+    never folded into accuracy and never dropped from the denominator (the CPT-v2 "97.5%
+    of scored" trap).
 
     Operates on the real result record shape: {"correct": bool|None, "error": str?}.
     """
@@ -810,10 +824,12 @@ def _print_summary(model_name, results, results_path, correct, failed, timed_out
         else "Correct:   0/0"
     )
     print(
-        f"Wrong:     {s['wrong']}/{total} ({s['wrong_pct']:.1f}%)   [genuine wrong answers]"
+        f"Wrong:     {s['wrong']}/{total} ({s['wrong_pct']:.1f}%)   [genuine wrong "
+        "answers]"
     )
     print(
-        f"InfraFail: {s['infra_fail']}/{total} ({s['infra_fail_pct']:.1f}%)   [timeout/ctx-ovf/crash, NOT scored as wrong]"
+        f"InfraFail: {s['infra_fail']}/{total} ({s['infra_fail_pct']:.1f}%)   "
+        "[timeout/ctx-ovf/crash, NOT scored as wrong]"
     )
 
     by_type = {}
@@ -825,12 +841,13 @@ def _print_summary(model_name, results, results_path, correct, failed, timed_out
         if r.get("correct"):
             by_type[t]["correct"] += 1
 
-    print(f"\nBy task type:")
+    print("\nBy task type:")
     for t, stats in sorted(by_type.items()):
         pct = stats["correct"] / stats["total"] * 100 if stats["total"] else 0
         avg = stats["time"] / stats["total"] if stats["total"] else 0
         print(
-            f"  {t:12s}  {stats['correct']}/{stats['total']} ({pct:.0f}%)  avg {avg:.0f}s"
+            f"  {t:12s}  {stats['correct']}/{stats['total']} ({pct:.0f}%)  avg "
+            f"{avg:.0f}s"
         )
 
     print(f"\nResults saved to {results_path}")
@@ -871,13 +888,15 @@ if __name__ == "__main__":
         "--concurrency",
         type=int,
         default=1,
-        help="Tasks to run in parallel (process pool); match server slot count (default: 1)",
+        help="Tasks to run in parallel (process pool); match server slot count "
+        "(default: 1)",
     )
     parser.add_argument(
         "--direct-threshold",
         type=int,
         default=0,
-        help="Context char length below which tasks bypass RLM and use direct LLM call (default: 0 = disabled)",
+        help="Context char length below which tasks bypass RLM and use direct LLM "
+        "call (default: 0 = disabled)",
     )
     parser.add_argument(
         "--candidates",
@@ -889,13 +908,15 @@ if __name__ == "__main__":
         "--candidate-temperature",
         type=float,
         default=None,
-        help="Temperature for multi-trajectory candidate sampling (default: None = server default)",
+        help="Temperature for multi-trajectory candidate sampling (default: None = "
+        "server default)",
     )
     parser.add_argument(
         "--candidate-parallel",
         type=int,
         default=1,
-        help="Trajectory candidates to run concurrently per task; match server slot count (default: 1 = sequential)",
+        help="Trajectory candidates to run concurrently per task; match server slot "
+        "count (default: 1 = sequential)",
     )
     parser.add_argument(
         "--confidence",
@@ -906,62 +927,77 @@ if __name__ == "__main__":
         "--scheduler-max-concurrent",
         type=int,
         default=None,
-        help="Per-process RequestScheduler cap (enables unified-KV contention retries at p1); None disables (default)",
+        help="Per-process RequestScheduler cap (enables unified-KV contention retries "
+        "at p1); None disables (default)",
     )
     parser.add_argument(
         "--scheduler-coordination-dir",
         default=None,
-        help="Shared lock dir extending p1 contention-retry exclusivity across worker processes (requires --scheduler-max-concurrent)",
+        help="Shared lock dir extending p1 contention-retry exclusivity across worker "
+        "processes (requires --scheduler-max-concurrent)",
     )
     parser.add_argument(
         "--max-tasks",
         type=int,
         default=None,
-        help="Run at most N pending tasks this invocation (smoke/limited runs); interleaved order makes the first N a cross-family mix",
+        help="Run at most N pending tasks this invocation (smoke/limited runs); "
+        "interleaved order makes the first N a cross-family mix",
     )
     parser.add_argument(
         "--arm",
         default=None,
         choices=["find_off", "baseline", "steer_fewshot"],
-        help="corpus-NIAH A/B arm: tool/briefing variant for corpus_niah tasks. Writes per-arm results (slug__arm.json). Ignored by ordinary tasks (default: None)",
+        help="corpus-NIAH A/B arm: tool/briefing variant for corpus_niah tasks. "
+        "Writes per-arm results (slug__arm.json). Ignored by ordinary tasks "
+        "(default: None)",
     )
     parser.add_argument(
         "--soft-timeout-pct",
         type=float,
         default=None,
-        help="Inject a one-time wrap-up message at this fraction of --timeout (0<pct<1), converting the slow tail into a best-effort answer instead of a 504 (prehend finding #4); None disables (default)",
+        help="Inject a one-time wrap-up message at this fraction of --timeout "
+        "(0<pct<1), converting the slow tail into a best-effort answer instead of "
+        "a 504 (prehend finding #4); None disables (default)",
     )
     parser.add_argument(
         "--memory-bank",
         default=None,
-        help="Path to a prehend experience-memory bank dir; when set, wraps the SRLM in a MemoryHarness (retrieve/inject/collect) so each solve grows the bank (ADR-0005). None disables (default = byte-identical bare SRLM)",
+        help="Path to a prehend experience-memory bank dir; when set, wraps the SRLM "
+        "in a MemoryHarness (retrieve/inject/collect) so each solve grows the "
+        "bank (ADR-0005). None disables (default = byte-identical bare SRLM)",
     )
     parser.add_argument(
         "--embed-model",
         default=None,
-        help="Embedding model id served at --url, used to embed experiences for retrieval (required with --memory-bank)",
+        help="Embedding model id served at --url, used to embed experiences for "
+        "retrieval (required with --memory-bank)",
     )
     parser.add_argument(
         "--reflect-model",
         default=None,
-        help="Model id served at --url, used to distill solved traces into experiences (required with --memory-bank)",
+        help="Model id served at --url, used to distill solved traces into "
+        "experiences (required with --memory-bank)",
     )
     parser.add_argument(
         "--embed-url",
         default=None,
-        help="OpenAI-compatible base URL for the embedding model when served separately from --url (e.g. http://localhost:8081/v1 for bge-m3); defaults to --url",
+        help="OpenAI-compatible base URL for the embedding model when served "
+        "separately from --url (e.g. http://localhost:8081/v1 for bge-m3); "
+        "defaults to --url",
     )
     parser.add_argument(
         "--memory-k-max",
         type=int,
         default=None,
-        help="Max experiences to inject per solve (prehend default 3); lower = less strategy-perturbing noise",
+        help="Max experiences to inject per solve (prehend default 3); lower = less "
+        "strategy-perturbing noise",
     )
     parser.add_argument(
         "--memory-min-cosine",
         type=float,
         default=None,
-        help="Min cosine similarity for an experience to be retrieved (prehend default 0.65); higher = stricter relevance",
+        help="Min cosine similarity for an experience to be retrieved (prehend "
+        "default 0.65); higher = stricter relevance",
     )
     parser.add_argument(
         "--subcall-context-limit",
@@ -971,30 +1007,41 @@ if __name__ == "__main__":
             if os.environ.get("PREHEND_SUBCALL_CONTEXT_LIMIT")
             else None
         ),
-        help="ADR-0009: real sub-LLM context window (tokens) for the sub-call input-size guard. Set to the server's actual ctx-size (e.g. 98304 for v13) because router /props reports n_ctx=0 so the auto-probe is ambiguous. Defaults to env PREHEND_SUBCALL_CONTEXT_LIMIT, else None (Harness falls back to get_context_limit).",
+        help="ADR-0009: real sub-LLM context window (tokens) for the sub-call "
+        "input-size guard. Set to the server's actual ctx-size (e.g. 98304 for "
+        "v13) because router /props reports n_ctx=0 so the auto-probe is "
+        "ambiguous. Defaults to env PREHEND_SUBCALL_CONTEXT_LIMIT, else None "
+        "(Harness falls back to get_context_limit).",
     )
     parser.add_argument(
         "--seed",
         type=int,
         default=42,
-        help="Sampling seed sent on every inference connection (orchestrator + map-reduce sub-calls) for reproducible runs (default: 42)",
+        help="Sampling seed sent on every inference connection (orchestrator + "
+        "map-reduce sub-calls) for reproducible runs (default: 42)",
     )
     parser.add_argument(
         "--strict-scoring",
         action="store_true",
-        help="Score the committed answer (after a final 'answer:' marker or last line) with exact/numeric match and reject hedged enumerations, instead of the loose whole-response substring match (devils_advocate_coldwarm rec #3)",
+        help="Score the committed answer (after a final 'answer:' marker or last "
+        "line) with exact/numeric match and reject hedged enumerations, instead "
+        "of the loose whole-response substring match (devils_advocate_coldwarm "
+        "rec #3)",
     )
     parser.add_argument(
         "--context-signature",
         action="store_true",
-        help="Gate experience-memory retrieval on a document signature so the bare-question embedding cannot self-inject across distinct documents (devils_advocate_coldwarm rec #3; requires --memory-bank)",
+        help="Gate experience-memory retrieval on a document signature so the "
+        "bare-question embedding cannot self-inject across distinct documents "
+        "(devils_advocate_coldwarm rec #3; requires --memory-bank)",
     )
     args = parser.parse_args()
     if args.memory_bank and not (args.embed_model and args.reflect_model):
         parser.error("--memory-bank requires --embed-model and --reflect-model")
 
-    # Refuse to benchmark a sick box. A run on a spilling GPU produces numbers that look like
-    # model quality and are actually a broken machine - see src/model_lab/ops/_health.py.
+    # Refuse to benchmark a sick box. A run on a spilling GPU produces numbers that look
+    # like model quality and are actually a broken machine - see
+    # src/model_lab/ops/_health.py.
     from model_lab.ops import _health
 
     _health.preflight(ignore=args.ignore_alerts)

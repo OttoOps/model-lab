@@ -1,7 +1,6 @@
-import urllib.request
 import json
 import time
-import sys
+import urllib.request
 
 
 def main():

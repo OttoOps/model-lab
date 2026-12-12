@@ -151,7 +151,7 @@ def convert_all(results_path: Path | None = None):
 
     # Select best candidate per task (shortest trace among correct)
     multi_candidate_tasks = 0
-    for base, cands in candidates_by_task.items():
+    for _base, cands in candidates_by_task.items():
         if len(cands) > 1:
             multi_candidate_tasks += 1
             cands.sort(key=lambda x: x[2])  # sort by iteration count ascending

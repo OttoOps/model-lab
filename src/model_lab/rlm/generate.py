@@ -18,6 +18,12 @@ from concurrent.futures import as_completed
 from concurrent.futures.process import BrokenProcessPool, ProcessPoolExecutor
 from pathlib import Path
 
+from dotenv import find_dotenv, load_dotenv
+from prehend import RLM
+from prehend.logger import RLMLogger
+
+from model_lab.rlm.grading import grade_answer
+
 TASK_TIMEOUT = 600
 
 
@@ -29,15 +35,10 @@ def _timeout_handler(signum, frame):
     raise TaskTimeout(f"Task killed after {TASK_TIMEOUT}s")
 
 
-from dotenv import find_dotenv, load_dotenv
-from prehend import RLM
-from prehend.logger import RLMLogger
-
 load_dotenv(find_dotenv(usecwd=True))
 load_dotenv(".env.secrets")
 
-from model_lab.rlm import mapreduce
-from model_lab.rlm.grading import grade_answer
+from model_lab.rlm import mapreduce  # noqa: E402  # reads its env at import until #15
 
 DEEPINFRA_API_KEY = os.getenv("DEEPINFRA_API_KEY") or os.getenv("OPENAI_API_KEY")
 LOCAL_LLM_BASE_URL = os.getenv("LOCAL_LLM_BASE_URL", "http://localhost:8080/v1")
@@ -49,20 +50,23 @@ SCRATCH_DIR = (TRAJECTORIES_DIR / "scratch").resolve()
 
 # corpus-NIAH trajectory generation: route through the eval Harness so the trajectory
 # distribution MATCHES inference (same system prompt, same offloaded-corpus tools), then
-# rejection-sample - keep only grounded_correct. Self-distillation from the served Gnosis model
-# by default (the find-tool 'baseline' arm; steer_fewshot backfires on unknowable labels,
-# per the corpus-NIAH arm A/B). Override via env for an external teacher.
+# rejection-sample - keep only grounded_correct. Self-distillation from the served
+# Gnosis model by default (the find-tool 'baseline' arm; steer_fewshot backfires on
+# unknowable labels, per the corpus-NIAH arm A/B). Override via env for an external
+# teacher.
 CORPUS_GEN_MODEL = os.getenv("CORPUS_GEN_MODEL", "local-model")
 CORPUS_GEN_BASE_URL = os.getenv("CORPUS_GEN_BASE_URL", "http://127.0.0.1:8080/v1")
 CORPUS_GEN_API_KEY = os.getenv("CORPUS_GEN_API_KEY", "not-needed")
 CORPUS_GEN_ARM = os.getenv("CORPUS_GEN_ARM", "baseline")
-# sentiment_/policy_ are NOT here: their synthetic mapreduce tools (review-polarity tally;
-# SECTION/Case regex) mismatch the KB planted-fact design (a single 'DECISION ... approved/denied'
-# or 'AUDIT FINDING ... compliant' line). Like niah, they are find-the-planted-line lookups, so they
-# route to the comprehension path (chunk + delegate + return the label) which handles them uniformly.
+# sentiment_/policy_ are NOT here: their synthetic mapreduce tools (review-polarity
+# tally; SECTION/Case regex) mismatch the KB planted-fact design (a single 'DECISION ...
+# approved/denied' or 'AUDIT FINDING ... compliant' line). Like niah, they are
+# find-the-planted-line lookups, so they route to the comprehension path (chunk +
+# delegate + return the label) which handles them uniformly.
 MAPREDUCE_PREFIXES = ("contradict_",)
 
-# task-id prefix -> (task_type, orchestrator prompt attr, whether the prompt needs the query injected)
+# task-id prefix -> (task_type, orchestrator prompt attr, whether the prompt needs the
+# query injected)
 _TYPED_TOOL_ROUTES = {
     "contradict_": ("contradiction", "CONTRADICTION_ORCHESTRATOR_PROMPT", False),
 }
@@ -211,13 +215,18 @@ COMPREHENSION_PROMPT = (
     "Your ONLY job is to pick the one REAL finding (non-NONE, not a 'not found' "
     "hedge). NEVER call llm_query() here - the sub-RLMs already did the reasoning.\n"
     "  ```repl\n"
-    "  # Each sub-RLM returns the bare value or 'NONE'. Drop NONE and verbose non-answers\n"
-    "  # (hedges), then take the FIRST real finding - the answer is a terse value, and with a\n"
-    "  # strict child prompt only the chunk holding it answers. NEVER pick by longest: a wordy\n"
+    "  # Each sub-RLM returns the bare value or 'NONE'. Drop NONE and verbose "
+    "non-answers\n"
+    "  # (hedges), then take the FIRST real finding - the answer is a terse value, "
+    "and with a\n"
+    "  # strict child prompt only the chunk holding it answers. NEVER pick by "
+    "longest: a wordy\n"
     "  # 'no such value here' from a filler chunk would beat the correct short value.\n"
     "  HEDGES = ('not found','no mention','not mention','cannot find',\"can't find\",\n"
-    "            'does not contain','not present','no answer','no timely','not stated','unable to')\n"
-    "  findings = [r.strip() for r in results if r.strip() and r.strip().upper() != 'NONE'\n"
+    "            'does not contain','not present','no answer','no timely','not "
+    "stated','unable to')\n"
+    "  findings = [r.strip() for r in results if r.strip() and r.strip().upper() != "
+    "'NONE'\n"
     "              and not any(h in r.strip().lower() for h in HEDGES)]\n"
     "  answer['content'] = findings[0] if findings else 'NONE'\n"
     "  answer['ready'] = True\n"
@@ -256,9 +265,9 @@ CHILD_COMPREHENSION_PROMPT = (
     "        unique.append(s)\n"
     "        seen.add(s)\n"
     "content = '\\n'.join(unique)\n"
-    "result = llm_query(f'{{question}}\\n\\nAnswer with ONLY the exact value/number/word "
-    "requested, nothing else. If the text does not contain the answer, reply with exactly "
-    "NONE.\\n\\nText:\\n{{content}}')\n"
+    "result = llm_query(f'{{question}}\\n\\nAnswer with ONLY the exact "
+    "value/number/word requested, nothing else. If the text does not contain the "
+    "answer, reply with exactly NONE.\\n\\nText:\\n{{content}}')\n"
     "answer['content'] = result.strip() if result.strip() else 'NONE'\n"
     "answer['ready'] = True\n"
     "```\n"
@@ -376,10 +385,12 @@ MULTIHOP_PROMPT = (
     "The sub-RLM results are extracted facts (or NONE for chunks with no relevant "
     "content). Collect the non-NONE facts and chain them to answer the question.\n"
     "  ```repl\n"
-    "  facts = [r.strip() for r in results if r.strip() and r.strip().upper() != 'NONE']\n"
+    "  facts = [r.strip() for r in results if r.strip() and r.strip().upper() != "
+    "'NONE']\n"
     "  if facts:\n"
     "      chain = '\\n'.join(facts)\n"
-    "      result = llm_query(f'Chain these facts to answer: {{question}}\\n\\nFacts:\\n{{chain}}\\n\\n"
+    "      result = llm_query(f'Chain these facts to answer: "
+    "{{question}}\\n\\nFacts:\\n{{chain}}\\n\\n"
     "Answer with ONLY the final value (a short phrase). Nothing else.')\n"
     "      answer['content'] = result.strip()\n"
     "  else:\n"
@@ -418,7 +429,8 @@ CHILD_MULTIHOP_PROMPT = (
     "        unique.append(s)\n"
     "        seen.add(s)\n"
     "content = '\\n'.join(unique)\n"
-    "result = llm_query(f'Extract any facts from this text relevant to: {{question}}\\n\\n"
+    "result = llm_query(f'Extract any facts from this text relevant to: "
+    "{{question}}\\n\\n"
     "Return ONLY the relevant sentences, copied verbatim, one per line. "
     "Include facts about people, places, or things mentioned in the question, AND "
     "facts that connect those entities to other entities (e.g. locations, ownership, "
@@ -484,12 +496,13 @@ def make_rlm(
                 "model_name": os.getenv("SUBCALL_MODEL", "google/gemma-4-26b-a4b"),
                 "base_url": os.getenv("SUBCALL_BASE_URL", LOCAL_LLM_BASE_URL),
                 "api_key": os.getenv("SUBCALL_API_KEY", "not-needed"),
-                # Recursive sub-calls (llm_query/rlm_query) are mechanical extraction, not reasoning.
-                # gemma CoT here is ~40x slower and its reasoning eats the sub-call max_tokens cap,
-                # truncating answers. Disable thinking on the SUBCALL backend only; the root
-                # orchestrator keeps CoT (gemma reasons better with it).
-                # A/B toggle (default off = "split"): RLM_SUBCALL_THINKING=1 keeps CoT on the recursive
-                # sub-calls too. TEMPORARY: clean-data CoT A/B only; remove after the decision.
+                # Recursive sub-calls (llm_query/rlm_query) are mechanical extraction,
+                # not reasoning. gemma CoT here is ~40x slower and its reasoning eats
+                # the sub-call max_tokens cap, truncating answers. Disable thinking on
+                # the SUBCALL backend only; the root orchestrator keeps CoT (gemma
+                # reasons better with it). A/B toggle (default off = "split"):
+                # RLM_SUBCALL_THINKING=1 keeps CoT on the recursive sub-calls too.
+                # TEMPORARY: clean-data CoT A/B only; remove after the decision.
                 "default_extra_body": {
                     "chat_template_kwargs": {
                         "enable_thinking": os.getenv("RLM_SUBCALL_THINKING") == "1"
@@ -555,8 +568,9 @@ def run_corpus_task(task: dict, candidate_name: str, *, timeout: int) -> dict:
     with benchmark.py). Logs per-step to trajectories/raw for convert_to_sft; scores
     3-way + grounding. `correct` == grounded_correct so the SFT filter keeps only
     trajectories that actually retrieved-then-answered (not lucky/ungrounded hits)."""
-    from model_lab.rlm import corpus_niah
     from prehend import Harness
+
+    from model_lab.rlm import corpus_niah
 
     custom_tools, accessed, briefing = corpus_niah.build_corpus_tools(
         task["corpus"], CORPUS_GEN_ARM
@@ -733,7 +747,8 @@ def run_all(
     done = completed_task_ids(candidates)
     remaining = [t for t in tasks if t.get("id", "") not in done]
     print(
-        f"Loaded {len(tasks)} tasks, {len(done)} already done, {len(remaining)} remaining"
+        f"Loaded {len(tasks)} tasks, {len(done)} already done, {len(remaining)} "
+        "remaining"
     )
 
     if not remaining:
@@ -773,8 +788,8 @@ def run_all(
         print(f"\n[{i + 1}/{len(remaining)}] Running: {task_id}")
 
         # corpus-NIAH: offloaded-corpus tasks run through the eval Harness (own tools +
-        # 3-way/grounding scorer), not the make_rlm context-chunking path. Each candidate
-        # is an independent rejection-sample; resume + logging are unchanged.
+        # 3-way/grounding scorer), not the make_rlm context-chunking path. Each
+        # candidate is an independent rejection-sample; resume + logging are unchanged.
         if task.get("type") == "corpus_niah":
             if parallel_candidates > 1 and candidates > 1:
                 ordered, broken = _run_candidates_parallel(
@@ -806,7 +821,8 @@ def run_all(
                 except (TaskTimeout, Exception) as e:
                     signal.alarm(0)
                     print(
-                        f"  {'TIMEOUT' if isinstance(e, TaskTimeout) else 'FAILED'}: {e}"
+                        f"  {'TIMEOUT' if isinstance(e, TaskTimeout) else 'FAILED'}: "
+                        f"{e}"
                     )
                     entry = {"task_id": task_id, "error": str(e), "correct": False}
                     if candidates > 1:
@@ -966,7 +982,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--no-subcall",
         action="store_true",
-        help="Use no-subcall comprehension mode for all non-mapreduce tasks (SRLM paper finding)",
+        help="Use no-subcall comprehension mode for all non-mapreduce tasks (SRLM "
+        "paper finding)",
     )
     parser.add_argument(
         "--confidence",

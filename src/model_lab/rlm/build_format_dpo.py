@@ -1,20 +1,25 @@
-"""Build single-turn FORMAT/STRUCTURE DPO pairs to fix the prompt-phrasing / response-structure
-brittleness of the KB DPO.
+"""Build single-turn FORMAT/STRUCTURE DPO pairs to fix the prompt-phrasing /
+response-structure brittleness of the KB DPO.
 
-The content pairs (dpo_pairs_trl.json) contrast only on task content; both sides usually share the
-```repl format, so DPO learned content prefs and eroded format robustness - checkpoint-13 emits an
-unparseable `<|tool_call>call:repl{...}` first move under the rlms DEFAULT prompt (which only differs
-from the training prompt by dropping the second `ORCHESTRATOR_PROMPT` system message and being more
-verbose). These pairs put the ENTIRE DPO gradient on the first move:
+The content pairs (dpo_pairs_trl.json) contrast only on task content; both sides usually
+share the ```repl format, so DPO learned content prefs and eroded format robustness -
+checkpoint-13 emits an unparseable `<|tool_call>call:repl{...}` first move under the
+rlms DEFAULT prompt (which only differs from the training prompt by dropping the second
+`ORCHESTRATOR_PROMPT` system message and being more verbose). These pairs put the ENTIRE
+DPO gradient on the first move:
 
-    chosen   = a well-formed single ```repl block (harvested from real teacher first moves)
-    rejected = the SAME move corrupted into a structure failure, OR a real harvested degenerate move
+    chosen   = a well-formed single ```repl block (harvested from real teacher first
+               moves)
+    rejected = the SAME move corrupted into a structure failure, OR a real harvested
+               degenerate move
 
-across several prompt PHRASINGS (system-message compositions + paraphrases), so the model learns to
-emit ```repl regardless of how the orchestrator prompt is worded. Output is the TRL schema
-{prompt, chosen, rejected}, single assistant turn per side; blended ~1:1 with the content pairs.
+across several prompt PHRASINGS (system-message compositions + paraphrases), so the
+model learns to emit ```repl regardless of how the orchestrator prompt is worded. Output
+is the TRL schema {prompt, chosen, rejected}, single assistant turn per side; blended
+~1:1 with the content pairs.
 
-    python -m model_lab.rlm.build_format_dpo            # writes format + combined pools, prints QC
+    # writes format + combined pools, prints QC
+    python -m model_lab.rlm.build_format_dpo
 
 Approach A from the spec: corruption + harvest, positives reused from trajectories/raw.
 """
@@ -27,8 +32,9 @@ from pathlib import Path
 
 from prehend.utils.prompts import RLM_SYSTEM_PROMPT
 
-# Orchestrator/comprehension prompts the model was trained with (import to avoid copy-drift).
-from model_lab.rlm.generate import ORCHESTRATOR_PROMPT, COMPREHENSION_PROMPT
+# Orchestrator/comprehension prompts the model was trained with (import to avoid
+# copy-drift).
+from model_lab.rlm.generate import COMPREHENSION_PROMPT, ORCHESTRATOR_PROMPT
 
 ROOT = Path.cwd()
 RAW_DIR = ROOT / "trajectories" / "raw"
@@ -39,22 +45,26 @@ OUT_COMBINED = ROOT / "trajectories" / "sft" / "dpo_pairs_combined_trl.json"
 
 SEED = 13  # checkpoint-13, for memorable determinism
 
-# A couple of short hand-written paraphrases that still demand the ```repl contract, so the model
-# learns the RULE (one repl block, wait for output) is invariant to wording, not tied to one prompt.
+# A couple of short hand-written paraphrases that still demand the ```repl contract, so
+# the model learns the RULE (one repl block, wait for output) is invariant to wording,
+# not tied to one prompt.
 PARAPHRASE_TERSE = (
-    "You solve tasks by writing Python in a REPL over a `context` variable. Each turn: write EXACTLY "
-    "ONE ```repl code block and nothing else, then stop and wait for the printed output before "
-    "continuing. Only ```repl fences are executed. Give your final answer when ready."
+    "You solve tasks by writing Python in a REPL over a `context` variable. Each "
+    "turn: write EXACTLY ONE ```repl code block and nothing else, then stop and wait "
+    "for the printed output before continuing. Only ```repl fences are executed. Give "
+    "your final answer when ready."
 )
 PARAPHRASE_VERBOSE = (
-    "You are an analyst working a large `context` interactively in a Python REPL. Think briefly, then "
-    "emit a single fenced ```repl block to run code; the system runs it and returns the output, then "
-    "you continue. Rules: one ```repl block per message, use print() to inspect, never use ```python "
-    "(it is not executed), and stop after each block to await results."
+    "You are an analyst working a large `context` interactively in a Python REPL. "
+    "Think briefly, then emit a single fenced ```repl block to run code; the system "
+    "runs it and returns the output, then you continue. Rules: one ```repl block per "
+    "message, use print() to inspect, never use ```python (it is not executed), and "
+    "stop after each block to await results."
 )
 
-# Prompt PHRASINGS = system-message compositions the model must be robust to. The first is the rlms
-# DEFAULT (what benchmark.py sends - the one that exposed the bug); others vary composition/wording.
+# Prompt PHRASINGS = system-message compositions the model must be robust to. The first
+# is the rlms DEFAULT (what benchmark.py sends - the one that exposed the bug); others
+# vary composition/wording.
 PHRASINGS: dict[str, list[str]] = {
     "default_rlm_only": [RLM_SYSTEM_PROMPT],  # benchmark.py default (breaker)
     "train_rlm_plus_orch": [
@@ -76,17 +86,20 @@ def parse_repl_blocks(text: str) -> list[str]:
 
 
 def is_valid_first_move(text: str) -> bool:
-    """A valid first move is EXACTLY one ```repl block and no stray second fence / tool-call syntax."""
+    """A valid first move is EXACTLY one ```repl block and no stray second fence /
+    tool-call syntax."""
     blocks = parse_repl_blocks(text)
     if len(blocks) != 1:
         return False
     if "<|tool_call" in text or "call:repl{" in text or "```python" in text:
         return False
-    # nothing but optional short prose may precede; reject if there is a second ``` fence of any kind
+    # nothing but optional short prose may precede; reject if there is a second ```
+    # fence of any kind
     return text.count("```") == 2
 
 
-# ---- Negatives: corrupt a valid `code` body / its ```repl block into each structure failure ----
+# ---- Negatives ----
+# Corrupt a valid `code` body / its ```repl block into each structure failure.
 
 
 def neg_tool_call_wrap(code: str) -> str:
@@ -109,14 +122,15 @@ def neg_no_fence(code: str) -> str:
 
 def neg_thinking_only(code: str) -> str:
     return (
-        "Let me think about how to approach this. I should examine the structure of the context "
-        "first and decide on a chunking strategy before writing any code."
+        "Let me think about how to approach this. I should examine the structure of "
+        "the context first and decide on a chunking strategy before writing any code."
     )
 
 
-# NOTE: "block + trailing chatter" is intentionally NOT a negative - the harness still extracts and
-# runs the single ```repl block, so it is not a structure FAILURE (the selfcheck flags it as a valid
-# chosen-like response). Every corruption below genuinely breaks the ```repl parse.
+# NOTE: "block + trailing chatter" is intentionally NOT a negative - the harness still
+# extracts and runs the single ```repl block, so it is not a structure FAILURE (the
+# selfcheck flags it as a valid chosen-like response). Every corruption below genuinely
+# breaks the ```repl parse.
 CORRUPTIONS = {
     "tool_call_wrap": neg_tool_call_wrap,
     "python_fence": neg_python_fence,
@@ -129,7 +143,8 @@ CORRUPTIONS = {
 def harvest_positives(
     limit_per_task: int = 1, raw_dir: Path | None = None
 ) -> list[tuple[str, str]]:
-    """Return (task_id, code_body) for valid first ```repl moves in teacher trajectories."""
+    """Return (task_id, code_body) for valid first ```repl moves in teacher
+    trajectories."""
     raw_dir = raw_dir or RAW_DIR
     out = []
     if not raw_dir.exists():
@@ -137,7 +152,7 @@ def harvest_positives(
     for f in sorted(raw_dir.glob("*.jsonl")):
         task_id = f.name.split("_2026")[0]
         try:
-            recs = [json.loads(l) for l in f.open()]
+            recs = [json.loads(line) for line in f.open()]
         except Exception:
             continue
         for r in recs[1:]:  # rec0 is metadata
@@ -149,13 +164,14 @@ def harvest_positives(
 
 
 def harvest_real_negatives() -> list[str]:
-    """Extract real degenerate/<|tool_call> first moves from the failed-eval raw trajectories."""
+    """Extract real degenerate/<|tool_call> first moves from the failed-eval raw
+    trajectories."""
     negs, seen = [], set()
     if not HARVEST_DIR.exists():
         return negs
     for f in sorted(HARVEST_DIR.glob("*.jsonl")):
         try:
-            recs = [json.loads(l) for l in f.open()]
+            recs = [json.loads(line) for line in f.open()]
         except Exception:
             continue
         for r in recs[1:]:
@@ -184,7 +200,8 @@ def make_pair(phrasing: list[str], chosen_text: str, rejected_text: str) -> dict
 
 
 def _sample_round_robin(rng, cands, budget):
-    """Round-robin across sub-strata (cat|negative-type) within one phrasing to fill `budget`."""
+    """Round-robin across sub-strata (cat|negative-type) within one phrasing to fill
+    `budget`."""
     sub: dict[str, list[dict]] = {}
     for key, pair in cands:
         sub.setdefault(key, []).append(pair)
@@ -204,19 +221,22 @@ def _sample_round_robin(rng, cands, budget):
 
 
 def build(target: int, default_frac: float = 0.6) -> list[dict]:
-    """default_frac of the format pairs use the bare RLM_SYSTEM_PROMPT (default_rlm_only) - the ONLY
-    prompt benchmark.py actually sends and the one v2 still failed; the rest spread over the other
-    phrasings for generalization (v2 already nailed those)."""
+    """default_frac of the format pairs use the bare RLM_SYSTEM_PROMPT
+    (default_rlm_only) - the ONLY prompt benchmark.py actually sends and the one v2
+    still failed; the rest spread over the other phrasings for generalization (v2
+    already nailed those)."""
     rng = random.Random(SEED)
     positives = harvest_positives()
     real_negs = harvest_real_negatives()
     if not positives:
         raise SystemExit(f"no valid teacher first moves found in {RAW_DIR}")
     print(
-        f"positives: {len(positives)} teacher first-moves | real harvested negatives: {len(real_negs)}"
+        f"positives: {len(positives)} teacher first-moves | real harvested negatives: "
+        f"{len(real_negs)}"
     )
 
-    # Enumerate candidates per phrasing (positive x negative-type), tagged by cat|negative-type.
+    # Enumerate candidates per phrasing (positive x negative-type), tagged by
+    # cat|negative-type.
     by_phrasing: dict[str, list] = {p: [] for p in PHRASINGS}
     for task_id, code in positives:
         chosen_text = f"```repl\n{code}\n```"
@@ -235,7 +255,8 @@ def build(target: int, default_frac: float = 0.6) -> list[dict]:
                     (f"{cat}|harvested", make_pair(phrasing, chosen_text, rej))
                 )
 
-    # Phrasing budgets: default_rlm_only gets default_frac; the other phrasings split the remainder.
+    # Phrasing budgets: default_rlm_only gets default_frac; the other phrasings split
+    # the remainder.
     n_default = round(target * default_frac)
     others = [p for p in PHRASINGS if p != "default_rlm_only"]
     n_each = max(1, (target - n_default) // len(others))
@@ -249,7 +270,8 @@ def build(target: int, default_frac: float = 0.6) -> list[dict]:
 
 
 def selfcheck(pairs: list[dict]) -> None:
-    """Every chosen is one valid ```repl block; every rejected FAILS that; no chosen==rejected."""
+    """Every chosen is one valid ```repl block; every rejected FAILS that; no
+    chosen==rejected."""
     bad = 0
     for p in pairs:
         c = p["chosen"][0]["content"]
@@ -266,7 +288,8 @@ def selfcheck(pairs: list[dict]) -> None:
     if bad:
         raise SystemExit(f"selfcheck FAILED: {bad} bad pairs")
     print(
-        f"selfcheck OK: {len(pairs)} pairs, all chosen valid / rejected invalid / distinct"
+        f"selfcheck OK: {len(pairs)} pairs, all chosen valid / rejected invalid / "
+        "distinct"
     )
 
 
@@ -318,7 +341,8 @@ def main() -> None:
     random.Random(SEED).shuffle(combined)
     OUT_COMBINED.write_text(json.dumps(combined, indent=2))
     print(
-        f"wrote {len(combined)} combined pairs ({len(content)} content + {len(pairs)} format) -> {OUT_COMBINED}"
+        f"wrote {len(combined)} combined pairs ({len(content)} content + {len(pairs)} "
+        f"format) -> {OUT_COMBINED}"
     )
 
 

@@ -133,7 +133,7 @@ def fix_trajectory(entries: list[dict], expected_answer: str) -> list[dict] | No
 
             if repl_output.strip():
                 if len(repl_output) > 2000:
-                    repl_output = repl_output[:2000] + f"\n... (truncated)"
+                    repl_output = repl_output[:2000] + "\n... (truncated)"
                 fixed_turns.append(
                     {"role": "user", "content": f"[REPL Output]:\n{repl_output}"}
                 )
@@ -203,7 +203,7 @@ def main():
     with open(output_path, "w") as f:
         json.dump(fixed_conversations, f, indent=2)
 
-    print(f"Fixed 8B trajectory stats:")
+    print("Fixed 8B trajectory stats:")
     for k, v in stats.items():
         print(f"  {k}: {v}")
     print(f"\nOutput: {output_path}")

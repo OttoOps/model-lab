@@ -33,20 +33,20 @@ def _base_task_id(task_id: str) -> str:
 
 def _correct_ids(results_path: Path, resp_field: str, want_correct: bool) -> set:
     """Task ids whose trajectory grades correct==want_correct, via the shared grader.
-    resp_field is the response key in the records ('rlm_response' for generate, 'response' for
-    benchmark); expected is read from 'expected_answer' or 'expected'."""
+    resp_field is the response key in the records ('rlm_response' for generate,
+    'response' for benchmark); expected is read from 'expected_answer' or 'expected'."""
     if not results_path.exists():
         return set()
     out = set()
-    for r in json.load(open(results_path)):
+    for r in json.load(open(results_path)):  # noqa: SIM115  # close errors stay non-fatal until #13
         tid = r.get("task_id")
         if not tid:
             continue
         expected = r.get("expected_answer") or r.get("expected")
         resp = r.get(resp_field) or r.get("error") or ""
-        # judge_fn=None: offline. On a realism normalize-miss this reads the verdict cache that
-        # score_results.py populated, so it agrees with the stamped `correct` instead of reverting
-        # to the deterministic ceiling.
+        # judge_fn=None: offline. On a realism normalize-miss this reads the verdict
+        # cache that score_results.py populated, so it agrees with the stamped `correct`
+        # instead of reverting to the deterministic ceiling.
         if (
             grade_answer(tid, r.get("query", ""), expected, resp) is True
         ) == want_correct:
@@ -120,9 +120,9 @@ def build_dpo_pairs(
     bad_fail_ids: set | None = None,
     max_rejected_chars: int | None = 20000,
 ) -> list[dict]:
-    # chosen must be a CORRECT teacher trajectory; rejected must be an INCORRECT student one.
-    # Without these filters, pairing by task_id alone mislabels student successes as "rejected"
-    # and teacher failures as "chosen".
+    # chosen must be a CORRECT teacher trajectory; rejected must be an INCORRECT student
+    # one. Without these filters, pairing by task_id alone mislabels student successes
+    # as "rejected" and teacher failures as "chosen".
     good_by_task = {}
     for f in good_dir.glob("*.jsonl"):
         task_id = extract_task_id(f.name)
@@ -153,8 +153,9 @@ def build_dpo_pairs(
         if not good_turns or not bad_turns:
             continue
 
-        # Check that good trajectory reaches a final answer. Old string-protocol trajectories print
-        # a "FINAL" marker; the typed-tool orchestrator instead sets answer['ready']=True.
+        # Check that good trajectory reaches a final answer. Old string-protocol
+        # trajectories print a "FINAL" marker; the typed-tool orchestrator instead sets
+        # answer['ready']=True.
         def _has_final(turns):
             return any(
                 ("FINAL" in t["content"])
@@ -178,13 +179,14 @@ def build_dpo_pairs(
         # Rejected = all assistant turns from the bad trajectory
         rejected = [t for t in bad_turns if t["role"] == "assistant"]
 
-        # Drop runaway rejecteds: a student spiral (non-termination) ballooning the rejected to
-        # tens of thousands of chars (~13K-30K tokens) is a useless DPO negative - train_dpo.py
-        # drops any pair over --max-length (8192 tok) outright, and any consumer that TRUNCATES
-        # instead keeps only the spiral's SANE early iterations, teaching the model to DISPREFER
-        # reasonable reasoning. Either way it never trains; filtering here keeps the on-disk pool
-        # clean for inspection. Runaway is better suppressed via SFT termination data. The default
-        # cleanly separates the 90 normal failures (<=20K chars) from the 8 spirals (>44K).
+        # Drop runaway rejecteds: a student spiral (non-termination) ballooning the
+        # rejected to tens of thousands of chars (~13K-30K tokens) is a useless DPO
+        # negative - train_dpo.py drops any pair over --max-length (8192 tok) outright,
+        # and any consumer that TRUNCATES instead keeps only the spiral's SANE early
+        # iterations, teaching the model to DISPREFER reasonable reasoning. Either way
+        # it never trains; filtering here keeps the on-disk pool clean for inspection.
+        # Runaway is better suppressed via SFT termination data. The default cleanly
+        # separates the 90 normal failures (<=20K chars) from the 8 spirals (>44K).
         if max_rejected_chars is not None:
             rej_chars = len("\n\n".join(t["content"] for t in rejected))
             if rej_chars > max_rejected_chars:
@@ -202,7 +204,8 @@ def build_dpo_pairs(
 
     if dropped_runaway:
         print(
-            f"Dropped {len(dropped_runaway)} runaway-rejected pairs (>{max_rejected_chars} chars): "
+            f"Dropped {len(dropped_runaway)} runaway-rejected pairs "
+            f"(>{max_rejected_chars} chars): "
             + ", ".join(
                 f"{t}({n})" for t, n in sorted(dropped_runaway, key=lambda x: -x[1])
             )
@@ -279,15 +282,17 @@ def convert_dpo(
     if not bad_dir.exists():
         print(f"No benchmark trajectories at {bad_dir}")
         print(
-            "Run benchmark.py first to generate the STUDENT (rejected) trajectories, e.g.:"
+            "Run benchmark.py first to generate the STUDENT (rejected) trajectories, "
+            "e.g.:"
         )
         print(
             "  python -m model_lab.rlm.benchmark --model <student-id> --url http://localhost:1234/v1"
         )
         return
 
-    # chosen = teacher trajectories that are CORRECT (trajectories/results/run_results.json);
-    # rejected = student benchmark trajectories that are INCORRECT (benchmarks/<slug>.json).
+    # chosen = teacher trajectories that are CORRECT
+    # (trajectories/results/run_results.json); rejected = student benchmark trajectories
+    # that are INCORRECT (benchmarks/<slug>.json).
     good_ok_ids = _correct_ids(
         TRAJECTORIES_DIR / "results" / "run_results.json",
         "rlm_response",
@@ -296,7 +301,8 @@ def convert_dpo(
     bad_results = bad_dir.parent.parent / f"{bad_dir.parent.name}.json"
     bad_fail_ids = _correct_ids(bad_results, "response", want_correct=False)
     print(
-        f"chosen pool: {len(good_ok_ids)} correct teacher; rejected pool: {len(bad_fail_ids)} failed student"
+        f"chosen pool: {len(good_ok_ids)} correct teacher; rejected pool: "
+        f"{len(bad_fail_ids)} failed student"
     )
 
     pairs = build_dpo_pairs(
@@ -343,7 +349,8 @@ if __name__ == "__main__":
     import argparse
 
     ap = argparse.ArgumentParser(
-        description="Build DPO pairs: chosen=teacher (good_dir), rejected=student benchmark (bad_dir)"
+        description="Build DPO pairs: chosen=teacher (good_dir), rejected=student "
+        "benchmark (bad_dir)"
     )
     ap.add_argument(
         "--bad-dir",

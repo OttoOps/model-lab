@@ -1,12 +1,13 @@
-"""LLM-judge for free-form (realism-set) answers, where the exact-phrase grader does not apply.
-The judge model is the same local gemma-4-26B served by LM Studio; the LM call is injected so the
-prompt logic stays unit-testable offline."""
+"""LLM-judge for free-form (realism-set) answers, where the exact-phrase grader does not
+apply. The judge model is the same local gemma-4-26B served by LM Studio; the LM call is
+injected so the prompt logic stays unit-testable offline."""
 
 import re
 
 JUDGE_INSTRUCTIONS = (
-    "You grade whether a CANDIDATE answer is factually equivalent to a REFERENCE answer for a "
-    "billing question. Ignore wording/format. Reply exactly 'VERDICT: YES' or 'VERDICT: NO'."
+    "You grade whether a CANDIDATE answer is factually equivalent to a REFERENCE "
+    "answer for a billing question. Ignore wording/format. Reply exactly 'VERDICT: "
+    "YES' or 'VERDICT: NO'."
 )
 
 
@@ -18,9 +19,10 @@ def build_judge_prompt(question: str, reference: str, answer: str) -> str:
 
 
 def parse_verdict(text: str) -> bool | None:
-    # Take the LAST verdict, not the first: the instruction text itself contains the literal
-    # "VERDICT: YES"/"VERDICT: NO" examples, so a model that echoes its instructions before
-    # answering would otherwise match the echoed example. The real verdict comes last.
+    # Take the LAST verdict, not the first: the instruction text itself contains the
+    # literal "VERDICT: YES"/"VERDICT: NO" examples, so a model that echoes its
+    # instructions before answering would otherwise match the echoed example. The real
+    # verdict comes last.
     matches = re.findall(r"verdict:\s*(yes|no)", (text or "").lower())
     if not matches:
         return None
