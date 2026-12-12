@@ -53,7 +53,7 @@ def main() -> None:
 
     def load(p: str) -> list[dict]:
         with open(p) as f:
-            return [json.loads(l) for l in f]
+            return [json.loads(line) for line in f]
 
     new, anchor = load(args.new), load(args.anchor)
     blend = (

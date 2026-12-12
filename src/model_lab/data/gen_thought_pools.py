@@ -45,25 +45,85 @@ MEANING = {
 
 FALLBACK = {
     "THOUGHT_STEP0": [
-        "The context begins with a librarian briefing and a document catalog beneath it; the prescribed opening is a keyword triage of the manifest, capping reads at eight docs, before any map-reduce.",
-        "I see a briefing followed by a catalog. Its recipe is unambiguous: keyword-filter the manifest first, never reading more than eight documents, then proceed to the map-reduce stage.",
-        "Briefing then catalog. The first action the briefing demands is a plain keyword scan over manifest titles and summaries, holding the read budget to eight docs, so I will triage now.",
-        "Reading the context, a briefing tops the catalog and lays out map-reduce: triage by keyword up front, an eight-doc ceiling, then extract and synthesize. Triage is the immediate step.",
-        "The layout is a briefing above a catalog. Per its instructions I start with a keyword triage of the manifest, keep at most eight candidates, and only then read or map anything.",
-        "A briefing heads the context with the catalog under it; the recipe wants a cheap keyword pass over the manifest before reading, no more than eight docs, so I triage before mapping.",
+        (
+            "The context begins with a librarian briefing and a document catalog "
+            "beneath it; the prescribed opening is a keyword triage of the manifest, "
+            "capping reads at eight docs, before any map-reduce."
+        ),
+        (
+            "I see a briefing followed by a catalog. Its recipe is unambiguous: "
+            "keyword-filter the manifest first, never reading more than eight "
+            "documents, then proceed to the map-reduce stage."
+        ),
+        (
+            "Briefing then catalog. The first action the briefing demands is a plain "
+            "keyword scan over manifest titles and summaries, holding the read budget "
+            "to eight docs, so I will triage now."
+        ),
+        (
+            "Reading the context, a briefing tops the catalog and lays out "
+            "map-reduce: triage by keyword up front, an eight-doc ceiling, then "
+            "extract and synthesize. Triage is the immediate step."
+        ),
+        (
+            "The layout is a briefing above a catalog. Per its instructions I start "
+            "with a keyword triage of the manifest, keep at most eight candidates, "
+            "and only then read or map anything."
+        ),
+        (
+            "A briefing heads the context with the catalog under it; the recipe wants "
+            "a cheap keyword pass over the manifest before reading, no more than "
+            "eight docs, so I triage before mapping."
+        ),
     ],
     "THOUGHT_STEP1": [
-        "Triage narrowed the set to {n} docs: {ids}. The briefing's map is a single llm_query_batched call, one quoted-bullets prompt per doc under 300 words; I will issue it and read back the notes.",
-        "{n} candidates remain after the keyword pass: {ids}. Next the briefing's map step fires one batched sub-LLM call, a per-document extraction prompt capped at 300 words, then I inspect the returned notes.",
-        "The filter kept {n} documents ({ids}). Per the recipe the map is one llm_query_batched call carrying a quoted-bullets prompt per doc, a 300-word limit, after which I read what comes back.",
-        "After triage {n} docs survive ({ids}). The map step the briefing prescribes is a lone batched call with one extraction prompt per doc, quoted bullets within 300 words, then I review the notes.",
+        (
+            "Triage narrowed the set to {n} docs: {ids}. The briefing's map is a "
+            "single llm_query_batched call, one quoted-bullets prompt per doc under "
+            "300 words; I will issue it and read back the notes."
+        ),
+        (
+            "{n} candidates remain after the keyword pass: {ids}. Next the briefing's "
+            "map step fires one batched sub-LLM call, a per-document extraction "
+            "prompt capped at 300 words, then I inspect the returned notes."
+        ),
+        (
+            "The filter kept {n} documents ({ids}). Per the recipe the map is one "
+            "llm_query_batched call carrying a quoted-bullets prompt per doc, a "
+            "300-word limit, after which I read what comes back."
+        ),
+        (
+            "After triage {n} docs survive ({ids}). The map step the briefing "
+            "prescribes is a lone batched call with one extraction prompt per doc, "
+            "quoted bullets within 300 words, then I review the notes."
+        ),
     ],
     "THOUGHT_STEP2": [
-        "The extraction notes address every facet of the question, so further searching is wasted; I will write the synthesized answer now, bracket-citing each supporting doc id, and mark it ready.",
-        "Coverage from the notes is complete across the question. The remaining step is the reduce: compose the final answer, attach square-bracket id citations to each claim, and set the answer ready.",
-        "Nothing in the question is left uncovered by the extraction notes. I will fold them into one cited answer, putting the doc ids in square brackets per claim, and then finish.",
-        "The notes give full coverage, so I stop searching and synthesize: a final answer drawn only from the notes, each claim carrying its bracketed doc-id citation, then marked ready.",
-        "Every part of the question is answered in the notes. The reduce is all that remains: a synthesized, bracket-cited answer built from the notes alone, which I then mark ready.",
+        (
+            "The extraction notes address every facet of the question, so further "
+            "searching is wasted; I will write the synthesized answer now, "
+            "bracket-citing each supporting doc id, and mark it ready."
+        ),
+        (
+            "Coverage from the notes is complete across the question. The remaining "
+            "step is the reduce: compose the final answer, attach square-bracket id "
+            "citations to each claim, and set the answer ready."
+        ),
+        (
+            "Nothing in the question is left uncovered by the extraction notes. I "
+            "will fold them into one cited answer, putting the doc ids in square "
+            "brackets per claim, and then finish."
+        ),
+        (
+            "The notes give full coverage, so I stop searching and synthesize: a "
+            "final answer drawn only from the notes, each claim carrying its "
+            "bracketed doc-id citation, then marked ready."
+        ),
+        (
+            "Every part of the question is answered in the notes. The reduce is all "
+            "that remains: a synthesized, bracket-cited answer built from the notes "
+            "alone, which I then mark ready."
+        ),
     ],
 }
 
@@ -93,18 +153,22 @@ def valid(cand, pool_name, existing_keys):
 def ask_teacher(pool_name, existing, k):
     req = REQUIRED.get(pool_name, [])
     ph_rule = (
-        f" Keep the literal tokens {' and '.join(req)} exactly as written (they are filled "
+        f" Keep the literal tokens {' and '.join(req)} exactly as written (they are "
+        f"filled "
         f"in later) and put them where the count and id-list belong."
         if req
         else ""
     )
     examples = "\n".join(f"- {e}" for e in existing[:8])
     user = (
-        f"These reasoning sentences all express the SAME idea: {MEANING[pool_name]}.\n\n"
+        f"These reasoning sentences all express the SAME idea: "
+        f"{MEANING[pool_name]}.\n\n"
         f"Existing versions:\n{examples}\n\n"
         f"Write {k} MORE distinct paraphrases of this same reasoning. Rules:\n"
-        f"- Each paraphrase on ONE line, 30-55 words, plain prose (no markdown, no numbering, no quotes).\n"
-        f"- Same meaning, clearly different wording; do not reuse any 6-word span from the examples.{ph_rule}\n"
+        f"- Each paraphrase on ONE line, 30-55 words, plain prose (no markdown, no "
+        f"numbering, no quotes).\n"
+        f"- Same meaning, clearly different wording; do not reuse any 6-word span "
+        f"from the examples.{ph_rule}\n"
         f"- Output ONLY the new paraphrases, one per line, and nothing else."
     )
     body = json.dumps(

@@ -8,8 +8,8 @@ DOCID_RE = re.compile(r"\b\d{2,3}(?:\.\d{1,2})?\b")  # 300.5 / 104 / 002
 # (build_confab_span_dpo_pairs.py), which operates on convert_to_dpo.trajectory_to_turns
 # output -- and that relabels REPL-output turns to "[REPL Output]:\n<output>" (see
 # convert_to_dpo.py:102), NOT "Code executed:". "Code executed:" is the sentinel used by
-# probe_output_conditioning.py, which reads RAW trajectory messages directly (a different
-# turn shape) -- do not conflate the two call sites.
+# probe_output_conditioning.py, which reads RAW trajectory messages directly (a
+# different turn shape) -- do not conflate the two call sites.
 REPL_PREFIX = "[REPL Output]:"
 
 
@@ -27,7 +27,8 @@ def find_char_spans(haystack, needle):
 
 
 def is_repl_output(msg):
-    """A REPL/tool-output turn: user role whose content is program output, not the task."""
+    """A REPL/tool-output turn: user role whose content is program output, not the
+    task."""
     return msg.get("role") == "user" and msg.get("content", "").lstrip().startswith(
         REPL_PREFIX
     )

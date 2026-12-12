@@ -24,7 +24,8 @@ import re
 _STUTTER = re.compile(r"\(\)(?:\(\))+")
 
 _ZEROARG = re.compile(r"\.\w+\(\)")
-# prefer string-ish zero-arg methods so the synthetic stutter matches the real .lower()() failure
+# prefer string-ish zero-arg methods so the synthetic stutter matches the real
+# .lower()() failure
 _STRING_METHODS = (
     "lower",
     "upper",
@@ -143,12 +144,12 @@ def _trim_prompt(prompt, max_chars: int, max_system_chars: int = 0):
     (valid after the system turn for the chat template).
 
     max_system_chars (if > 0) caps the first turn separately and more aggressively than
-    max_chars: the ~10K-char system prompt is a fixed ~3400-token floor on every sequence
-    that alone makes long-context ORPO OOM on 32GB. Keeping its functional head (the REPL/
-    code-format contract) and dropping the verbose tail brings sequences into a trainable
-    range while leaving budget for diverse recent turns. (Train/inference note: inference
-    sends the full system prompt; the .lower()() discrimination is a local token-level
-    behavior expected to transfer, validated by the traced-q1 gate.)
+    max_chars: the ~10K-char system prompt is a fixed ~3400-token floor on every
+    sequence that alone makes long-context ORPO OOM on 32GB. Keeping its functional head
+    (the REPL/code-format contract) and dropping the verbose tail brings sequences into
+    a trainable range while leaving budget for diverse recent turns. (Train/inference
+    note: inference sends the full system prompt; the .lower()() discrimination is a
+    local token-level behavior expected to transfer, validated by the traced-q1 gate.)
     """
     if not prompt:
         return prompt
@@ -172,7 +173,8 @@ def _trim_prompt(prompt, max_chars: int, max_system_chars: int = 0):
 
 
 def _has_empty_message(pair) -> bool:
-    """True if any message in prompt/chosen/rejected has empty or whitespace-only content."""
+    """True if any message in prompt/chosen/rejected has empty or whitespace-only
+    content."""
     for key in ("prompt", "chosen", "rejected"):
         for m in pair[key]:
             c = m.get("content")
@@ -207,14 +209,20 @@ def main():
         "--max-prompt-chars",
         type=int,
         default=0,
-        help="bound each prompt to ~N chars (system turn + most-recent turns) to fit VRAM (0=off)",
+        help=(
+            "bound each prompt to ~N chars (system turn + most-recent turns) to fit "
+            "VRAM (0=off)"
+        ),
     )
     ap.add_argument(
         "--max-system-chars",
         type=int,
         default=0,
-        help="cap the first (system) turn to N chars separately - drops the verbose tail of "
-        "the ~10K-char system floor while keeping its functional head (0=use --max-prompt-chars)",
+        help=(
+            "cap the first (system) turn to N chars separately - drops the verbose "
+            "tail of the ~10K-char system floor while keeping its functional head "
+            "(0=use --max-prompt-chars)"
+        ),
     )
     args = ap.parse_args()
 
@@ -227,7 +235,8 @@ def main():
             print(f"  {os.path.basename(path)}: {len(got)} stutter turns")
         all_pairs.extend(got)
     pairs = _dedup(all_pairs)
-    # drop pairs with empty/whitespace-only messages (DPO pre-flight + gemma role alternation)
+    # drop pairs with empty/whitespace-only messages (DPO pre-flight + gemma role
+    # alternation)
     pairs = [p for p in pairs if not _has_empty_message(p)]
     n_real = len(pairs)
     n_syn = 0
@@ -287,7 +296,7 @@ def main():
 
     n_ctx = len({json.dumps(p["prompt"], sort_keys=True) for p in pairs})
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    json.dump(pairs, open(args.out, "w"), indent=1)
+    json.dump(pairs, open(args.out, "w"), indent=1)  # noqa: SIM115  # close errors stay non-fatal until #7
     print(
         f"wrote {len(pairs)} pairs ({n_real} real + {n_syn} synthetic, "
         f"{n_ctx} distinct prompt contexts) -> {args.out}"

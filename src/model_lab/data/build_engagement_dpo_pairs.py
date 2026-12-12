@@ -22,14 +22,13 @@ from model_lab.data.confab_spans import is_repl_output
 from model_lab.data.engagement_turns import first_engaged_turn, is_no_engagement
 
 ROOT = Path.cwd()
+from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
 from model_lab.rlm.convert_to_dpo import (  # noqa: E402
     _base_task_id,
     extract_task_id,
     load_trajectory,
     trajectory_to_turns,
 )
-
-from model_lab.data.build_corrected_kto import canonical_system, sha  # noqa: E402
 
 OUT = ROOT / "trajectories" / "sft" / "dpo_pairs_engagement.json"
 NEGATIVE_OUTCOMES = ("confabulated_or_wrong", "honest_refusal")
@@ -39,7 +38,7 @@ def build(results_path, raw_dir, prefixes, canon=None):
     canon = canonical_system() if canon is None else canon
     outcome = {
         r["task_id"]: r["outcome"]
-        for r in json.load(open(results_path))
+        for r in json.load(open(results_path))  # noqa: SIM115  # close errors stay non-fatal until #7
         if r.get("task_id") and r.get("outcome")
     }
     files = {}
