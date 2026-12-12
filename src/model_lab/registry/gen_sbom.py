@@ -10,8 +10,11 @@ configs) are always hashed.
 Usage: src/model_lab/registry/gen_sbom.py gnosis-medpolicy v0.3 [--hash-weights]
 """
 
-import argparse, hashlib, json, os
-from datetime import datetime, timezone
+import argparse
+import hashlib
+import json
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
@@ -44,7 +47,7 @@ def main():
 
     vdir = MODELS / a.model / a.version
     man = yaml.safe_load((vdir / "manifest.yaml").read_text())
-    created = a.created or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    created = a.created or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     spdxid = f"SPDXRef-{a.model}-{a.version}"
 
     packages = [
@@ -119,7 +122,9 @@ def main():
             "SPDXID": f"SPDXRef-artifact-{key}",
             "name": f"{a.model}-{a.version}:{key}",
             "primaryPackagePurpose": "AI",
-            "comment": f"format={art.get('format', '')} hf_path={art.get('hf_path', '')}/",
+            "comment": (
+                f"format={art.get('format', '')} hf_path={art.get('hf_path', '')}/"
+            ),
         }
         if size is not None:
             pkg["comment"] += f" bytes={size}"
@@ -139,11 +144,16 @@ def main():
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": f"{a.model}-{a.version}-AIBOM",
-        "documentNamespace": f"https://huggingface.co/{man['hf']['repo']}/spdx/{a.version}",
+        "documentNamespace": (
+            f"https://huggingface.co/{man['hf']['repo']}/spdx/{a.version}"
+        ),
         "creationInfo": {
             "created": created,
             "creators": ["Tool: model-lab/src/model_lab/registry/gen_sbom.py"],
-            "comment": "AI-BOM (SPDX 3.0 AI profile flavor). Run with --hash-weights for full integrity hashes.",
+            "comment": (
+                "AI-BOM (SPDX 3.0 AI profile flavor). "
+                "Run with --hash-weights for full integrity hashes."
+            ),
         },
         "profileConformance": ["core", "software", "ai", "dataset"],
         "packages": packages,
@@ -153,7 +163,8 @@ def main():
     out = vdir / "sbom.spdx.json"
     out.write_text(json.dumps(doc, indent=2))
     print(
-        f"wrote {out}  ({len(packages)} packages, {len(files)} files, hash_weights={a.hash_weights})"
+        f"wrote {out}  ({len(packages)} packages, {len(files)} files, "
+        f"hash_weights={a.hash_weights})"
     )
 
 

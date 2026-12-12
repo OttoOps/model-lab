@@ -79,7 +79,8 @@ def make_aggregation_tasks(count: int = 20, num_entries: int = 200) -> list[dict
             {
                 "id": f"agg_{i:03d}",
                 "type": "aggregation",
-                "query": f"How many items belong to the '{target_category}' category? Give the exact count.",
+                "query": f"How many items belong to the '{target_category}' "
+                "category? Give the exact count.",
                 "context": "\n".join(lines),
                 "expected_answer": str(target_count),
             }

@@ -9,9 +9,9 @@ forward passes), so no dataset is required.
 
 Input MUST be a native-config Gemma4ForCausalLM checkpoint (head_dim 256,
 num_key_value_heads 8, no swa_*/v_head_dim) - i.e. the output of
-`src/model_lab/merge/extract_text_tower.py` on a *-merged dense gemma-4, which promotes the
-merged config's native `text_config` verbatim. The produced checkpoint keeps
-those native field names and gains a `quantization_config` block, so it is
+`src/model_lab/merge/extract_text_tower.py` on a *-merged dense gemma-4, which
+promotes the merged config's native `text_config` verbatim. The produced checkpoint
+keeps those native field names and gains a `quantization_config` block, so it is
 DIRECTLY vLLM-servable (no separate sglang-translated -> -ct-vllm rebuild like
 the v13 path needed, because the v13 -text dir was hand-translated for sglang;
 extract_text_tower.py output is already native).
@@ -37,8 +37,6 @@ import json
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
 from compressed_tensors.quantization import (
     QuantizationArgs,
     QuantizationScheme,
@@ -47,6 +45,7 @@ from compressed_tensors.quantization import (
 )
 from llmcompressor import oneshot
 from llmcompressor.modifiers.quantization import QuantizationModifier
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from model_lab.merge._config_utils import strip_null_moe_keys_file
 
@@ -105,7 +104,7 @@ def main():
         print(f"[quant] stripped null MoE keys: {', '.join(dropped)}", flush=True)
 
     # sanity: the saved config must keep native dims AND carry quantization_config
-    cfg = json.load(open(Path(dst) / "config.json"))
+    cfg = json.load(open(Path(dst) / "config.json"))  # noqa: SIM115  # see #4
     qc = cfg.get("quantization_config", {})
     w = (qc.get("config_groups", {}).get("group_0", {}) or {}).get("weights", {})
     print(

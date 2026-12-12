@@ -1,11 +1,13 @@
 """Worst-case peak-VRAM probe for the gemma4_unified (12B dense) QLoRA SFT path.
 
-src/model_lab/ops/vram_probe.py is wired to gemma4_moe_fused (the 19B MoE). This is its dense
-twin: it imports the EXACT production builders from model_lab.gemma4_unified.train_sft, pushes the
-N longest fitting examples each as a batch=1 / grad_accum=1 optimizer step, and reports the
-allocator high-water mark so we can pick --max-length that fits the 32GB 5090 with headroom.
+src/model_lab/ops/vram_probe.py is wired to gemma4_moe_fused (the 19B MoE). This is
+its dense twin: it imports the EXACT production builders from
+model_lab.gemma4_unified.train_sft, pushes the N longest fitting examples each as a
+batch=1 / grad_accum=1 optimizer step, and reports the allocator high-water mark so we
+can pick --max-length that fits the 32GB 5090 with headroom.
 
-    LD_LIBRARY_PATH=/usr/local/cuda-13/lib64 .venv/bin/python -m model_lab.ops.vram_probe_unified \
+    LD_LIBRARY_PATH=/usr/local/cuda-13/lib64 \
+        .venv/bin/python -m model_lab.ops.vram_probe_unified \
         --model .models/gemma-4-12B-it-sft-kb-v13-merged \
         --data trajectories/sft/training_data_corpus_blend.jsonl \
         --max-length 12288 [--dry-run]
@@ -39,26 +41,28 @@ def main() -> int:
         "--n-longest",
         type=int,
         default=2,
-        help="how many of the longest fitting examples to push through (each its own step)",
+        help="how many of the longest fitting examples to push through "
+        "(each its own step)",
     )
     ap.add_argument("--headroom-gb", type=float, default=1.5)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
     import json
+
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(args.model)
 
-    rows = [json.loads(l) for l in open(args.data) if l.strip()]
+    rows = [json.loads(line) for line in open(args.data) if line.strip()]  # noqa: SIM115  # see #4
     lens = sorted(
         ((tokenized_length(tokenizer, r), r) for r in rows), key=lambda t: t[0]
     )
-    fitting = [(l, r) for (l, r) in lens if l <= args.max_length]
+    fitting = [(length, r) for (length, r) in lens if length <= args.max_length]
     n = len(rows)
     print(
         f"length filter (<= {args.max_length} tok): keep {len(fitting)}/{n}  "
-        f"longest fitting: {[l for l, _ in fitting[-5:]]}"
+        f"longest fitting: {[length for length, _ in fitting[-5:]]}"
     )
 
     if args.dry_run:
@@ -77,7 +81,8 @@ def main() -> int:
     worst = [r for _, r in fitting[-max(1, args.n_longest) :]]
     worst_lens = [tokenized_length(tokenizer, r) for r in worst]
     print(
-        f"probing {len(worst)} longest example(s), lengths={worst_lens} at max_length={args.max_length}"
+        f"probing {len(worst)} longest example(s), lengths={worst_lens} "
+        f"at max_length={args.max_length}"
     )
 
     tmp = tempfile.mkdtemp(prefix="vram_probe_unified_")
@@ -116,10 +121,12 @@ def main() -> int:
         except torch.cuda.OutOfMemoryError as e:
             print("\n" + "=" * 64)
             print(
-                f"VERDICT: HARD OOM at max_length={args.max_length}, longest={worst_lens[-1]} tok"
+                f"VERDICT: HARD OOM at max_length={args.max_length}, "
+                f"longest={worst_lens[-1]} tok"
             )
             print(
-                f"  device total: {total / gib:.2f} GiB  | {type(e).__name__}: {str(e)[:160]}"
+                f"  device total: {total / gib:.2f} GiB  | "
+                f"{type(e).__name__}: {str(e)[:160]}"
             )
             print("  => lower --max-length (drops the longest examples).")
             print("=" * 64)
@@ -132,20 +139,24 @@ def main() -> int:
         ok = reserved <= limit
         print("\n" + "=" * 64)
         print(
-            f"VERDICT: {'PASS' if ok else 'FAIL'}  (max_length={args.max_length}, longest={worst_lens[-1]} tok)"
+            f"VERDICT: {'PASS' if ok else 'FAIL'}  "
+            f"(max_length={args.max_length}, longest={worst_lens[-1]} tok)"
         )
         print(f"  peak reserved : {reserved / gib:6.2f} GiB   <- gate on this")
         print(f"  peak allocated: {alloc / gib:6.2f} GiB")
         print(
-            f"  device total  : {total / gib:6.2f} GiB   (limit {limit / gib:.2f} GiB, headroom {args.headroom_gb})"
+            f"  device total  : {total / gib:6.2f} GiB   "
+            f"(limit {limit / gib:.2f} GiB, headroom {args.headroom_gb})"
         )
         if spilled:
             print(
-                "  ** reserved EXCEEDS device total: allocator spilled into shared sysmem; runs will crawl."
+                "  ** reserved EXCEEDS device total: allocator spilled into shared "
+                "sysmem; runs will crawl."
             )
         elif not ok:
             print(
-                "  insufficient headroom: real runs fragment/grow and will likely spill."
+                "  insufficient headroom: real runs fragment/grow "
+                "and will likely spill."
             )
         else:
             print("  fits with the requested headroom.")

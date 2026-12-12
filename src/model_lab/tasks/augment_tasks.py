@@ -1,10 +1,12 @@
 """
-Append more synthetic instances to the reasoning task files WITHOUT disturbing existing ones.
+Append more synthetic instances to the reasoning task files WITHOUT disturbing existing
+ones.
 
-The make_*_tasks generators are unseeded and rewrite each file from id 000, so regenerating with a
-higher count would reshuffle every instance and strand the trajectories already produced for the
-current ids. Instead, this generates `goal - have` fresh instances per type and renumbers them to
-continue after the existing ids, then appends - so existing verified trajectories stay valid and
+The make_*_tasks generators are unseeded and rewrite each file from id 000, so
+regenerating with a higher count would reshuffle every instance and strand the
+trajectories already produced for the current ids. Instead, this generates
+`goal - have` fresh instances per type and renumbers them to continue after the
+existing ids, then appends - so existing verified trajectories stay valid and
 `generate.py` (via completed_task_ids) only runs the new ids.
 
 Usage: python -m model_lab.tasks.augment_tasks [--goal 40]
@@ -15,9 +17,9 @@ import json
 from pathlib import Path
 
 from model_lab.tasks.make_reasoning_tasks import (
-    make_sentiment_tasks,
-    make_policy_tasks,
     make_contradiction_tasks,
+    make_policy_tasks,
+    make_sentiment_tasks,
 )
 from model_lab.tasks.make_tasks import make_multihop_tasks
 
@@ -47,7 +49,7 @@ def main() -> None:
         if stem not in want:
             continue
         path = TASKS_DIR / f"{stem}.json"
-        existing = json.load(open(path)) if path.exists() else []
+        existing = json.load(open(path)) if path.exists() else []  # noqa: SIM115  # see #4
         have = len(existing)
         need = args.goal - have
         if need <= 0:
@@ -57,9 +59,10 @@ def main() -> None:
         for k, t in enumerate(new):  # continue ids after the existing ones
             t["id"] = f"{prefix}_{have + k:03d}"
         existing.extend(new)
-        json.dump(existing, open(path, "w"), indent=2)
+        json.dump(existing, open(path, "w"), indent=2)  # noqa: SIM115  # see #4
         print(
-            f"{stem}: {have} -> {len(existing)} (+{need}, new ids {prefix}_{have:03d}..{have + need - 1:03d})"
+            f"{stem}: {have} -> {len(existing)} (+{need}, "
+            f"new ids {prefix}_{have:03d}..{have + need - 1:03d})"
         )
 
 

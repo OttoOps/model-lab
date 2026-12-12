@@ -17,8 +17,8 @@ from pathlib import Path
 
 from model_lab.tasks.make_corpus_niah_tasks import (
     EVAL_TASKS_DIR,
-    make_corpus_niah,
     _write,
+    make_corpus_niah,
 )
 
 

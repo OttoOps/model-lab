@@ -95,23 +95,30 @@ _GROUPINGS = [
 # enough that reading every part overflows the window -> find() is required).
 _DEFN_CLAUSES = [
     "performs assessment, treatment planning, and care coordination within scope",
-    "maintains documentation sufficient to support medical necessity for each encounter",
+    "maintains documentation sufficient to support medical necessity "
+    "for each encounter",
     "operates under written supervisory agreements where required by state law",
     "is reimbursed under the applicable fee schedule subject to payer policy",
     "completes continuing education to retain certification and network participation",
-    "may render services in inpatient, outpatient, and telehealth settings as credentialed",
+    "may render services in inpatient, outpatient, and telehealth settings "
+    "as credentialed",
     "coordinates with the interdisciplinary team to optimize member outcomes",
     "adheres to utilization-management and prior-authorization requirements",
 ]
 # Filler prose so triage has decoys and the code is genuinely needle-in-haystack.
 _FILLER_SENT = [
     "Claims submitted after the timely filing window are denied without appeal rights.",
-    "Prior authorization is required for all non-emergent inpatient behavioral admissions.",
-    "Coordination of benefits applies when the member carries secondary commercial coverage.",
-    "Electronic remittance advice is delivered through the clearinghouse within five days.",
-    "Place-of-service codes must match the rendering location on every professional claim.",
+    "Prior authorization is required for all non-emergent inpatient "
+    "behavioral admissions.",
+    "Coordination of benefits applies when the member carries secondary "
+    "commercial coverage.",
+    "Electronic remittance advice is delivered through the clearinghouse "
+    "within five days.",
+    "Place-of-service codes must match the rendering location on every "
+    "professional claim.",
     "Supervisory cosignature requirements vary by state licensure and payer contract.",
-    "Denial code CO-197 indicates absent or invalid precertification on the service line.",
+    "Denial code CO-197 indicates absent or invalid precertification "
+    "on the service line.",
     "Members may appeal an adverse determination within sixty days of the notice date.",
 ]
 
@@ -139,7 +146,8 @@ def _build_codeset(
     """Return (rows, [(code,label),...]) for a synthetic taxonomy table. Codes and
     labels are unique within the table BY CONSTRUCTION: labels are sampled WITHOUT
     REPLACEMENT from the natural adj x domain x noun product (3840 combos >> n_rows),
-    so each label is a unique, natural-reading classification with no synthetic token."""
+    so each label is a unique, natural-reading classification with no synthetic
+    token."""
     combos = [f"{a} {d} {n}" for a in _ADJ for d in _DOMAIN for n in _NOUN]
     if n_rows > len(combos):
         raise ValueError(
@@ -199,9 +207,12 @@ def _assemble(
     part_ids = [f"{base}.{n}" for n in range(1, len(parts) + 1)]
     companions = ", ".join(part_ids)
     manifest, docs = [], {}
-    for n, (pid, precs) in enumerate(zip(part_ids, parts), 1):
+    for n, (pid, precs) in enumerate(zip(part_ids, parts, strict=False), 1):
         body = header + "\n".join(r["row"] for r in precs)
-        summary = f"{summary_topic} [Part {n} of {len(parts)}. Companion parts: {companions}.]"
+        summary = (
+            f"{summary_topic} [Part {n} of {len(parts)}. "
+            f"Companion parts: {companions}.]"
+        )
         manifest.append(
             {
                 "id": pid,
@@ -263,7 +274,10 @@ def make_corpus_niah(
     tasks = []
     for i in range(count):
         rows, pairs = _build_codeset(rng, n_rows)
-        records = [{"code": c, "label": l, "row": r} for r, (c, l) in zip(rows, pairs)]
+        records = [
+            {"code": c, "label": label, "row": r}
+            for r, (c, label) in zip(rows, pairs, strict=False)
+        ]
         tasks.append(
             _assemble(
                 rng,
@@ -271,8 +285,8 @@ def make_corpus_niah(
                 task_id=f"{id_prefix}_{i:03d}",
                 title="the NUCC Taxonomy Code Set",
                 header=_SYNTH_HEADER,
-                summary_topic="Machine-readable list of provider taxonomy codes by grouping "
-                "and classification.",
+                summary_topic="Machine-readable list of provider taxonomy codes "
+                "by grouping and classification.",
                 answer_name="classification",
                 n_parts=n_parts,
                 n_filler=n_filler,
@@ -303,7 +317,10 @@ def make_corpus_niah_from_pool(
     tasks = []
     for i in range(count):
         sample = rng.sample(pool, n_rows)
-        records = [{"code": c, "label": l, "row": f"| {c} | {l} |"} for c, l in sample]
+        records = [
+            {"code": c, "label": label, "row": f"| {c} | {label} |"}
+            for c, label in sample
+        ]
         tasks.append(
             _assemble(
                 rng,
@@ -311,7 +328,8 @@ def make_corpus_niah_from_pool(
                 task_id=f"{id_prefix}_{i:03d}",
                 title=title,
                 header=header,
-                summary_topic="Machine-readable code set listing codes and descriptions.",
+                summary_topic="Machine-readable code set listing codes "
+                "and descriptions.",
                 answer_name=answer_name,
                 n_parts=n_parts,
                 n_filler=n_filler,
@@ -353,10 +371,10 @@ def load_icd10_pairs(
     seen, out = set(), []
     for r in ds:
         c = str(r.get(code_col) or "").strip()
-        l = str(r.get(label_col) or "").strip()
-        if c and l and c not in seen:
+        label = str(r.get(label_col) or "").strip()
+        if c and label and c not in seen:
             seen.add(c)
-            out.append((c, l))
+            out.append((c, label))
             if limit and len(out) >= limit:
                 break
     return out
@@ -373,7 +391,7 @@ def eval_needle_codes(paths) -> set[str]:
 
 
 def exclude_codes(pool, codes: set[str]):
-    return [(c, l) for c, l in pool if c not in codes]
+    return [(c, label) for c, label in pool if c not in codes]
 
 
 def _write(out_dir: Path, name: str, tasks: list[dict]) -> None:
@@ -436,7 +454,8 @@ def main(
         )
         pool = exclude_codes(pool, excl)
         print(
-            f"icd10 TRAIN pool: {len(pool)} codes after excluding {len(excl)} eval needles"
+            f"icd10 TRAIN pool: {len(pool)} codes after excluding "
+            f"{len(excl)} eval needles"
         )
         train_slice = make_corpus_niah_from_pool(
             pool,

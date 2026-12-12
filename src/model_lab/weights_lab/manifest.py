@@ -307,7 +307,8 @@ class _UniqueKeyLoader(yaml.SafeLoader):
             key = (key_node.tag, key_node.value)
             if key in seen:
                 raise ManifestError(
-                    f"duplicate key {key_node.value!r} at line {key_node.start_mark.line + 1}"
+                    f"duplicate key {key_node.value!r} at line "
+                    f"{key_node.start_mark.line + 1}"
                 )
             seen.add(key)
         return super().construct_mapping(node, deep=deep)
@@ -380,7 +381,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     if args.command == "validate":
         print(
-            f"ok: {len(manifest.models)} models, {len(manifest.all_files())} files, {len(manifest.llama_cpp)} llama.cpp pins"
+            f"ok: {len(manifest.models)} models, {len(manifest.all_files())} files, "
+            f"{len(manifest.llama_cpp)} llama.cpp pins"
         )
         return 0
 
@@ -388,7 +390,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     unknown = sorted(set(args.model or ()) - known)
     if unknown:
         print(
-            f"unknown model ids: {', '.join(unknown)} (known: {', '.join(sorted(known))})",
+            f"unknown model ids: {', '.join(unknown)} (known: "
+            f"{', '.join(sorted(known))})",
             file=sys.stderr,
         )
         return 2

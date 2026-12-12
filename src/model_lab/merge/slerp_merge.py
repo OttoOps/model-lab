@@ -31,7 +31,6 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
-
 SCHEDULES = {
     # Variant G from Lu et al. - linear layer progression
     # Control points interpolated across layers 0..N-1
@@ -148,7 +147,8 @@ def merge(
     for comp, points in schedule.items():
         t_schedules[comp] = _interp_schedule(points, num_layers)
         print(
-            f"  {comp} t range: {t_schedules[comp][0]:.3f} -> {t_schedules[comp][-1]:.3f}"
+            f"  {comp} t range: {t_schedules[comp][0]:.3f} "
+            f"-> {t_schedules[comp][-1]:.3f}"
         )
 
     # Collect all keys from model A
@@ -164,13 +164,13 @@ def merge(
     keys_a = {}
     for sf in files_a:
         with safe_open(sf, framework="pt") as f:
-            for k in f.keys():
+            for k in f.keys():  # noqa: SIM118
                 keys_a[k] = sf
 
     keys_b = {}
     for sf in files_b:
         with safe_open(sf, framework="pt") as f:
-            for k in f.keys():
+            for k in f.keys():  # noqa: SIM118
                 keys_b[k] = sf
 
     only_a = set(keys_a) - set(keys_b)

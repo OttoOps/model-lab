@@ -31,7 +31,8 @@ POSITIVE_TEMPLATES = [
     "I've been using {product} for {months} months and it's been excellent. {detail}",
     "{product} exceeded my expectations. {detail} Would definitely recommend.",
     "Great experience with {product}. {detail} Five stars from me.",
-    "After switching to {product}, our team's productivity improved significantly. {detail}",
+    "After switching to {product}, our team's productivity improved significantly. "
+    "{detail}",
     "{product} is worth every penny. {detail} Can't imagine going back.",
 ]
 
@@ -157,7 +158,11 @@ def make_sentiment_tasks(count: int = 15) -> list[dict]:
             {
                 "id": f"sentiment_{i:03d}",
                 "type": "sentiment",
-                "query": f"What is the overall customer sentiment toward {product}? Analyze all reviews and provide your assessment as one word: positive, negative, or mixed.",
+                "query": (
+                    f"What is the overall customer sentiment toward {product}? "
+                    "Analyze all reviews and provide your assessment as one word: "
+                    "positive, negative, or mixed."
+                ),
                 "context": context,
                 "expected_answer": majority,
             }
@@ -167,32 +172,71 @@ def make_sentiment_tasks(count: int = 15) -> list[dict]:
 
 POLICY_RULES = [
     {
-        "rule": "Services billed with modifier 59 require documentation of a distinct procedural service that is separate from other services performed on the same day.",
-        "scenario": "A provider bills two evaluation procedures on the same day with modifier 59 but the notes only describe one continuous evaluation session.",
+        "rule": (
+            "Services billed with modifier 59 require documentation of a distinct "
+            "procedural service that is separate from other services performed on the "
+            "same day."
+        ),
+        "scenario": (
+            "A provider bills two evaluation procedures on the same day with modifier "
+            "59 but the notes only describe one continuous evaluation session."
+        ),
         "compliant": False,
         "answer": "non-compliant",
     },
     {
-        "rule": "Telehealth services must include documentation of the patient's informed consent and the technology platform used.",
-        "scenario": "A telehealth session note includes the treatment provided and patient response but does not mention how consent was obtained or which platform was used.",
+        "rule": (
+            "Telehealth services must include documentation of the patient's informed "
+            "consent and the technology platform used."
+        ),
+        "scenario": (
+            "A telehealth session note includes the treatment provided and patient "
+            "response but does not mention how consent was obtained or which platform "
+            "was used."
+        ),
         "compliant": False,
         "answer": "non-compliant",
     },
     {
-        "rule": "Group therapy sessions must document the medical necessity for group format, identify all participants by initials, and describe each patient's participation.",
-        "scenario": "A group therapy note lists 6 participants by initials, explains that group format supports peer learning for social skills, and includes a brief note on each patient's engagement level.",
+        "rule": (
+            "Group therapy sessions must document the medical necessity for group "
+            "format, identify all participants by initials, and describe each "
+            "patient's participation."
+        ),
+        "scenario": (
+            "A group therapy note lists 6 participants by initials, explains that "
+            "group format supports peer learning for social skills, and includes a "
+            "brief note on each patient's engagement level."
+        ),
         "compliant": True,
         "answer": "compliant",
     },
     {
-        "rule": "Supervision documentation must identify the supervisor, supervisee, the client discussed, the supervision method (direct/indirect), and any clinical recommendations.",
-        "scenario": "A supervision note names the supervisor and supervisee, states they discussed client J.M., and records recommendations for treatment plan modification. The supervision method is not specified.",
+        "rule": (
+            "Supervision documentation must identify the supervisor, supervisee, the "
+            "client discussed, the supervision method (direct/indirect), and any "
+            "clinical recommendations."
+        ),
+        "scenario": (
+            "A supervision note names the supervisor and supervisee, states they "
+            "discussed client J.M., and records recommendations for treatment plan "
+            "modification. The supervision method is not specified."
+        ),
         "compliant": False,
         "answer": "non-compliant",
     },
     {
-        "rule": "Crisis intervention services require documentation of the presenting crisis, risk assessment findings, interventions provided, and a safety plan.",
-        "scenario": "The crisis note describes the patient's acute distress, documents a Columbia Suicide Severity Rating Scale score of 3, lists de-escalation techniques used, and includes a written safety plan with emergency contacts.",
+        "rule": (
+            "Crisis intervention services require documentation of the presenting "
+            "crisis, risk assessment findings, interventions provided, and a safety "
+            "plan."
+        ),
+        "scenario": (
+            "The crisis note describes the patient's acute distress, documents a "
+            "Columbia Suicide Severity Rating Scale score of 3, lists de-escalation "
+            "techniques used, and includes a written safety plan with emergency "
+            "contacts."
+        ),
         "compliant": True,
         "answer": "compliant",
     },
@@ -214,13 +258,18 @@ def make_policy_tasks(count: int = 10) -> list[dict]:
                 random.choice(
                     [
                         "This section intentionally left for future policy updates.",
-                        "Refer to the current CPT codebook for complete code descriptions.",
-                        "All documentation must be completed within 24 hours of service delivery.",
-                        "Electronic signatures are acceptable per organizational policy effective 2024.",
+                        "Refer to the current CPT codebook for complete code "
+                        "descriptions.",
+                        "All documentation must be completed within 24 hours of "
+                        "service delivery.",
+                        "Electronic signatures are acceptable per organizational "
+                        "policy effective 2024.",
                         "Staff should review the compliance training module annually.",
-                        "Audit results from Q3 showed a 94% compliance rate across all service lines.",
+                        "Audit results from Q3 showed a 94% compliance rate across "
+                        "all service lines.",
                         "The billing department processes claims on a 48-hour cycle.",
-                        "Payer-specific requirements may supersede general documentation standards.",
+                        "Payer-specific requirements may supersede general "
+                        "documentation standards.",
                     ]
                 )
                 for _ in range(2000)
@@ -248,13 +297,17 @@ Case #{1000 + i}: {item["scenario"]}
 
 The auditor must determine whether this case meets the documentation requirements specified
 in Section 3.{i + 1} above.
-"""
+"""  # noqa: E501
 
         tasks.append(
             {
                 "id": f"policy_{i:03d}",
                 "type": "policy",
-                "query": f"Based on the documentation requirements in Section 3.{i + 1}, is Case #{1000 + i} in Section 7.{i + 1} compliant or non-compliant? Answer with one word: compliant or non-compliant.",
+                "query": (
+                    f"Based on the documentation requirements in Section 3.{i + 1}, "
+                    f"is Case #{1000 + i} in Section 7.{i + 1} compliant or "
+                    "non-compliant? Answer with one word: compliant or non-compliant."
+                ),
                 "context": context,
                 "expected_answer": item["answer"],
             }
@@ -269,32 +322,40 @@ def make_contradiction_tasks(count: int = 10) -> list[dict]:
     """
     contradiction_pairs = [
         (
-            "The project deadline is firmly set for March 15th with no extensions possible.",
-            "The project timeline has been extended to April 30th to accommodate scope changes.",
+            "The project deadline is firmly set for March 15th with no extensions "
+            "possible.",
+            "The project timeline has been extended to April 30th to accommodate "
+            "scope changes.",
         ),
         (
             "All employees must work on-site five days per week effective immediately.",
-            "The hybrid work policy allows employees to work remotely up to three days per week.",
+            "The hybrid work policy allows employees to work remotely up to three "
+            "days per week.",
         ),
         (
             "The budget for Q4 marketing has been increased by 40% to $2.8 million.",
-            "Due to cost-cutting measures, the Q4 marketing budget has been reduced to $1.2 million.",
+            "Due to cost-cutting measures, the Q4 marketing budget has been reduced "
+            "to $1.2 million.",
         ),
         (
             "The new software system will be implemented company-wide by January.",
-            "The software migration has been postponed indefinitely pending further evaluation.",
+            "The software migration has been postponed indefinitely pending further "
+            "evaluation.",
         ),
         (
             "Client satisfaction scores reached an all-time high of 94% this quarter.",
-            "Customer complaints increased by 35% this quarter, indicating significant service issues.",
+            "Customer complaints increased by 35% this quarter, indicating "
+            "significant service issues.",
         ),
         (
             "The merger with Acme Corp was finalized last Tuesday.",
-            "Negotiations with Acme Corp have been suspended due to regulatory concerns.",
+            "Negotiations with Acme Corp have been suspended due to regulatory "
+            "concerns.",
         ),
         (
             "Our data center achieved 99.99% uptime this year.",
-            "The three major outages this year resulted in cumulative downtime of 72 hours.",
+            "The three major outages this year resulted in cumulative downtime of 72 "
+            "hours.",
         ),
         (
             "Employee retention improved to 95% this year.",
@@ -302,7 +363,8 @@ def make_contradiction_tasks(count: int = 10) -> list[dict]:
         ),
         (
             "The new product launch exceeded sales targets by 200%.",
-            "The product launch fell short of projections, achieving only 30% of target sales.",
+            "The product launch fell short of projections, achieving only 30% of "
+            "target sales.",
         ),
         (
             "Revenue grew 45% year-over-year to $50 million.",
@@ -317,11 +379,15 @@ def make_contradiction_tasks(count: int = 10) -> list[dict]:
             random.choice(
                 [
                     "The weekly standup meeting has been moved to Tuesdays at 10am.",
-                    "Please ensure all travel requests are submitted two weeks in advance.",
-                    "The new ergonomic chairs will be distributed floor by floor starting Monday.",
-                    "Conference room B will be unavailable for the next two weeks due to renovation.",
+                    "Please ensure all travel requests are submitted two weeks in "
+                    "advance.",
+                    "The new ergonomic chairs will be distributed floor by floor "
+                    "starting Monday.",
+                    "Conference room B will be unavailable for the next two weeks due "
+                    "to renovation.",
                     "The company picnic is scheduled for the first Saturday in August.",
-                    "IT has updated the VPN client - please install version 4.2 by Friday.",
+                    "IT has updated the VPN client - please install version 4.2 by "
+                    "Friday.",
                     "The employee handbook has been updated with the new PTO policy.",
                     "Parking lot resurfacing will take place over the holiday weekend.",
                 ]
@@ -336,7 +402,11 @@ def make_contradiction_tasks(count: int = 10) -> list[dict]:
             {
                 "id": f"contradict_{i:03d}",
                 "type": "contradiction",
-                "query": "Find the two statements in this document that directly contradict each other. State both statements and explain the contradiction.",
+                "query": (
+                    "Find the two statements in this document that directly "
+                    "contradict each other. State both statements and explain the "
+                    "contradiction."
+                ),
                 "context": context,
                 "expected_answer": pair[0][:40],  # partial match on first statement
             }
