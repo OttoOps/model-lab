@@ -20,9 +20,12 @@ import json
 import os
 import re
 import uuid
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any, cast
 
 import openai
+from openai.types.shared_params import ResponseFormatJSONSchema
 
 SUBCALL_MODEL = os.getenv("SUBCALL_MODEL", "google/gemma-4-26b-a4b")
 SUBCALL_BASE_URL = os.getenv("SUBCALL_BASE_URL", "http://localhost:1234/v1")
@@ -88,11 +91,11 @@ def _text_call(prompt: str, max_tokens: int = 500) -> str:
 
 
 def _structured_call(
-    prompt: str, schema: dict, name: str, max_tokens: int = 800
-) -> dict:
+    prompt: str, schema: dict[str, Any], name: str, max_tokens: int = 800
+) -> dict[str, Any]:
     """One schema-constrained LM call. Returns parsed dict; retries once on parse
     failure."""
-    rf = {
+    rf: ResponseFormatJSONSchema = {
         "type": "json_schema",
         "json_schema": {"name": name, "strict": True, "schema": schema},
     }
@@ -113,7 +116,7 @@ def _structured_call(
         )
         content = resp.choices[0].message.content
         try:
-            return json.loads(content)
+            return cast(dict[str, Any], json.loads(content))  # type: ignore[arg-type]  # None content raises TypeError past the retry until #14
         except json.JSONDecodeError as e:
             last_err = e
     raise ValueError(f"structured_call({name}) returned invalid JSON: {last_err}")
@@ -122,7 +125,7 @@ def _structured_call(
 # --- by-reference helpers -------------------------------------------------------------
 
 
-def _write_lines(scratch_dir: str, lines: list[str]) -> dict:
+def _write_lines(scratch_dir: str, lines: list[str]) -> dict[str, Any]:
     """Write claim/relation lines to a uuid file in the shared scratch dir, return a
     ClaimsRef."""
     os.makedirs(scratch_dir, exist_ok=True)
@@ -132,7 +135,7 @@ def _write_lines(scratch_dir: str, lines: list[str]) -> dict:
     return {"path": path, "n": len(lines)}
 
 
-def _read_ref(ref: dict) -> str:
+def _read_ref(ref: Mapping[str, Any]) -> str:
     with open(ref["path"]) as f:
         return f.read()
 
@@ -187,7 +190,9 @@ def _extract_policy_blocks(context: str, question: str) -> list[str]:
     return blocks
 
 
-def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) -> dict:
+def make_tools(
+    scratch_dir: str, task_type: str, log_path: str | None = None
+) -> dict[str, dict[str, Any]]:
     """Build the custom_tools dict for one task. task_type in
     {'contradiction','multihop'}.
 
@@ -198,18 +203,18 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
     if log_path:
         open(log_path, "w").close()  # truncate any stale leaves log from a prior run
 
-    def _log(role: str, prompt: str, output) -> None:
+    def _log(role: str, prompt: str, output: object) -> None:
         if not log_path:
             return
         rec = {"type": "leaf", "role": role, "prompt": prompt, "output": output}
         with open(log_path, "a") as f:
             f.write(json.dumps(rec) + "\n")
 
-    def extract_claims(chunk: str) -> dict:
+    def extract_claims(chunk: str) -> dict[str, Any]:
         """Contradiction MAP: lossless dedup of distinct statements in a chunk -> ClaimsRef."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
         return _write_lines(scratch_dir, _dedup_lines(chunk))
 
-    def extract_relations(chunk: str) -> dict:
+    def extract_relations(chunk: str) -> dict[str, Any]:
         """Multihop MAP: lossless dedup of distinct statements in a chunk -> ClaimsRef.
         Was an LLM relation-extractor tuned for the SYNTHETIC design ("capture REAL named entities;
         ignore RANDOM NONSENSE TOKENS filler"). On KB data the filler is real billing prose and the
@@ -221,7 +226,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         _log("extract_relations", chunk[:200], {"n": len(lines)})
         return _write_lines(scratch_dir, lines)
 
-    def merge_refs(refs: list) -> dict:
+    def merge_refs(refs: list[dict[str, Any]]) -> dict[str, Any]:
         """Pool many ClaimsRefs into one, deduping across chunks. Bulk text never printed."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
         seen, merged = set(), []
         for ref in refs:
@@ -232,7 +237,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
                     merged.append(s)
         return _write_lines(scratch_dir, merged)
 
-    def find_contradiction(claims_ref: dict) -> dict:
+    def find_contradiction(claims_ref: dict[str, Any]) -> dict[str, Any]:
         """Contradiction REDUCE (free-text, reliable). Returns the two contradicting statements."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
         claims = _read_ref(claims_ref)
         prompt = (
@@ -249,7 +254,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         _log("find_contradiction", prompt, answer)
         return {"answer": answer, "found": bool(answer)}
 
-    def find_multihop(claims_ref: dict, question: str) -> dict:
+    def find_multihop(claims_ref: dict[str, Any], question: str) -> dict[str, Any]:
         """Multihop REDUCE (free-text, reliable). Chains relation facts to answer the question.
         When the pooled claims exceed ~50K tokens, runs a parallel filter pass first: each batch
         keeps only question-relevant lines, then the filtered pool goes to the final chain call."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
@@ -269,7 +274,9 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
 
         # Large pool: split into batches, filter each for relevance, then chain
         lines = rels.split("\n")
-        batches, batch, batch_len = [], [], 0
+        batches: list[str] = []
+        batch: list[str] = []
+        batch_len = 0
         for line in lines:
             if batch_len + len(line) > 120_000 and batch:
                 batches.append("\n".join(batch))
@@ -279,7 +286,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         if batch:
             batches.append("\n".join(batch))
 
-        def _filter_batch(b):
+        def _filter_batch(b: str) -> str:
             p = (
                 "Below are statements from a document. Most are irrelevant filler. "
                 "Output ONLY the statements that could help answer this question "
@@ -309,7 +316,9 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         _log("find_multihop", prompt, text)
         return {"answer": text.split("\n", 1)[0].strip(), "detail": text}
 
-    def verify_answer(candidate: dict, claims_ref: dict) -> dict:
+    def verify_answer(
+        candidate: dict[str, Any], claims_ref: dict[str, Any]
+    ) -> dict[str, Any]:
         """VERIFY (free-text): confirm/correct the candidate against the pooled claims."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
         claims = _read_ref(claims_ref)
         cand = (candidate.get("answer") or "")[:400]
@@ -324,7 +333,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         _log("verify_answer", prompt, text)
         return {"final_answer": first or cand, "correct": True}
 
-    def score_chunk(chunk: str, question: str) -> dict:
+    def score_chunk(chunk: str, question: str) -> dict[str, Any]:
         """Sentiment MAP (free-text, reliable): classify each review in the chunk toward the target
         product, then tally counts IN CODE (lossless). The cross-chunk failure mode was the
         orchestrator adopting one chunk's verdict instead of tallying a majority - so we never ask a
@@ -356,7 +365,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         _log("score_chunk", prompt, counts)
         return counts
 
-    def tally_sentiment(counts_list: list) -> dict:
+    def tally_sentiment(counts_list: list[dict[str, int]]) -> dict[str, Any]:
         """Sentiment REDUCE (pure code): sum per-chunk counts and pick the majority label. No LLM -
         the judgment already happened per-review; reduce is just arithmetic, which cannot drift."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
         pos = sum(c.get("positive", 0) for c in counts_list)
@@ -372,7 +381,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         _log("tally_sentiment", json.dumps(totals), label)
         return {"answer": label, "totals": totals}
 
-    def locate_sections(context: str, question: str) -> dict:
+    def locate_sections(context: str, question: str) -> dict[str, Any]:
         """Policy RETRIEVE: extract the SECTION/Case blocks the question names -> SectionsRef.
         Falls back to the document head if the named blocks are not found."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
         blocks = _extract_policy_blocks(context, question)
@@ -385,7 +394,7 @@ def make_tools(scratch_dir: str, task_type: str, log_path: str | None = None) ->
         )
         return ref
 
-    def judge_compliance(sections_ref: dict, question: str) -> dict:
+    def judge_compliance(sections_ref: dict[str, Any], question: str) -> dict[str, Any]:
         """Policy JUDGE (free-text, reliable): decide compliant vs non-compliant from the retrieved
         requirement + case. Leads with the bare one-word label (grader checks the answer head)."""  # noqa: E501  # the model reads tool docstrings in the REPL, see #15
         material = _read_ref(sections_ref)

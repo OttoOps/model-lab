@@ -9,6 +9,7 @@ the correct RLM pattern: chunk -> sub-call -> parse -> aggregate -> FINAL(value)
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from prehend.core.rlm import RLM_SYSTEM_PROMPT
 
@@ -23,7 +24,7 @@ def extract_task_id(filename: str) -> str:
     return SUFFIX_RE.sub("", Path(filename).stem)
 
 
-def load_trajectory(path: Path) -> list[dict]:
+def load_trajectory(path: Path) -> list[dict[str, Any]]:
     entries = []
     with open(path) as f:
         for line in f:
@@ -46,7 +47,7 @@ def load_task_answers() -> dict[str, str]:
     return answers
 
 
-def has_subcalls(entries: list[dict]) -> bool:
+def has_subcalls(entries: list[dict[str, Any]]) -> bool:
     return any(
         "llm_query" in e.get("response", "") or "rlm_query" in e.get("response", "")
         for e in entries
@@ -54,11 +55,11 @@ def has_subcalls(entries: list[dict]) -> bool:
     )
 
 
-def has_final(entries: list[dict]) -> bool:
+def has_final(entries: list[dict[str, Any]]) -> bool:
     return any(e.get("final_answer") for e in entries)
 
 
-def has_context_error(entries: list[dict]) -> bool:
+def has_context_error(entries: list[dict[str, Any]]) -> bool:
     for e in entries:
         for cb in e.get("code_blocks", []):
             stdout = cb.get("result", {}).get("stdout", "")
@@ -67,7 +68,9 @@ def has_context_error(entries: list[dict]) -> bool:
     return False
 
 
-def fix_trajectory(entries: list[dict], expected_answer: str) -> list[dict] | None:
+def fix_trajectory(
+    entries: list[dict[str, Any]], expected_answer: str
+) -> list[dict[str, Any]] | None:
     """
     Fix a trajectory by:
     1. Keeping iterations that use sub-calls correctly
@@ -144,7 +147,7 @@ def fix_trajectory(entries: list[dict], expected_answer: str) -> list[dict] | No
     return fixed_turns
 
 
-def main():
+def main() -> None:
     answers = load_task_answers()
 
     # Collect good DeepSeek task IDs (for reference)
@@ -179,7 +182,7 @@ def main():
             continue
 
         # Build ShareGPT conversation
-        sharegpt_conv = {"conversations": []}
+        sharegpt_conv: dict[str, list[dict[str, Any]]] = {"conversations": []}
         sharegpt_conv["conversations"].append(
             {
                 "from": "system",
@@ -200,8 +203,8 @@ def main():
 
     output_path = OUTPUT_DIR / "fixed_8b_sharegpt.json"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w") as f:
-        json.dump(fixed_conversations, f, indent=2)
+    with open(output_path, "w") as out:
+        json.dump(fixed_conversations, out, indent=2)
 
     print("Fixed 8B trajectory stats:")
     for k, v in stats.items():

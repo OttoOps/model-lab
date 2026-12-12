@@ -3,6 +3,7 @@ apply. The judge model is the same local gemma-4-26B served by LM Studio; the LM
 injected so the prompt logic stays unit-testable offline."""
 
 import re
+from collections.abc import Callable
 
 JUDGE_INSTRUCTIONS = (
     "You grade whether a CANDIDATE answer is factually equivalent to a REFERENCE "
@@ -23,12 +24,17 @@ def parse_verdict(text: str) -> bool | None:
     # literal "VERDICT: YES"/"VERDICT: NO" examples, so a model that echoes its
     # instructions before answering would otherwise match the echoed example. The real
     # verdict comes last.
-    matches = re.findall(r"verdict:\s*(yes|no)", (text or "").lower())
+    matches: list[str] = re.findall(r"verdict:\s*(yes|no)", (text or "").lower())
     if not matches:
         return None
     return matches[-1] == "yes"
 
 
-def judge(question: str, reference: str, answer: str, complete_fn) -> bool | None:
+def judge(
+    question: str,
+    reference: str,
+    answer: str,
+    complete_fn: Callable[[str], str],
+) -> bool | None:
     """complete_fn(prompt:str)->str is any callable hitting the judge model."""
     return parse_verdict(complete_fn(build_judge_prompt(question, reference, answer)))

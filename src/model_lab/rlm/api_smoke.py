@@ -3,7 +3,7 @@ import time
 import urllib.request
 
 
-def main():
+def main() -> None:
     base_url = "http://127.0.0.1:8080"
     model = "google/gemma-4-26b-a4b"
 

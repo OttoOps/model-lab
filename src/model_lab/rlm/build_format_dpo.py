@@ -29,6 +29,7 @@ import json
 import random
 import re
 from pathlib import Path
+from typing import Any
 
 from prehend.utils.prompts import RLM_SYSTEM_PROMPT
 
@@ -146,7 +147,7 @@ def harvest_positives(
     """Return (task_id, code_body) for valid first ```repl moves in teacher
     trajectories."""
     raw_dir = raw_dir or RAW_DIR
-    out = []
+    out: list[tuple[str, str]] = []
     if not raw_dir.exists():
         return out
     for f in sorted(raw_dir.glob("*.jsonl")):
@@ -166,7 +167,8 @@ def harvest_positives(
 def harvest_real_negatives() -> list[str]:
     """Extract real degenerate/<|tool_call> first moves from the failed-eval raw
     trajectories."""
-    negs, seen = [], set()
+    negs: list[str] = []
+    seen: set[str] = set()
     if not HARVEST_DIR.exists():
         return negs
     for f in sorted(HARVEST_DIR.glob("*.jsonl")):
@@ -191,7 +193,9 @@ def harvest_real_negatives() -> list[str]:
     return negs
 
 
-def make_pair(phrasing: list[str], chosen_text: str, rejected_text: str) -> dict:
+def make_pair(
+    phrasing: list[str], chosen_text: str, rejected_text: str
+) -> dict[str, Any]:
     return {
         "prompt": [{"role": "system", "content": p} for p in phrasing],
         "chosen": [{"role": "assistant", "content": chosen_text}],
@@ -199,17 +203,20 @@ def make_pair(phrasing: list[str], chosen_text: str, rejected_text: str) -> dict
     }
 
 
-def _sample_round_robin(rng, cands, budget):
+def _sample_round_robin(
+    rng: random.Random, cands: list[tuple[str, dict[str, Any]]], budget: int
+) -> list[dict[str, Any]]:
     """Round-robin across sub-strata (cat|negative-type) within one phrasing to fill
     `budget`."""
-    sub: dict[str, list[dict]] = {}
+    sub: dict[str, list[dict[str, Any]]] = {}
     for key, pair in cands:
         sub.setdefault(key, []).append(pair)
     for v in sub.values():
         rng.shuffle(v)
     subkeys = sorted(sub)
     rng.shuffle(subkeys)
-    out, n = [], 0
+    out: list[dict[str, Any]] = []
+    n = 0
     while n < budget and any(sub.values()):
         for k in subkeys:
             if sub[k]:
@@ -220,7 +227,7 @@ def _sample_round_robin(rng, cands, budget):
     return out
 
 
-def build(target: int, default_frac: float = 0.6) -> list[dict]:
+def build(target: int, default_frac: float = 0.6) -> list[dict[str, Any]]:
     """default_frac of the format pairs use the bare RLM_SYSTEM_PROMPT
     (default_rlm_only) - the ONLY prompt benchmark.py actually sends and the one v2
     still failed; the rest spread over the other phrasings for generalization (v2
@@ -237,7 +244,9 @@ def build(target: int, default_frac: float = 0.6) -> list[dict]:
 
     # Enumerate candidates per phrasing (positive x negative-type), tagged by
     # cat|negative-type.
-    by_phrasing: dict[str, list] = {p: [] for p in PHRASINGS}
+    by_phrasing: dict[str, list[tuple[str, dict[str, Any]]]] = {
+        p: [] for p in PHRASINGS
+    }
     for task_id, code in positives:
         chosen_text = f"```repl\n{code}\n```"
         cat = task_id.split("_")[0]
@@ -269,7 +278,7 @@ def build(target: int, default_frac: float = 0.6) -> list[dict]:
     return picked
 
 
-def selfcheck(pairs: list[dict]) -> None:
+def selfcheck(pairs: list[dict[str, Any]]) -> None:
     """Every chosen is one valid ```repl block; every rejected FAILS that; no
     chosen==rejected."""
     bad = 0
@@ -308,8 +317,8 @@ def main() -> None:
     # Strata report (phrasing x negative-type) for balance review.
     from collections import Counter
 
-    phr = Counter()
-    neg = Counter()
+    phr: Counter[tuple[int, str]] = Counter()
+    neg: Counter[str] = Counter()
     for p in pairs:
         nsys = len(p["prompt"])
         first = p["prompt"][0]["content"][:40]
