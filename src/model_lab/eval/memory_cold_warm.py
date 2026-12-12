@@ -27,6 +27,7 @@ Usage:
 
 The chat+reflect model is served on --url; the embedding model on --embed-url.
 """
+
 import argparse
 import json
 import os
@@ -52,20 +53,20 @@ DEFAULTS = dict(
     url="http://localhost:8080/v1",
     embed_url="http://localhost:8081/v1",
     embed_model="bge-m3",
-    reflect_url="",        # "" = distill on --url; else a separate distill server
-    reflect_model="",      # "" = use --model; else a distinct distill model id
+    reflect_url="",  # "" = distill on --url; else a separate distill server
+    reflect_model="",  # "" = use --model; else a distinct distill model id
     tasks="",
     timeout=300,
     concurrency=1,
     max_iterations=10,
     max_depth=2,
-    max_tasks=0,       # 0 = all matching tasks; >0 caps the count
-    k_max=0,           # 0 = use prehend default (3); >0 overrides
-    min_cosine=0.0,    # 0 = use prehend default (0.65); >0 overrides
+    max_tasks=0,  # 0 = all matching tasks; >0 caps the count
+    k_max=0,  # 0 = use prehend default (3); >0 overrides
+    min_cosine=0.0,  # 0 = use prehend default (0.65); >0 overrides
     subcall_context_limit=0,  # ADR-0009: real sub-LLM ctx window for the input-size
-                              # guard. 0 -> None (Harness falls back to get_context_limit);
-                              # set to the server ctx (e.g. 98304 for v13) since router
-                              # /props reports n_ctx=0 so the auto-probe is ambiguous.
+    # guard. 0 -> None (Harness falls back to get_context_limit);
+    # set to the server ctx (e.g. 98304 for v13) since router
+    # /props reports n_ctx=0 so the auto-probe is ambiguous.
 )
 
 
@@ -107,10 +108,14 @@ def _run(phase: str, out: pathlib.Path, args) -> None:
         benchmark.RESULTS_DIR = results_dir
         print(f"=== OFF (no memory) === results={results_dir}")
         benchmark.run_benchmark(
-            args.model, args.url,
-            filter_type=args.tasks, tasks_dir=pathlib.Path(args.tasks_dir),
-            timeout=args.timeout, concurrency=args.concurrency,
-            max_iterations=args.max_iterations, max_depth=args.max_depth,
+            args.model,
+            args.url,
+            filter_type=args.tasks,
+            tasks_dir=pathlib.Path(args.tasks_dir),
+            timeout=args.timeout,
+            concurrency=args.concurrency,
+            max_iterations=args.max_iterations,
+            max_depth=args.max_depth,
             max_tasks=(args.max_tasks or None),
             subcall_context_limit=(args.subcall_context_limit or None),
             # Same strict scorer as cold/warm so the off control is apples-to-apples.
@@ -120,22 +125,30 @@ def _run(phase: str, out: pathlib.Path, args) -> None:
     if phase == "warm":
         n = len(Bank(bank_dir).load()) if bank_dir.exists() else 0
         if n == 0:
-            sys.exit(f"warm needs a populated bank; {bank_dir} has {n} entries (run cold first)")
+            sys.exit(
+                f"warm needs a populated bank; {bank_dir} has {n} entries (run cold first)"
+            )
         print(f"warm: retrieving against bank with {n} experiences")
     else:
         # cold: no empty-start requirement. freeze_retrieval (set below) makes it
         # an honest first-exposure baseline regardless of bank contents, so it
         # safely appends to a reused bank that prior runs populated.
         n = len(Bank(bank_dir).load()) if bank_dir.exists() else 0
-        print(f"cold: appending to bank with {n} existing experiences (frozen retrieval)")
+        print(
+            f"cold: appending to bank with {n} existing experiences (frozen retrieval)"
+        )
 
     benchmark.RESULTS_DIR = results_dir
     print(f"=== {phase.upper()} === bank={bank_dir} results={results_dir}")
     benchmark.run_benchmark(
-        args.model, args.url,
-        filter_type=args.tasks, tasks_dir=pathlib.Path(args.tasks_dir),
-        timeout=args.timeout, concurrency=args.concurrency,
-        max_iterations=args.max_iterations, max_depth=args.max_depth,
+        args.model,
+        args.url,
+        filter_type=args.tasks,
+        tasks_dir=pathlib.Path(args.tasks_dir),
+        timeout=args.timeout,
+        concurrency=args.concurrency,
+        max_iterations=args.max_iterations,
+        max_depth=args.max_depth,
         max_tasks=(args.max_tasks or None),
         subcall_context_limit=(args.subcall_context_limit or None),
         memory_bank=str(bank_dir),
@@ -167,7 +180,9 @@ def _load_results(results_dir: pathlib.Path, model: str) -> list:
 
 def _summary(results: list) -> dict:
     s = benchmark.summarize_accuracy(results)
-    s["avg_seconds"] = round(sum(r.get("seconds", 0) for r in results) / max(1, len(results)), 1)
+    s["avg_seconds"] = round(
+        sum(r.get("seconds", 0) for r in results) / max(1, len(results)), 1
+    )
     s["total_seconds"] = round(sum(r.get("seconds", 0) for r in results), 1)
     return s
 
@@ -180,13 +195,24 @@ def _compare(out: pathlib.Path, args) -> None:
     wmap = {r["task_id"]: r for r in warm}
     shared = sorted(set(cmap) & set(wmap))
 
-    flipped_up = [t for t in shared if cmap[t].get("correct") is False and wmap[t].get("correct") is True]
-    flipped_dn = [t for t in shared if cmap[t].get("correct") is True and wmap[t].get("correct") is False]
+    flipped_up = [
+        t
+        for t in shared
+        if cmap[t].get("correct") is False and wmap[t].get("correct") is True
+    ]
+    flipped_dn = [
+        t
+        for t in shared
+        if cmap[t].get("correct") is True and wmap[t].get("correct") is False
+    ]
 
     report = {
         "model": args.model,
-        "n_cold": len(cold), "n_warm": len(warm), "n_shared": len(shared),
-        "cold": cs, "warm": ws,
+        "n_cold": len(cold),
+        "n_warm": len(warm),
+        "n_shared": len(shared),
+        "cold": cs,
+        "warm": ws,
         "accuracy_delta_pct": round(ws["accuracy_pct"] - cs["accuracy_pct"], 1),
         "avg_seconds_delta": round(ws["avg_seconds"] - cs["avg_seconds"], 1),
         "flipped_wrong_to_correct": flipped_up,
@@ -210,13 +236,23 @@ def _compare(out: pathlib.Path, args) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("phase", choices=["off", "cold", "warm", "compare"])
-    ap.add_argument("--out", required=True, help="run dir (holds cold/, warm/, compare.json for THIS run)")
-    ap.add_argument("--bank-dir", default=None,
-                    help="persistent bank location reused across runs (default: "
-                         "runs/banks/default). Pass a distinct path per memory-system "
-                         "config to keep 'bank versions' separate for A/B comparison.")
-    ap.add_argument("--tasks-dir", default=None,
-                    help="directory of benchmark task JSON files; required for off, cold and warm")
+    ap.add_argument(
+        "--out",
+        required=True,
+        help="run dir (holds cold/, warm/, compare.json for THIS run)",
+    )
+    ap.add_argument(
+        "--bank-dir",
+        default=None,
+        help="persistent bank location reused across runs (default: "
+        "runs/banks/default). Pass a distinct path per memory-system "
+        "config to keep 'bank versions' separate for A/B comparison.",
+    )
+    ap.add_argument(
+        "--tasks-dir",
+        default=None,
+        help="directory of benchmark task JSON files; required for off, cold and warm",
+    )
     for k, v in DEFAULTS.items():
         ap.add_argument(f"--{k.replace('_', '-')}", default=v, type=type(v))
     # Bool flag kept out of DEFAULTS (argparse type=bool is broken). ADR-0011:

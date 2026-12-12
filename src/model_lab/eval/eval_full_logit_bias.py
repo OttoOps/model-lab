@@ -12,6 +12,7 @@ Usage:
 Resume after interruption:
     Same command - it reads the saved results and picks up where it left off.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,9 +48,13 @@ def main():
     model_results = RESULTS_DIR / f"{MODEL.replace('/', '_')}.json"
     model_dir = RESULTS_DIR / MODEL.replace("/", "_")
 
-    print(f"Full eval: all eval_tasks/ with logit_bias {args.bias} on token {TOOL_CALL_TOKEN_ID}")
+    print(
+        f"Full eval: all eval_tasks/ with logit_bias {args.bias} on token {TOOL_CALL_TOKEN_ID}"
+    )
     print(f"model: {MODEL}, concurrency: {args.concurrency}")
-    print(f"max_depth: {args.max_depth}, max_iterations: {args.max_iterations}, timeout: {args.timeout}s")
+    print(
+        f"max_depth: {args.max_depth}, max_iterations: {args.max_iterations}, timeout: {args.timeout}s"
+    )
     print(f"results -> {slug_results}\n")
 
     # --- Resume support: copy bias-slug results to the model-name path so
@@ -66,6 +71,7 @@ def main():
             shutil.copytree(str(raw_src), str(raw_dst), dirs_exist_ok=True)
 
     from prehend import RLM
+
     _orig_init = RLM.__init__
 
     def _patched_init(self, *a, **kw):
@@ -108,7 +114,9 @@ def main():
         for logf in raw_dir.glob("*.jsonl"):
             for line in open(logf):
                 rec = json.loads(line)
-                if rec.get("type") == "iteration" and "<|tool_call>" in (rec.get("response") or ""):
+                if rec.get("type") == "iteration" and "<|tool_call>" in (
+                    rec.get("response") or ""
+                ):
                     tool_call_tasks.append(logf.stem)
                     break
     if tool_call_tasks:

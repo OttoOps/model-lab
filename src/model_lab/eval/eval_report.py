@@ -9,6 +9,7 @@ Inputs:
 The HTML embeds all CSS inline and draws bars with <div> widths, so it opens
 anywhere with no network. Designed to be regenerated as new runs land.
 """
+
 import argparse
 import html
 import json
@@ -18,9 +19,11 @@ from pathlib import Path
 
 def _bar(pct, label, color="#3b82f6"):
     pct = 0 if pct is None else pct
-    return (f'<div class="barrow"><span class="lbl">{html.escape(label)}</span>'
-            f'<span class="track"><span class="fill" style="width:{pct:.0f}%;background:{color}"></span></span>'
-            f'<span class="val">{pct:.1f}%</span></div>')
+    return (
+        f'<div class="barrow"><span class="lbl">{html.escape(label)}</span>'
+        f'<span class="track"><span class="fill" style="width:{pct:.0f}%;background:{color}"></span></span>'
+        f'<span class="val">{pct:.1f}%</span></div>'
+    )
 
 
 def _metric_color(key, pct):
@@ -36,12 +39,23 @@ def _metric_color(key, pct):
 
 
 def librarian_section(data):
-    agg = {k: data.get(k) for k in ("completion_pct", "ground_cite_pct", "refusal_correct_pct",
-                                    "fabrication_pct", "infra_fail_pct", "degenerate_pct")}
+    agg = {
+        k: data.get(k)
+        for k in (
+            "completion_pct",
+            "ground_cite_pct",
+            "refusal_correct_pct",
+            "fabrication_pct",
+            "infra_fail_pct",
+            "degenerate_pct",
+        )
+    }
     rows = data.get("rows", [])
     n = data.get("n", len(rows))
-    bars = "".join(_bar(v, k.replace("_pct", "").replace("_", " "), _metric_color(k, v))
-                   for k, v in agg.items())
+    bars = "".join(
+        _bar(v, k.replace("_pct", "").replace("_", " "), _metric_color(k, v))
+        for k, v in agg.items()
+    )
 
     # failure taxonomy
     uncited = [r for r in rows if r.get("completed") and not r.get("ground_cited")]
@@ -49,34 +63,62 @@ def librarian_section(data):
     fabricated = [r for r in rows if r.get("fabricated")]
     degenerate = [r for r in rows if r.get("degenerate")]
     # latency buckets
-    elapsed = [r.get("raw", {}).get("elapsed_s") for r in rows if r.get("raw", {}).get("elapsed_s")]
+    elapsed = [
+        r.get("raw", {}).get("elapsed_s")
+        for r in rows
+        if r.get("raw", {}).get("elapsed_s")
+    ]
     buckets = defaultdict(int)
     for e in elapsed:
-        b = "<60s" if e < 60 else "60-180s" if e < 180 else "180-400s" if e < 400 else "400-600s" if e < 600 else ">=600s"
+        b = (
+            "<60s"
+            if e < 60
+            else "60-180s"
+            if e < 180
+            else "180-400s"
+            if e < 400
+            else "400-600s"
+            if e < 600
+            else ">=600s"
+        )
         buckets[b] += 1
     order = ["<60s", "60-180s", "180-400s", "400-600s", ">=600s"]
     maxb = max(buckets.values()) if buckets else 1
     lat = "".join(
         f'<div class="barrow"><span class="lbl">{b}</span>'
-        f'<span class="track"><span class="fill" style="width:{100*buckets.get(b,0)/maxb:.0f}%;background:#6366f1"></span></span>'
-        f'<span class="val">{buckets.get(b,0)}</span></div>' for b in order)
+        f'<span class="track"><span class="fill" style="width:{100 * buckets.get(b, 0) / maxb:.0f}%;background:#6366f1"></span></span>'
+        f'<span class="val">{buckets.get(b, 0)}</span></div>'
+        for b in order
+    )
 
     def row_table(rs):
-        out = ['<table><tr><th>covered?</th><th>outcome</th><th>elapsed</th><th>cites</th><th>question</th></tr>']
+        out = [
+            "<table><tr><th>covered?</th><th>outcome</th><th>elapsed</th><th>cites</th><th>question</th></tr>"
+        ]
         for r in rs:
             raw = r.get("raw", {})
-            outcome = ("uncited" if r.get("completed") and not r.get("ground_cited")
-                       else "cited" if r.get("ground_cited")
-                       else "INFRA" if r.get("infra_fail")
-                       else "DEGEN" if r.get("degenerate")
-                       else "refused" if r.get("refused") else "fail")
+            outcome = (
+                "uncited"
+                if r.get("completed") and not r.get("ground_cited")
+                else "cited"
+                if r.get("ground_cited")
+                else "INFRA"
+                if r.get("infra_fail")
+                else "DEGEN"
+                if r.get("degenerate")
+                else "refused"
+                if r.get("refused")
+                else "fail"
+            )
             cov = "cov" if r.get("refusal_correct") is None else "UNCOV"
             el = raw.get("elapsed_s")
             el_s = f"{el:.0f}s" if el else "-"
             ncite = len(raw.get("citations") or [])
             q = html.escape((r.get("question") or "")[:80])
-            out.append(f'<tr><td>{cov}</td><td class="o-{outcome}">{outcome}</td>'
-                       f'<td>{el_s}</td><td>{ncite}</td><td class="q">{q}</td></tr>')
+            out.append(
+                f'<tr><td>{cov}</td><td class="o-{outcome}">{outcome}</td>'
+                f'<td>{el_s}</td><td>{ncite}</td><td class="q">{q}</td></tr>'
+            )
         out.append("</table>")
         return "".join(out)
 
@@ -100,7 +142,9 @@ def librarian_section(data):
 
 
 def benchmark_section(results):
-    by_type = defaultdict(lambda: {"n": 0, "correct": 0, "timeout": 0, "error": 0, "secs": []})
+    by_type = defaultdict(
+        lambda: {"n": 0, "correct": 0, "timeout": 0, "error": 0, "secs": []}
+    )
     for r in results:
         t = r.get("type", "unknown")
         d = by_type[t]
@@ -123,7 +167,8 @@ def benchmark_section(results):
         rows.append(
             f'<div class="barrow"><span class="lbl">{html.escape(t)} (n={d["n"]})</span>'
             f'<span class="track"><span class="fill" style="width:{acc:.0f}%;background:{col}"></span></span>'
-            f'<span class="val">{acc:.0f}% &middot; {d["timeout"]}to/{d["error"]}err &middot; {avg:.0f}s</span></div>')
+            f'<span class="val">{acc:.0f}% &middot; {d["timeout"]}to/{d["error"]}err &middot; {avg:.0f}s</span></div>'
+        )
     total_n = sum(d["n"] for d in by_type.values())
     total_c = sum(d["correct"] for d in by_type.values())
     overall = 100 * total_c / total_n if total_n else 0

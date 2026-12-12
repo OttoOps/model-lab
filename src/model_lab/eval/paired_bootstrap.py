@@ -17,6 +17,7 @@ Usage:
 Prints, per metric: mean(A), mean(B), A-B, and the 95% percentile CI of A-B. A CI that
 straddles 0 means the set cannot distinguish the arms - say so, do not round toward a story.
 """
+
 import argparse
 import json
 import random
@@ -41,7 +42,9 @@ def per_ask_rates(artifact: dict, asks: list) -> dict:
     """{metric: {ask_index: rate}}. Reps averaged within an ask; uncovered asks excluded."""
     rows = artifact["rows"]
     reps = len(rows) // len(asks)
-    assert reps * len(asks) == len(rows), f"{len(rows)} rows not divisible by {len(asks)} asks"
+    assert reps * len(asks) == len(rows), (
+        f"{len(rows)} rows not divisible by {len(asks)} asks"
+    )
 
     out: dict = {"gold_recall": {}, "gold_exact": {}, "answer_match": {}}
     for ai, ask in enumerate(asks):
@@ -66,7 +69,9 @@ def per_ask_rates(artifact: dict, asks: list) -> dict:
     return out
 
 
-def bootstrap_diff(a: dict, b: dict, resamples: int, seed: int, clusters: dict | None = None) -> dict:
+def bootstrap_diff(
+    a: dict, b: dict, resamples: int, seed: int, clusters: dict | None = None
+) -> dict:
     """95% percentile CI of mean(A) - mean(B), resampling CLUSTERS with replacement.
 
     A cluster is the independent unit: one fact in v2 (its verbatim and paraphrase asks move
@@ -111,25 +116,38 @@ def main() -> None:
     ap.add_argument("--label-b", default="B")
     ap.add_argument("--resamples", type=int, default=10000)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--style", choices=("verbatim", "paraphrase"),
-                    help="score only asks phrased this way. v2 asks each fact BOTH ways; running "
-                         "the two subsets separately is what tests whether a retriever is winning "
-                         "on genuine relevance or on vocabulary overlap with the source doc.")
+    ap.add_argument(
+        "--style",
+        choices=("verbatim", "paraphrase"),
+        help="score only asks phrased this way. v2 asks each fact BOTH ways; running "
+        "the two subsets separately is what tests whether a retriever is winning "
+        "on genuine relevance or on vocabulary overlap with the source doc.",
+    )
     args = ap.parse_args()
 
     asks = json.loads(open(args.asks).read())
     ra = per_ask_rates(json.loads(open(args.a).read()), asks)
     rb = per_ask_rates(json.loads(open(args.b).read()), asks)
 
-    keep = {i for i, a in enumerate(asks)
-            if not args.style or a.get("style", "verbatim") == args.style}
+    keep = {
+        i
+        for i, a in enumerate(asks)
+        if not args.style or a.get("style", "verbatim") == args.style
+    }
     clusters = {i: cluster_key(a, i) for i, a in enumerate(asks)}
 
-    out = {"a": args.label_a, "b": args.label_b, "style": args.style or "all", "metrics": {}}
+    out = {
+        "a": args.label_a,
+        "b": args.label_b,
+        "style": args.style or "all",
+        "metrics": {},
+    }
     for metric in ("gold_recall", "gold_exact", "answer_match"):
         fa = {i: v for i, v in ra[metric].items() if i in keep}
         fb = {i: v for i, v in rb[metric].items() if i in keep}
-        out["metrics"][metric] = bootstrap_diff(fa, fb, args.resamples, args.seed, clusters)
+        out["metrics"][metric] = bootstrap_diff(
+            fa, fb, args.resamples, args.seed, clusters
+        )
     print(json.dumps(out, indent=2))
 
 

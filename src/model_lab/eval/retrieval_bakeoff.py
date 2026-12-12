@@ -26,6 +26,7 @@ at /tmp/bge_corpus_cache.npz.
 
 Usage: python -m model_lab.eval.retrieval_bakeoff --asks ASKS.json
 """
+
 import argparse
 import json
 import urllib.parse
@@ -39,7 +40,7 @@ LIBRARIAN = "http://127.0.0.1:8800"
 EMBED = "http://127.0.0.1:8084/v1/embeddings"
 CACHE = Path("/tmp/bge_corpus_cache.npz")
 DEPTHS = (1, 8, 19)
-RRF_K = 60          # stock; deliberately not tuned against this eval set
+RRF_K = 60  # stock; deliberately not tuned against this eval set
 
 
 def dedupe(seq):
@@ -86,7 +87,9 @@ def main() -> None:
     args = ap.parse_args()
 
     if not CACHE.exists():
-        raise SystemExit(f"{CACHE} missing - build the bge-m3 corpus embedding cache first")
+        raise SystemExit(
+            f"{CACHE} missing - build the bge-m3 corpus embedding cache first"
+        )
     z = np.load(CACHE, allow_pickle=True)
     mat, owners = z["mat"], z["owners"]
 
@@ -95,18 +98,24 @@ def main() -> None:
         bm = list(ex.map(lambda a: bm25_rank(a["question"]), asks))
         dn = list(ex.map(lambda a: dense_rank(a["question"], mat, owners), asks))
 
-    print(f"{'style':>11} {'retriever':>11}  " + "  ".join(f"recall@{k}" for k in DEPTHS))
+    print(
+        f"{'style':>11} {'retriever':>11}  " + "  ".join(f"recall@{k}" for k in DEPTHS)
+    )
     for style in ("verbatim", "paraphrase"):
         idx = [i for i, a in enumerate(asks) if a.get("style", "verbatim") == style]
         if not idx:
             continue
-        arms = (("BM25", lambda i: bm[i]),
-                ("dense", lambda i: dn[i]),
-                ("HYBRID rrf", lambda i: rrf([bm[i], dn[i]])))
+        arms = (
+            ("BM25", lambda i: bm[i]),
+            ("dense", lambda i: dn[i]),
+            ("HYBRID rrf", lambda i: rrf([bm[i], dn[i]])),
+        )
         for name, rank_of in arms:
             cells = []
             for k in DEPTHS:
-                hit = sum(1 for i in idx if set(asks[i]["gold_ids"]) <= set(rank_of(i)[:k]))
+                hit = sum(
+                    1 for i in idx if set(asks[i]["gold_ids"]) <= set(rank_of(i)[:k])
+                )
                 cells.append(f"{100 * hit / len(idx):8.1f}%")
             print(f"{style:>11} {name:>11}  " + "  ".join(cells))
 

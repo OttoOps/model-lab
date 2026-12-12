@@ -10,6 +10,7 @@ and a separate results slug.
 Usage:
     PYTHONPATH=. .venv/bin/python -m model_lab.eval.eval_logit_bias_smoke [--bias -10]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -70,6 +71,7 @@ def main():
 
     # Monkey-patch RLM to inject logit_bias AND override the results slug
     from prehend import RLM
+
     _orig_init = RLM.__init__
 
     def _patched_init(self, *a, **kw):
@@ -84,6 +86,7 @@ def main():
     # we need the server to see the real model name. Patch run_benchmark so the
     # slug is different from what's sent to the server.
     import model_lab.rlm.benchmark as bm
+
     _orig_run = bm.run_benchmark
 
     def _patched_run(model_name, base_url, **kw):
@@ -115,6 +118,7 @@ def main():
         target_raw.parent.mkdir(parents=True, exist_ok=True)
         if target_raw.exists():
             import shutil
+
             shutil.rmtree(target_raw)
         orig_raw.rename(target_raw)
         # Clean up empty parent
@@ -129,7 +133,9 @@ def main():
         for logf in target_raw.glob("*.jsonl"):
             for line in open(logf):
                 rec = json.loads(line)
-                if rec.get("type") == "iteration" and "<|tool_call>" in (rec.get("response") or ""):
+                if rec.get("type") == "iteration" and "<|tool_call>" in (
+                    rec.get("response") or ""
+                ):
                     tool_call_tasks.append(logf.stem)
                     break
     if tool_call_tasks:
