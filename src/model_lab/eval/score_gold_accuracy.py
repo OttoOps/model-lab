@@ -29,14 +29,28 @@ would score as wrong.
 Rows are emitted by run_eval in (ask, rep) order, so ask index = row_index // reps. That is
 asserted against the stored 60-char question prefix rather than trusted.
 """
+
 import argparse
 import json
 import re
 
 _NUMWORDS = {
-    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
-    "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
-    "eleven": "11", "twelve": "12", "thirty": "30", "sixty": "60", "ninety": "90",
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+    "eleven": "11",
+    "twelve": "12",
+    "thirty": "30",
+    "sixty": "60",
+    "ninety": "90",
 }
 # A salient token is a number (12, 16.41, 0450), or a code with a digit (1-800-555-0100,
 # G0137). Bare words are not salient: "services"/"days" carry no discriminating information.
@@ -99,7 +113,9 @@ def base_doc(citation: str) -> str:
 def rescore(artifact: dict, asks: list) -> dict:
     rows = artifact["rows"]
     reps = len(rows) // len(asks)
-    assert reps * len(asks) == len(rows), f"{len(rows)} rows not divisible by {len(asks)} asks"
+    assert reps * len(asks) == len(rows), (
+        f"{len(rows)} rows not divisible by {len(asks)} asks"
+    )
 
     recall = exact = no_cite = cov = 0
     precisions = []
@@ -111,7 +127,8 @@ def rescore(artifact: dict, asks: list) -> dict:
         ask = asks[i // reps]
         # trust nothing: run_eval stores question[:60]
         assert ask["question"].startswith(row["question"][:40]), (
-            f"row {i} question mismatch: {row['question']!r} vs {ask['question'][:60]!r}")
+            f"row {i} question mismatch: {row['question']!r} vs {ask['question'][:60]!r}"
+        )
         raw = row.get("raw") or {}
         if raw.get("elapsed_s"):
             elapsed.append(raw["elapsed_s"])
@@ -136,26 +153,38 @@ def rescore(artifact: dict, asks: list) -> dict:
         else:
             match_no += 1
         if not hit or m is False:
-            misses.append({
-                "ask": i // reps, "rep": i % reps,
-                "gold": sorted(gold), "cited": sorted(cited),
-                "expected": ask["expected_answer"],
-                "answer": (raw.get("answer") or "")[:160],
-                "gold_recall": hit, "answer_match": m,
-            })
+            misses.append(
+                {
+                    "ask": i // reps,
+                    "rep": i % reps,
+                    "gold": sorted(gold),
+                    "cited": sorted(cited),
+                    "expected": ask["expected_answer"],
+                    "answer": (raw.get("answer") or "")[:160],
+                    "gold_recall": hit,
+                    "answer_match": m,
+                }
+            )
 
     import statistics as st
+
     lat = {}
     if elapsed:
         e = sorted(elapsed)
-        lat = {"median_s": round(st.median(e), 1), "mean_s": round(st.mean(e), 1),
-               "p90_s": round(e[int(0.9 * len(e))], 1), "max_s": round(max(e), 1),
-               "n_timed": len(e)}
+        lat = {
+            "median_s": round(st.median(e), 1),
+            "mean_s": round(st.mean(e), 1),
+            "p90_s": round(e[int(0.9 * len(e))], 1),
+            "max_s": round(max(e), 1),
+            "n_timed": len(e),
+        }
 
     scorable = match_yes + match_no
     pct = lambda k, d: round(100 * k / d, 1) if d else None
     return {
-        "n_rows": len(rows), "reps": reps, "covered_rows": cov,
+        "n_rows": len(rows),
+        "reps": reps,
+        "covered_rows": cov,
         "gold_recall_pct": pct(recall, cov),
         "gold_exact_pct": pct(exact, cov),
         "citation_precision": round(st.mean(precisions), 3) if precisions else None,
@@ -180,7 +209,7 @@ def main() -> None:
     out = rescore(json.loads(open(args.artifact).read()), asks)
     misses = out.pop("misses")
     print(json.dumps(out, indent=2))
-    for m in misses[:args.show_misses]:
+    for m in misses[: args.show_misses]:
         print(json.dumps(m, indent=1))
 
 

@@ -6,6 +6,7 @@ candidate vs the v0.4 reference on icd10xl_niah, spec 2026-07-01 §8).
         benchmarks/v04-late__icd10xl_niah__baseline.json \
         benchmarks/v05-<tag>__icd10xl_niah__baseline.json
 """
+
 import argparse
 import json
 from math import comb
@@ -21,8 +22,11 @@ def _infra(r):
 
 
 def gc_map(path):
-    return {r["task_id"]: (r.get("outcome") == "grounded_correct")
-            for r in json.load(open(path)) if not _infra(r)}
+    return {
+        r["task_id"]: (r.get("outcome") == "grounded_correct")
+        for r in json.load(open(path))
+        if not _infra(r)
+    }
 
 
 def mcnemar(a_path, b_path):
@@ -32,9 +36,18 @@ def mcnemar(a_path, b_path):
     b_only = sum(1 for k in shared if gb[k] and not ga[k])
     n = a_only + b_only
     # exact two-sided binomial(n, 0.5) tail on the discordant pairs
-    p = min(1.0, 2 * sum(comb(n, k) for k in range(0, min(a_only, b_only) + 1)) / 2 ** n) if n else 1.0
-    return {"a_only": a_only, "b_only": b_only, "n_discordant": n,
-            "n_paired": len(shared), "p_two_sided": round(p, 5)}
+    p = (
+        min(1.0, 2 * sum(comb(n, k) for k in range(0, min(a_only, b_only) + 1)) / 2**n)
+        if n
+        else 1.0
+    )
+    return {
+        "a_only": a_only,
+        "b_only": b_only,
+        "n_discordant": n,
+        "n_paired": len(shared),
+        "p_two_sided": round(p, 5),
+    }
 
 
 if __name__ == "__main__":

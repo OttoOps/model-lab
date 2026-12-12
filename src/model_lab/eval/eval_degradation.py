@@ -21,6 +21,7 @@ regressing syntax_valid_pct / (stutter|repetition)_pct beyond tolerance vs v13.
     python -m model_lab.eval.eval_degradation --raw benchmarks/<slug>/raw
     python -m model_lab.eval.eval_degradation --raw benchmarks/<slug>/raw --json out.json
 """
+
 import argparse
 import ast
 import glob
@@ -36,8 +37,9 @@ def has_stutter(text: str) -> bool:
     return _STUTTER.search(text) is not None
 
 
-def has_repetition(text: str, min_line_run: int = 4, min_ngram_repeat: int = 4,
-                   max_period: int = 8) -> bool:
+def has_repetition(
+    text: str, min_line_run: int = 4, min_ngram_repeat: int = 4, max_period: int = 8
+) -> bool:
     """General repetition-degeneration detector (broader than the `()` stutter).
 
     Fires on either:
@@ -67,10 +69,10 @@ def has_repetition(text: str, min_line_run: int = 4, min_ngram_repeat: int = 4,
         for p in range(2, max_period + 1):
             if i + p * min_ngram_repeat > n:
                 break  # not enough tokens left for min repeats at this period
-            block = toks[i:i + p]
+            block = toks[i : i + p]
             reps = 1
             j = i + p
-            while j + p <= n and toks[j:j + p] == block:
+            while j + p <= n and toks[j : j + p] == block:
                 reps += 1
                 j += p
             if reps >= min_ngram_repeat:
@@ -161,13 +163,22 @@ def score_dir(raw_dir: str) -> dict:
     """Aggregate degradation scorecard over all *.jsonl trajectories in a dir."""
     files = sorted(glob.glob(os.path.join(raw_dir, "*.jsonl")))
     per_file = [score_trajectory(f) for f in files]
-    agg = {k: sum(r[k] for r in per_file) for k in
-           ("code_blocks", "syntax_valid", "responses", "stutter_responses",
-            "repetition_responses")}
+    agg = {
+        k: sum(r[k] for r in per_file)
+        for k in (
+            "code_blocks",
+            "syntax_valid",
+            "responses",
+            "stutter_responses",
+            "repetition_responses",
+        )
+    }
     # task-level: a trajectory is "degraded" if it has any invalid block, stutter, or repetition
     degraded_tasks = sum(
-        1 for r in per_file
-        if (r["code_blocks"] - r["syntax_valid"]) or r["stutter_responses"]
+        1
+        for r in per_file
+        if (r["code_blocks"] - r["syntax_valid"])
+        or r["stutter_responses"]
         or r["repetition_responses"]
     )
     return {
@@ -194,8 +205,10 @@ def main() -> None:
         os.makedirs(os.path.dirname(args.json) or ".", exist_ok=True)
         json.dump(card, open(args.json, "w"), indent=2)
     if not args.quiet:
-        print(f"{card['raw_dir']}  ({card['n_trajectories']} trajectories, "
-              f"{card['code_blocks']} code blocks)")
+        print(
+            f"{card['raw_dir']}  ({card['n_trajectories']} trajectories, "
+            f"{card['code_blocks']} code blocks)"
+        )
         print(f"  syntax_valid : {card['syntax_valid_pct']:5.1f}%")
         print(f"  stutter      : {card['stutter_pct']:5.1f}%  (of responses)")
         print(f"  repetition   : {card['repetition_pct']:5.1f}%  (of responses)")

@@ -146,29 +146,34 @@ def main():
         stats = scan_trajectory(path)
         resp, exp = correctness.get(tid, ("", ""))
         bucket = classify(stats, resp, exp)
-        rows.append({
-            "task_id": tid,
-            "file": path.name,
-            "iterations": stats["iterations"],
-            "subcalls": stats["subcall_calls"],
-            "drift_hits": stats["drift_hits"],
-            "classification": bucket,
-        })
+        rows.append(
+            {
+                "task_id": tid,
+                "file": path.name,
+                "iterations": stats["iterations"],
+                "subcalls": stats["subcall_calls"],
+                "drift_hits": stats["drift_hits"],
+                "classification": bucket,
+            }
+        )
 
     # Table
     print(f"{'task_id':22s} {'iters':>5s} {'subq':>5s} {'drift':>5s}  classification")
     print("-" * 70)
     from collections import Counter
+
     buckets = Counter()
     for r in sorted(rows, key=lambda x: (x["classification"], x["task_id"])):
         buckets[r["classification"]] += 1
-        print(f"{r['task_id']:22s} {r['iterations']:5d} {r['subcalls']:5d} "
-              f"{r['drift_hits']:5d}  {r['classification']}")
+        print(
+            f"{r['task_id']:22s} {r['iterations']:5d} {r['subcalls']:5d} "
+            f"{r['drift_hits']:5d}  {r['classification']}"
+        )
 
     print("\n=== Summary ===")
     total = len(rows)
     for b, c in sorted(buckets.items()):
-        print(f"  {b:22s} {c:3d}  ({100*c/total:.0f}%)")
+        print(f"  {b:22s} {c:3d}  ({100 * c / total:.0f}%)")
     drifted = sum(1 for r in rows if r["drift_hits"] > 0)
     print(f"\n  {drifted}/{total} trajectories show sub-call drift")
 

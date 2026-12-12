@@ -4,6 +4,7 @@ The student trains on the prehend REPL dialect. Any native tool-call or template
 marker leaking from the teacher is the 19B `<|tool_call>` poison; a file with no
 ```repl fence at all means the teacher ignored the dialect entirely.
 """
+
 from __future__ import annotations
 
 import sys

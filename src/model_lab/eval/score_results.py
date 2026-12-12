@@ -21,9 +21,14 @@ RESULTS_PATH = Path("trajectories/results/run_results.json")
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dry-run", action="store_true", help="Report without writing back")
-    ap.add_argument("--no-judge", action="store_true",
-                    help="Skip the 26B judge pass; realism graded by deterministic normalize only")
+    ap.add_argument(
+        "--dry-run", action="store_true", help="Report without writing back"
+    )
+    ap.add_argument(
+        "--no-judge",
+        action="store_true",
+        help="Skip the 26B judge pass; realism graded by deterministic normalize only",
+    )
     args = ap.parse_args()
 
     if not RESULTS_PATH.exists():
@@ -42,6 +47,7 @@ def main() -> None:
     judge_fn = None
     if not args.no_judge and any(t.startswith("realism_") for t in by_id):
         from model_lab.rlm.judge_client import make_judge_fn
+
         print("Loading 26B judge for realism (cold load ~150s)...")
         judge_fn = make_judge_fn()
 
@@ -50,7 +56,9 @@ def main() -> None:
     for tid in sorted(by_id):
         r = by_id[tid]
         resp = r.get("rlm_response") or r.get("error") or ""
-        r["correct"] = grade_answer(tid, r.get("query", ""), r.get("expected_answer"), resp, judge_fn=judge_fn)
+        r["correct"] = grade_answer(
+            tid, r.get("query", ""), r.get("expected_answer"), resp, judge_fn=judge_fn
+        )
         graded.append(r)
         typ = tid.rsplit("_", 1)[0] if "_" in tid else tid
         buckets[(typ, r["correct"])] += 1
@@ -62,7 +70,10 @@ def main() -> None:
         wrong = buckets[(typ, False)]
         none = buckets[(typ, None)]
         total = ok + wrong + none
-        print(f"  {typ:12s} {ok}/{total} correct" + (f"  ({none} ungraded)" if none else ""))
+        print(
+            f"  {typ:12s} {ok}/{total} correct"
+            + (f"  ({none} ungraded)" if none else "")
+        )
     total_ok = sum(v for (_, c), v in buckets.items() if c is True)
     print(f"TOTAL verified-correct: {total_ok}/{len(graded)}")
 

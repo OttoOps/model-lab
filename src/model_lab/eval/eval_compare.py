@@ -10,6 +10,7 @@ Inputs (all optional; sections render only when both sides are present):
   --before-benchmark / --after-benchmark    benchmark.py results JSON (task list)
   --out --title --note
 """
+
 import argparse
 import html
 import json
@@ -36,7 +37,13 @@ def _delta_html(before, after, direction):
         return '<span class="delta flat">n/a</span>'
     d = _pct(after) - _pct(before)
     good = (d > 0) if direction == "up" else (d < 0)
-    cls = "up" if good and abs(d) >= 0.05 else "down" if (not good) and abs(d) >= 0.05 else "flat"
+    cls = (
+        "up"
+        if good and abs(d) >= 0.05
+        else "down"
+        if (not good) and abs(d) >= 0.05
+        else "flat"
+    )
     sign = "+" if d >= 0 else ""
     return f'<span class="delta {cls}">{sign}{d:.1f}</span>'
 
@@ -50,13 +57,14 @@ def _twobar(label, before, after, direction):
         f'<span class="arrow">&rarr;</span>'
         f'<span class="track"><span class="fill new" style="width:{a:.0f}%"></span></span>'
         f'<span class="val">{a:.1f}</span>'
-        f'{_delta_html(before, after, direction)}</div>'
+        f"{_delta_html(before, after, direction)}</div>"
     )
 
 
 def _latencies(data):
     return sorted(
-        e for r in data.get("rows", [])
+        e
+        for r in data.get("rows", [])
         if (e := (r.get("raw", {}) or {}).get("elapsed_s")) is not None
     )
 
@@ -77,11 +85,30 @@ def _lat_table(before, after):
 
     rows = [
         ("count", str(len(lb)), str(len(la)), ""),
-        ("median", stat(lb, lambda x: _pctile(x, 0.5)), stat(la, lambda x: _pctile(x, 0.5)), "down"),
-        ("p90", stat(lb, lambda x: _pctile(x, 0.9)), stat(la, lambda x: _pctile(x, 0.9)), "down"),
-        ("max", stat(lb, lambda x: x[-1] if x else None), stat(la, lambda x: x[-1] if x else None), "down"),
-        ("mean", stat(lb, lambda x: sum(x) / len(x) if x else None),
-                 stat(la, lambda x: sum(x) / len(x) if x else None), "down"),
+        (
+            "median",
+            stat(lb, lambda x: _pctile(x, 0.5)),
+            stat(la, lambda x: _pctile(x, 0.5)),
+            "down",
+        ),
+        (
+            "p90",
+            stat(lb, lambda x: _pctile(x, 0.9)),
+            stat(la, lambda x: _pctile(x, 0.9)),
+            "down",
+        ),
+        (
+            "max",
+            stat(lb, lambda x: x[-1] if x else None),
+            stat(la, lambda x: x[-1] if x else None),
+            "down",
+        ),
+        (
+            "mean",
+            stat(lb, lambda x: sum(x) / len(x) if x else None),
+            stat(la, lambda x: sum(x) / len(x) if x else None),
+            "down",
+        ),
     ]
     body = "".join(
         f"<tr><td>{k}</td><td>{b}</td><td>{a}</td><td>{note}</td></tr>"
@@ -125,11 +152,16 @@ def benchmark_section(before, after):
     suites = sorted(set(db) | set(da))
     rows = []
     for s in suites:
-        b, a = db.get(s, {"n": 0, "correct": 0, "timeout": 0}), da.get(s, {"n": 0, "correct": 0, "timeout": 0})
+        b, a = (
+            db.get(s, {"n": 0, "correct": 0, "timeout": 0}),
+            da.get(s, {"n": 0, "correct": 0, "timeout": 0}),
+        )
         accb = 100 * b["correct"] / b["n"] if b["n"] else None
         acca = 100 * a["correct"] / a["n"] if a["n"] else None
-        rows.append(_twobar(f"{s}", accb, acca, "up")
-                    + f'<div class="subnote">timeouts {b["timeout"]} &rarr; {a["timeout"]}</div>')
+        rows.append(
+            _twobar(f"{s}", accb, acca, "up")
+            + f'<div class="subnote">timeouts {b["timeout"]} &rarr; {a["timeout"]}</div>'
+        )
     tb = sum(d["correct"] for d in db.values()), sum(d["n"] for d in db.values())
     ta = sum(d["correct"] for d in da.values()), sum(d["n"] for d in da.values())
     ob = 100 * tb[0] / tb[1] if tb[1] else 0
@@ -185,8 +217,10 @@ def main():
     bb, ab = _load(args.before_benchmark), _load(args.after_benchmark)
     if bb is not None and ab is not None:
         parts.append(benchmark_section(bb, ab))
-    doc = (f"<!doctype html><meta charset=utf-8><title>{html.escape(args.title)}</title>"
-           f"<style>{CSS}</style>{''.join(parts)}")
+    doc = (
+        f"<!doctype html><meta charset=utf-8><title>{html.escape(args.title)}</title>"
+        f"<style>{CSS}</style>{''.join(parts)}"
+    )
     Path(args.out).write_text(doc)
     print(f"wrote {args.out} ({len(doc)} bytes)")
 
