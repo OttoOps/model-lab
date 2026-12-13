@@ -18,8 +18,9 @@ import subprocess
 import sys
 from unittest.mock import MagicMock, patch
 
-from model_lab.rlm import benchmark
 from prehend import MemoryConfig
+
+from model_lab.rlm import benchmark
 
 
 def _params(**extra):
@@ -232,9 +233,11 @@ def test_no_push_without_gateway(tmp_path, monkeypatch):
 
 def test_periodic_pusher_no_gateway_is_noop(monkeypatch):
     monkeypatch.delenv("PREHEND_PUSHGATEWAY", raising=False)
-    with patch("model_lab.rlm.benchmark._push_eval_metrics") as push:
-        with benchmark._eval_metrics_pusher("t1"):
-            pass
+    with (
+        patch("model_lab.rlm.benchmark._push_eval_metrics") as push,
+        benchmark._eval_metrics_pusher("t1"),
+    ):
+        pass
     push.assert_not_called()
 
 
@@ -242,9 +245,11 @@ def test_periodic_pusher_final_push_on_exit(monkeypatch):
     # Even with no tick (long interval), a final push captures the completed task.
     monkeypatch.setenv("PREHEND_PUSHGATEWAY", "127.0.0.1:9091")
     monkeypatch.setenv("PREHEND_PUSH_INTERVAL", "30")
-    with patch("model_lab.rlm.benchmark._push_eval_metrics") as push:
-        with benchmark._eval_metrics_pusher("t1"):
-            pass
+    with (
+        patch("model_lab.rlm.benchmark._push_eval_metrics") as push,
+        benchmark._eval_metrics_pusher("t1"),
+    ):
+        pass
     push.assert_called_once_with("t1")
 
 
@@ -255,9 +260,11 @@ def test_periodic_pusher_ticks_during_solve(monkeypatch):
 
     monkeypatch.setenv("PREHEND_PUSHGATEWAY", "127.0.0.1:9091")
     monkeypatch.setenv("PREHEND_PUSH_INTERVAL", "0.05")
-    with patch("model_lab.rlm.benchmark._push_eval_metrics") as push:
-        with benchmark._eval_metrics_pusher("t1"):
-            _time.sleep(0.22)  # ~4 ticks
+    with (
+        patch("model_lab.rlm.benchmark._push_eval_metrics") as push,
+        benchmark._eval_metrics_pusher("t1"),
+    ):
+        _time.sleep(0.22)  # ~4 ticks
     # several periodic ticks + one final push, all for this task
     assert push.call_count >= 3
     assert all(c.args == ("t1",) for c in push.call_args_list)

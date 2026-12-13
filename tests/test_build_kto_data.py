@@ -6,8 +6,9 @@ import json
 
 import model_lab.data.build_kto_data as bk
 
-# Raw-trajectory jsonl shape mirrors tests/test_confab_span_pairs.py (verified there
-# against a real corpus_niah raw file and convert_to_dpo.load_trajectory/trajectory_to_turns).
+# Raw-trajectory jsonl shape mirrors tests/test_confab_span_pairs.py (verified
+# there against a real corpus_niah raw file and
+# convert_to_dpo.load_trajectory/trajectory_to_turns).
 
 
 def _write_traj(raw_dir, tid):

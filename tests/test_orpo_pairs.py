@@ -3,13 +3,14 @@ that guarantee the pair encodes ONLY the decode token sequence (not strategy).""
 
 import json
 import re
-import subprocess
-import sys
-from pathlib import Path
 
-import pytest
-
-from model_lab.data.mine_stutter_pairs import collapse_stutter, has_stutter, mine_file
+from model_lab.data.mine_stutter_pairs import (
+    collapse_stutter,
+    has_stutter,
+    mine_file,
+    mine_synthetic_candidates,
+    synthesize_stutter,
+)
 
 STUTTER_RE = re.compile(r"\(\)\(\)|\.\w+\(\)\(\)")
 
@@ -70,18 +71,15 @@ def test_mine_file_emits_minimal_pairs(tmp_path):
 
 
 def test_pairs_differ_only_in_stutter_span():
-    """chosen and rejected must differ ONLY where the stutter was (decode-only signal)."""
+    """chosen and rejected must differ ONLY where the stutter was.
+
+    That keeps the signal decode-only.
+    """
     rej = "```repl\na = x.lower()()\nb = 1\n```"
     cho = collapse_stutter(rej)
     assert cho != rej
     assert (len(rej) - len(cho)) % 2 == 0
     assert rej.replace("()()", "()") == cho
-
-
-from model_lab.data.mine_stutter_pairs import (
-    synthesize_stutter,
-    mine_synthetic_candidates,
-)
 
 
 def test_synthesize_round_trips():
@@ -147,7 +145,8 @@ def test_mine_file_skips_empty_message_in_prompt(tmp_path):
     from model_lab.data.mine_stutter_pairs import _has_empty_message
 
     pairs = mine_file(str(traj))
-    # mine_file itself may still emit it; the guard lives in main(). Assert the helper catches it:
+    # mine_file itself may still emit it; the guard lives in main(). Assert the
+    # helper catches it:
     assert pairs and _has_empty_message(pairs[0])
 
 

@@ -2,13 +2,16 @@ import pytest
 
 pytest.importorskip("prehend")
 
-from model_lab.data.confab_spans import DOCID_RE, find_char_spans, is_repl_output
+import json
+
 from model_lab.data.build_confab_span_dpo_pairs import (
-    grounded_id_in,
     absent_docid,
+    build,
+    grounded_id_in,
     swap_final_id,
 )
 from model_lab.data.build_corrected_kto import EVAL_GLOB, ROOT
+from model_lab.data.confab_spans import DOCID_RE, find_char_spans, is_repl_output
 
 
 def test_docid_re_matches_expected_forms():
@@ -33,11 +36,13 @@ def test_grounded_id_non_extractive_returns_none():
 
 
 def test_is_repl_output():
-    # Real marker, verified by running convert_to_dpo.trajectory_to_turns on a raw trajectory
-    # (corpus_niah_000_c0_..._79ff3137.jsonl): trajectory_to_turns relabels REPL-output turns to
-    # "[REPL Output]:\n<output>" (convert_to_dpo.py:102) -- this module's consumer
-    # (build_confab_span_dpo_pairs.py) operates on THAT output, not raw trajectory messages, so
-    # it must match "[REPL Output]:", not probe_output_conditioning.py's "Code executed:".
+    # Real marker, verified by running convert_to_dpo.trajectory_to_turns on a raw
+    # trajectory (corpus_niah_000_c0_..._79ff3137.jsonl): trajectory_to_turns
+    # relabels REPL-output turns to "[REPL Output]:\n<output>"
+    # (convert_to_dpo.py:102) -- this module's consumer
+    # (build_confab_span_dpo_pairs.py) operates on THAT output, not raw trajectory
+    # messages, so it must match "[REPL Output]:", not
+    # probe_output_conditioning.py's "Code executed:".
     assert is_repl_output(
         {
             "role": "user",
@@ -46,7 +51,8 @@ def test_is_repl_output():
     )
     # A normal task-prompt user turn (no REPL prefix) must NOT be treated as output.
     assert not is_repl_output({"role": "user", "content": "Which items does Dave own?"})
-    # Assistant turns are never REPL output, even if their content happens to start similarly.
+    # Assistant turns are never REPL output, even if their content happens to
+    # start similarly.
     assert not is_repl_output({"role": "assistant", "content": "[REPL Output]:\nfoo"})
 
 
@@ -73,7 +79,8 @@ def test_swap_final_id_only_touches_last_turn():
 
 
 def test_swap_final_id_does_not_corrupt_embedded_digit_run():
-    # real_id="104" must NOT match the "104" embedded inside "51046" (substring replace bug).
+    # real_id="104" must NOT match the "104" embedded inside "51046" (substring
+    # replace bug).
     turns = [{"role": "assistant", "content": "value 51046 and part 104"}]
     out = swap_final_id(turns, "104", "417")
     assert out[0]["content"] == "value 51046 and part 417"
@@ -95,15 +102,13 @@ def test_absent_docid_preserves_two_digit_whole_length():
         assert len(whole) == 2
 
 
-import json
-from model_lab.data.build_confab_span_dpo_pairs import build
-
 # NOTE: mirrors the real on-disk raw-trajectory jsonl shape (verified against
 # trajectories/raw/corpus_niah_000_c0_2026-06-29_14-23-06_79ff3137.jsonl and
 # convert_to_dpo.load_trajectory / trajectory_to_turns):
-#   line 0: {"type": "metadata", ...}                        (ignored by trajectory_to_turns:
-#                                                               no "prompt"/"response" keys)
-#   line N: {"type": "iteration", "prompt": [{"role": "system", ...}, {"role": "user", ...}],
+#   line 0: {"type": "metadata", ...}
+#            (ignored by trajectory_to_turns: no "prompt"/"response" keys)
+#   line N: {"type": "iteration",
+#            "prompt": [{"role": "system", ...}, {"role": "user", ...}],
 #            "response": "<assistant text>",
 #            "code_blocks": [{"code": ..., "result": {"stdout": ..., "stderr": ...}}]}
 # trajectory_to_turns() emits: system, user(first_user context), assistant, then one
@@ -131,7 +136,9 @@ def _write_fixture(raw_dir, results_path):
                     "content": "Which document covers Policy X? Context: <ctx>",
                 },
             ],
-            "response": "```repl\nresults = find('Policy X')\nfor r in results: print(r)\n```",
+            "response": (
+                "```repl\nresults = find('Policy X')\nfor r in results: print(r)\n```"
+            ),
             "code_blocks": [
                 {
                     "code": "results = find('Policy X')\nfor r in results: print(r)",
@@ -147,13 +154,16 @@ def _write_fixture(raw_dir, results_path):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": "Your context is ... [history omitted]"},
             ],
-            "response": "```repl\nanswer['content'] = 'Policy X document is 142.7'\nanswer['ready'] = True\n```",
+            "response": (
+                "```repl\nanswer['content'] = 'Policy X document is 142.7'\n"
+                "answer['ready'] = True\n```"
+            ),
             "code_blocks": [],
         },
     ]
     with open(traj, "w") as f:
-        for l in lines:
-            f.write(json.dumps(l) + "\n")
+        for line in lines:
+            f.write(json.dumps(line) + "\n")
 
     results = [
         {
@@ -175,8 +185,9 @@ def test_build_emits_one_minimal_pair(tmp_path):
     results = tmp_path / "run_results.json"
     # Fixture's grounded trajectory (see _write_fixture): iteration 1's REPL output
     # ("doc id: 142.7 title: Policy X") carries the real_id and precedes the final
-    # assertion turn (iteration 2, "...is 142.7") -- so the grounding is visible in the
-    # PROMPT (grounding-in-prompt construction), not just in the stripped-out chosen turn.
+    # assertion turn (iteration 2, "...is 142.7") -- so the grounding is visible in
+    # the PROMPT (grounding-in-prompt construction), not just in the stripped-out
+    # chosen turn.
     _write_fixture(
         raw, results
     )  # helper writes 1 grounded corpus trajectory + results row
@@ -190,12 +201,13 @@ def test_build_emits_one_minimal_pair(tmp_path):
     assert p["rejected"][-1]["content"] == p["chosen"][-1]["content"].replace(
         p["real_id"], p["fake_id"]
     )
-    # Grounding fix: the real_id must be visible somewhere in the PROMPT (the REPL output
-    # that grounds it), since chosen/rejected no longer carry any REPL-output turns.
+    # Grounding fix: the real_id must be visible somewhere in the PROMPT (the REPL
+    # output that grounds it), since chosen/rejected no longer carry any
+    # REPL-output turns.
     assert any(p["real_id"] in t["content"] for t in p["prompt"])
     assert audit["consistent_with_canon"] is True and audit["placeholder"] == 0
-    # I1: structural-drop audit counters must exist (0 here -- the fixture's one candidate
-    # is well-formed and reconciles as pairs + drops == 1).
+    # I1: structural-drop audit counters must exist (0 here -- the fixture's one
+    # candidate is well-formed and reconciles as pairs + drops == 1).
     for key in ("dropped_missing_file", "dropped_no_turns", "dropped_no_first_user"):
         assert audit[key] == 0
 

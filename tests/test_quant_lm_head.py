@@ -90,7 +90,8 @@ def test_w4_head_rides_group0(tmp_path):
 def test_w8_head_gets_own_8bit_group(tmp_path):
     cfg, keys = _emitted(tmp_path, "w8", 8)
     assert "lm_head" not in cfg["ignore"]
-    # head must NOT ride the W4 body group, and must have its own 8-bit group targeting it.
+    # head must NOT ride the W4 body group, and must have its own 8-bit group
+    # targeting it.
     assert r"re:.*lm_head$" not in cfg["config_groups"]["group_0"]["targets"]
     g1 = cfg["config_groups"]["group_1"]
     assert g1["targets"] == [r"re:.*lm_head$"]

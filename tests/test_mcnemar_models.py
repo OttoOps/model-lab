@@ -51,5 +51,6 @@ def test_infra_errors_excluded_but_model_code_errors_scored(tmp_path):
         ],
     )
     r = mcnemar(str(a), str(b))
-    # t1 is infra in a -> excluded from pairing; t2 (model code error) stays, counts as not-gc
+    # t1 is infra in a -> excluded from pairing; t2 (model code error) stays,
+    # counts as not-gc
     assert r["n_paired"] == 2 and r["b_only"] == 1

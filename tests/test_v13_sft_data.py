@@ -10,7 +10,8 @@ from model_lab.data.build_v13_sft_data import (
 
 
 def test_build_id_remap_collects_only_id_bearing_contexts():
-    # bracket [094.3], quoted '007', Doc 108 are ids; bare "manifest 094" and "15" are not
+    # bracket [094.3], quoted '007', Doc 108 are ids; bare "manifest 094" and "15"
+    # are not
     text = "manifest 094, cite [094.3] and '007', see Doc 108, beyond 15 sessions"
     remap = build_id_remap(text, seed=1)
     assert set(remap.keys()) == {"094", "007", "108"}  # NOT 15, NOT bare 094
@@ -30,8 +31,12 @@ def test_apply_id_remap_consistent_across_forms():
 
 
 def test_apply_id_remap_does_not_corrupt_prose_quantities():
-    # THE bug that output inspection caught: "15 sessions" must NOT become "513 sessions".
-    s = "IOP beyond 15 sessions, refund in 60 days, 365-day filing, 2 years licensure [094]"
+    # THE bug that output inspection caught: "15 sessions" must NOT become
+    # "513 sessions".
+    s = (
+        "IOP beyond 15 sessions, refund in 60 days, 365-day filing, "
+        "2 years licensure [094]"
+    )
     out = apply_id_remap(
         s, {"094": "050", "15": "999", "60": "888", "365": "777", "2": "111"}
     )

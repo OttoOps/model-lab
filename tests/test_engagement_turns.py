@@ -1,12 +1,20 @@
 from model_lab.data.engagement_turns import (
+    final_assistant_turn,
     first_engaged_turn,
     is_no_engagement,
-    final_assistant_turn,
 )
 
-A = lambda c: {"role": "assistant", "content": c}
-R = lambda c: {"role": "user", "content": "[REPL Output]:\n" + c}
-U = lambda c: {"role": "user", "content": c}
+
+def A(c):
+    return {"role": "assistant", "content": c}
+
+
+def R(c):
+    return {"role": "user", "content": "[REPL Output]:\n" + c}
+
+
+def U(c):
+    return {"role": "user", "content": c}
 
 
 def test_first_engaged_turn_picks_turn_before_repl_output():

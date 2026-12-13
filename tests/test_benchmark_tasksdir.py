@@ -2,7 +2,8 @@ import pytest
 
 pytest.importorskip("prehend")
 
-import subprocess, sys
+import subprocess
+import sys
 
 
 def test_tasks_dir_flag_is_accepted():

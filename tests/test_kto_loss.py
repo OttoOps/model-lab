@@ -1,8 +1,8 @@
 """Validate the pure KTO loss/gradient scalar against finite differences.
 
-The hand-rolled KTO port (src/model_lab/gemma4_unified/train_kto.py) feeds `g = dL/dh` into
-(policy_logp * g).backward(). A sign or factor error there silently trains the
-wrong direction, so pin it numerically.
+The hand-rolled KTO port (src/model_lab/gemma4_unified/train_kto.py) feeds
+`g = dL/dh` into (policy_logp * g).backward(). A sign or factor error there
+silently trains the wrong direction, so pin it numerically.
 """
 
 import pytest
@@ -10,7 +10,6 @@ import pytest
 pytest.importorskip("bitsandbytes")
 
 import math
-
 
 from model_lab.gemma4_unified.train_kto import (
     imbalance_warning,

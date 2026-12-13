@@ -10,7 +10,6 @@ pytest.importorskip("prehend")
 
 from model_lab.rlm.benchmark import check_answer, strict_check_answer
 
-
 # --- the failure the strict scorer exists to fix -----------------------------
 
 

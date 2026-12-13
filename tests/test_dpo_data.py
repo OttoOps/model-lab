@@ -78,7 +78,8 @@ def test_prompt_roles_are_system_or_user(pairs):
     for i, p in enumerate(pairs):
         for j, msg in enumerate(p["prompt"]):
             assert msg["role"] in ("system", "user"), (
-                f"pair {i}.prompt[{j}]: unexpected role '{msg['role']}' (expected system/user)"
+                f"pair {i}.prompt[{j}]: unexpected role '{msg['role']}' "
+                "(expected system/user)"
             )
 
 
@@ -132,7 +133,10 @@ def _total_chars(msgs):
 
 
 def test_no_runaway_rejected(pairs):
-    """Rejected > 20K chars is a student spiral that'll be truncated into a misleading negative."""
+    """Rejected > 20K chars is a student spiral.
+
+    It would be truncated into a misleading negative.
+    """
     runaways = []
     for i, p in enumerate(pairs):
         rc = _total_chars(p["rejected"])
@@ -158,7 +162,10 @@ def test_prompt_not_unreasonably_long(pairs):
 
 
 def test_chosen_not_trivially_short(pairs):
-    """A chosen response under 10 chars is likely a grader/extraction error, not a real preference."""
+    """A chosen response under 10 chars is likely a grader/extraction error.
+
+    It is not a real preference.
+    """
     trivial = [
         (i, _total_chars(p["chosen"]))
         for i, p in enumerate(pairs)
@@ -186,7 +193,8 @@ def test_token_lengths_within_budget(pairs, tokenizer):
     """
     over = []
     for i, p in enumerate(pairs):
-        prompt_toks = len(_tokenize_chat(tokenizer, p["prompt"]))
+        # Unused, but deleting it would skip a tokenizer call that can raise.
+        prompt_toks = len(_tokenize_chat(tokenizer, p["prompt"]))  # noqa: F841
         chosen_toks = len(_tokenize_chat(tokenizer, p["prompt"] + p["chosen"]))
         rejected_toks = len(_tokenize_chat(tokenizer, p["prompt"] + p["rejected"]))
         worst = max(chosen_toks, rejected_toks)
@@ -209,7 +217,8 @@ def test_prompt_tokens_within_max_prompt_length(pairs, tokenizer):
     if over:
         over.sort(key=lambda x: -x[1])
         pytest.fail(
-            f"{len(over)}/{len(pairs)} prompts exceed max_prompt_length={DEFAULT_MAX_PROMPT_LENGTH}: "
+            f"{len(over)}/{len(pairs)} prompts exceed "
+            f"max_prompt_length={DEFAULT_MAX_PROMPT_LENGTH}: "
             + ", ".join(f"pair {i} ({t} toks)" for i, t in over[:10])
         )
 

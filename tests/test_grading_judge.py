@@ -15,7 +15,8 @@ def test_parse_verdict_reads_yes_no():
 
 
 def test_parse_verdict_ignores_echoed_instruction():
-    # model echoes the instruction (which contains both example verdicts) then gives its real one
+    # model echoes the instruction (which contains both example verdicts) then gives
+    # its real one
     echoed = gj.JUDGE_INSTRUCTIONS + "\nLooking at the answer... VERDICT: NO"
     assert gj.parse_verdict(echoed) is False
     echoed_yes = gj.JUDGE_INSTRUCTIONS + "\nThese match. VERDICT: YES"

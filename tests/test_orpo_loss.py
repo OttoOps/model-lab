@@ -3,8 +3,10 @@ import pytest
 pytest.importorskip("torch")
 
 import math
+
 import torch
-from model_lab.gemma4_unified.orpo_loss import orpo_loss, orpo_coeffs
+
+from model_lab.gemma4_unified.orpo_loss import orpo_coeffs, orpo_loss
 
 
 def _ref_loss(s_c, s_r, Lc, Lr, lam):

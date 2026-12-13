@@ -3,8 +3,10 @@ import pytest
 pytest.importorskip("torch")
 
 import math
+
 import torch
-from model_lab.gemma4_unified.confab_dpo_loss import diff_span, dpop_loss, dpop_coeffs
+
+from model_lab.gemma4_unified.confab_dpo_loss import diff_span, dpop_coeffs, dpop_loss
 
 
 def _vanilla_g(pcv, rc, prv, rr, beta):

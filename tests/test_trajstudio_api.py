@@ -2,7 +2,6 @@ import gzip
 import json
 import threading
 import urllib.request
-from pathlib import Path
 from urllib.error import HTTPError
 
 import pytest
