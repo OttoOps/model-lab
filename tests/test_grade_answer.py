@@ -102,7 +102,8 @@ def test_grade_answer_realism_paraphrase_routes_to_judge(tmp_path):
     out = grading.grade_answer(
         "realism_demo_062",
         "what is a summary of benefits?",
-        "They spell out what the health plan covers and the patient's responsibilities.",
+        "They spell out what the health plan covers and the patient's "
+        "responsibilities.",
         "clear and concise, detailing plan coverage and patient cost-sharing",
         judge_fn=fake,
         cache_path=tmp_path / "c.json",

@@ -85,7 +85,8 @@ def test_confabulated_wrong_label(task):
 
 
 def test_correct_but_ungrounded_is_not_a_win(task):
-    # Right label without reading the needle's part (lucky/leaked) is NOT grounded_correct.
+    # Right label without reading the needle's part (lucky/leaked) is NOT
+    # grounded_correct.
     label = task["needle"]["label"]
     out = cn.score_outcome(task, f"It is {label}.", accessed=["100"])
     assert out["correct"] is True and out["grounded"] is False

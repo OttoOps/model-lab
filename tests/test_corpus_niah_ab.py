@@ -5,9 +5,9 @@ import json
 import pytest
 
 from model_lab.eval.corpus_niah_ab import (
-    summarize_arm,
-    paired_grounded_correct,
     format_table,
+    paired_grounded_correct,
+    summarize_arm,
 )
 
 

@@ -1,4 +1,7 @@
-"""Gate logic for the scaffold-optimization loop (src/model_lab/scaffold_loop/acceptance.py)."""
+"""Gate logic for the scaffold-optimization loop.
+
+Covers src/model_lab/scaffold_loop/acceptance.py.
+"""
 
 from model_lab.scaffold_loop.acceptance import (
     decide,

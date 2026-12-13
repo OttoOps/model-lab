@@ -71,10 +71,13 @@ def test_a_uniformly_better_arm_is_significant():
 
 
 def test_clustering_widens_the_ci_it_does_not_narrow_it():
-    """v2 asks each fact twice (verbatim + paraphrase). Those two are correlated, so treating
-    them as independent observations doubles the apparent n and shrinks the CI on data that
-    carries no extra information. Clustering must give back the WIDER, honest interval."""
-    # 20 facts, each contributing 2 perfectly-correlated asks (40 asks, but only 20 facts).
+    """v2 asks each fact twice (verbatim + paraphrase).
+
+    Those two are correlated, so treating them as independent observations
+    doubles the apparent n and shrinks the CI on data that carries no extra
+    information. Clustering must give back the WIDER, honest interval."""
+    # 20 facts, each contributing 2 perfectly-correlated asks (40 asks, but only 20
+    # facts).
     a, b, clusters = {}, {}, {}
     for f in range(20):
         val = 1.0 if f % 2 else 0.0  # half favour A, half favour B: a true wash

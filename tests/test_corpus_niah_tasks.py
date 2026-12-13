@@ -160,6 +160,7 @@ def test_from_pool_needle_in_its_part_and_summaries_clean():
 
 def test_eval_needle_codes_reads_needles(tmp_path):
     import json
+
     import model_lab.tasks.make_corpus_niah_tasks as mct
 
     f = tmp_path / "ev.json"
@@ -171,6 +172,7 @@ def test_eval_needle_codes_reads_needles(tmp_path):
 
 def test_eval_needle_codes_missing_file_fails_loud(tmp_path):
     import pytest
+
     import model_lab.tasks.make_corpus_niah_tasks as mct
 
     with pytest.raises(FileNotFoundError):

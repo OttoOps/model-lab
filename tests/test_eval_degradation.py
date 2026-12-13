@@ -96,6 +96,6 @@ def test_real_trajectory_smoke():
     cands = sorted((repo / "trajectories" / "raw").glob("corpus_niah_*.jsonl"))
     if not cands:
         return  # no fixture available in this checkout
-    card = ed.score_dir(str((repo / "trajectories" / "raw")))
+    card = ed.score_dir(str(repo / "trajectories" / "raw"))
     assert card["code_blocks"] > 0
     assert 0.0 <= card["syntax_valid_pct"] <= 100.0

@@ -21,7 +21,8 @@ def test_base_doc_strips_chunk_suffix(citation, expected):
 
 
 def test_digit_literals_beat_number_words():
-    # "one-week" and "7-day" name the same quantity; demanding both would fail a correct answer
+    # "one-week" and "7-day" name the same quantity; demanding both would fail a
+    # correct answer
     assert salient_tokens("A one-week (rolling 7-day) window.") == {"7"}
     assert salient_tokens("Nine visits") == {"9"}
 
@@ -36,13 +37,13 @@ def test_digit_literals_beat_number_words():
         ("1-800-555-0100", "call 1-800-555-0100", True),
         ("A one-week (rolling 7-day) window.", "a rolling 7-day window", True),
         ("Yes", "yes, it is covered", None),
-        # The answer must be normalized exactly as the expected answer is. Scoring these False
-        # marked correct answers as misses on every stored artifact.
+        # The answer must be normalized exactly as the expected answer is. Scoring
+        # these False marked correct answers as misses on every stored artifact.
         ("Nine visits", "Nine visits [002.1]", True),
         ("Nine visits", "Eight visits [002.1]", False),
         ("90 days", "claims must be filed within ninety days", True),
-        # A citation is metadata. An answer that only names the code inside a citation bracket,
-        # and never states it, is not a match.
+        # A citation is metadata. An answer that only names the code inside a
+        # citation bracket, and never states it, is not a match.
         ("0450", "the revenue code is listed in [0450]", False),
     ],
 )
