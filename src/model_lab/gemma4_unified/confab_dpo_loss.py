@@ -1,17 +1,19 @@
 """Pure loss/span helpers for span-masked confab DPO (v0.4). No torch-model deps.
 
-Mirrors src/model_lab/gemma4_unified/orpo_loss.py: the math lives in tiny functions tested
-against autograd on CPU, so train_dpo.py can stay a thin driver.
+Mirrors src/model_lab/gemma4_unified/orpo_loss.py: the math lives in tiny functions
+tested against autograd on CPU, so train_dpo.py can stay a thin driver.
 """
 
 import math
+
 import torch
 import torch.nn.functional as F
 
 
 def diff_span(a: list[int], b: list[int]) -> tuple[int, int, int, int]:
     """Maximal differing block of token-id lists a vs b after LCP + common suffix.
-    Returns (a_start, a_end, b_start, b_end). Identical -> empty a-span (len(a),len(a),...)."""
+    Returns (a_start, a_end, b_start, b_end).
+    Identical -> empty a-span (len(a),len(a),...)."""
     n, m = len(a), len(b)
     p = 0
     while p < n and p < m and a[p] == b[p]:

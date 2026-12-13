@@ -1,7 +1,9 @@
-"""QLoRA SFT for dense gemma-4 models (gemma4_unified architecture, e.g. 12B) on a single 32GB GPU.
+"""QLoRA SFT for dense gemma-4 models (gemma4_unified architecture, e.g. 12B) on a
+single 32GB GPU.
 
-Separate from src/model_lab/gemma4_moe_fused/train_sft.py which targets the 19B MoE and requires fused-MoE
-patches, expert rank patterns, and gate_up_proj targets - none of which apply to dense models.
+Separate from src/model_lab/gemma4_moe_fused/train_sft.py which targets the 19B MoE
+and requires fused-MoE patches, expert rank patterns, and gate_up_proj targets - none
+of which apply to dense models.
 
     python -m model_lab.gemma4_unified.train_sft \
         --model google/gemma-4-12B-it-qat-q4_0-unquantized \
@@ -9,10 +11,11 @@ patches, expert rank patterns, and gate_up_proj targets - none of which apply to
         --output .models/gemma-4-12B-sft
         [--max-steps 2]   # tiny smoke run
 
-The model/dataset/config builders are factored into module-level functions (build_model,
-build_dataset, build_sft_config) so src/model_lab/ops/vram_probe.py can construct the IDENTICAL training
-setup and measure true peak VRAM on the worst-case (longest) example. Any change to the training
-setup MUST go through these functions so the probe never drifts from what actually runs.
+The model/dataset/config builders are factored into module-level functions
+(build_model, build_dataset, build_sft_config) so src/model_lab/ops/vram_probe.py can
+construct the IDENTICAL training setup and measure true peak VRAM on the worst-case
+(longest) example. Any change to the training setup MUST go through these functions
+so the probe never drifts from what actually runs.
 
 HARD RULES (proven the expensive way): gradient checkpointing is mandatory; never set
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments (causes "CUDA device not ready").
@@ -27,8 +30,12 @@ import argparse
 import torch
 from datasets import load_dataset
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-from transformers import TrainerCallback
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    BitsAndBytesConfig,
+    TrainerCallback,
+)
 from trl import SFTConfig, SFTTrainer
 
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
@@ -41,7 +48,7 @@ class _PrintMetricsCallback(TrainerCallback):
     """Print structured metric lines for Promtail/Loki ingestion."""
 
     def __init__(self, log_file=None):
-        self._f = open(log_file, "a") if log_file else None
+        self._f = open(log_file, "a") if log_file else None  # noqa: SIM115  # closed at exit, see #22
 
     def _emit(self, msg):
         print(msg, flush=True)
@@ -69,7 +76,8 @@ class _PrintMetricsCallback(TrainerCallback):
 
 
 def _to_prompt_completion(example):
-    """ShareGPT conversation [system, human, gpt] -> {prompt:[system,user], completion:[assistant]}."""
+    """ShareGPT conversation [system, human, gpt] ->
+    {prompt:[system,user], completion:[assistant]}."""
     msgs = [
         {"role": _ROLE[t["from"]], "content": t["value"]}
         for t in example["conversations"]
@@ -78,7 +86,8 @@ def _to_prompt_completion(example):
 
 
 def tokenized_length(tokenizer, example) -> int:
-    """Tokenized length of a {prompt, completion} example, matching the SFT length filter exactly."""
+    """Tokenized length of a {prompt, completion} example, matching the SFT length
+    filter exactly."""
     if isinstance(example["prompt"], str):
         # Pre-rendered raw-string format: TRL tokenizes prompt+completion directly.
         return len(tokenizer(example["prompt"] + example["completion"])["input_ids"])
@@ -231,7 +240,8 @@ def build_sft_config(args) -> SFTConfig:
         save_strategy="steps",
         save_steps=30,
         save_total_limit=3,
-        gradient_checkpointing=False,  # already enabled on the model above; don't double-toggle
+        # already enabled on the model above; don't double-toggle
+        gradient_checkpointing=False,
         torch_compile=False,
         report_to=["tensorboard"],
         dataset_num_proc=4,
@@ -263,7 +273,8 @@ def main() -> None:
         resume = True
     if resume:
         print(
-            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+            "Resuming from checkpoint: "
+            f"{resume if resume is not True else 'latest in ' + args.output}"
         )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)

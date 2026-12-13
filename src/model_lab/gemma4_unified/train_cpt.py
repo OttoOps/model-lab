@@ -32,8 +32,12 @@ import time
 import torch
 from datasets import load_dataset
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-from transformers import TrainerCallback
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    BitsAndBytesConfig,
+    TrainerCallback,
+)
 from trl import SFTConfig, SFTTrainer
 
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
@@ -55,7 +59,7 @@ class _PrintMetricsCallback(TrainerCallback):
     """Print structured metric lines with perplexity and throughput."""
 
     def __init__(self, log_file=None):
-        self._f = open(log_file, "a") if log_file else None
+        self._f = open(log_file, "a") if log_file else None  # noqa: SIM115  # closed at exit, see #22
         self._t0 = time.monotonic()
         self._losses = collections.deque(maxlen=20)
 
@@ -136,7 +140,9 @@ class CPTLossWatchdog(TrainerCallback):
             return 0.0
         x_mean = (n - 1) / 2.0
         y_mean = sum(vals) / n
-        num = sum((x - x_mean) * (y - y_mean) for x, y in zip(range(n), vals))
+        num = sum(
+            (x - x_mean) * (y - y_mean) for x, y in zip(range(n), vals, strict=False)
+        )
         den = sum((x - x_mean) ** 2 for x in range(n))
         return num / den if den > 0 else 0.0
 
@@ -430,7 +436,7 @@ def main() -> None:
 
     optimizer = _build_optimizer(model, args)
 
-    training_log = open(TRAINING_LOG, "a")
+    training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
     def _log(msg):
         print(msg, flush=True)
@@ -459,7 +465,8 @@ def main() -> None:
         resume = True
     if resume:
         print(
-            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+            "Resuming from checkpoint: "
+            f"{resume if resume is not True else 'latest in ' + args.output}"
         )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)

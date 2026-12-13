@@ -29,17 +29,17 @@ from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
 from transformers import get_linear_schedule_with_warmup
 
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
-from model_lab.gemma4_unified.orpo_loss import orpo_loss, orpo_coeffs
+from model_lab.gemma4_unified.orpo_loss import orpo_coeffs, orpo_loss
 from model_lab.gemma4_unified.train_dpo import (
     SOFTCAP,
     TRAINING_LOG,
-    build_model,
-    _encode_pair,
-    _seq_logp,
-    _selfcheck_flce,
-    _save_checkpoint,
-    _rotate_checkpoints,
     MetricsWatchdog,
+    _encode_pair,
+    _rotate_checkpoints,
+    _save_checkpoint,
+    _selfcheck_flce,
+    _seq_logp,
+    build_model,
 )
 
 
@@ -75,7 +75,7 @@ def main() -> None:
         raise SystemExit("CUDA required")
     device = torch.device("cuda:0")
 
-    _training_log = open(TRAINING_LOG, "a")
+    _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
     def _log(msg):
         print(msg, flush=True)
@@ -96,7 +96,7 @@ def main() -> None:
     )
     _selfcheck_flce(model, lm_head_w, flce, device)
 
-    raw = json.load(open(args.data))
+    raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #22
     data, dropped = [], 0
     for x in raw:
         ce = _encode_pair(tokenizer, x["prompt"], x["chosen"], args.max_length)
@@ -128,7 +128,7 @@ def main() -> None:
 
     step, micro, done = 0, 0, False
     opt.zero_grad()
-    for epoch in range(int(args.epochs) + 1 if args.max_steps <= 0 else 10**9):
+    for _epoch in range(int(args.epochs) + 1 if args.max_steps <= 0 else 10**9):
         if done:
             break
         for ex in data:
@@ -150,9 +150,10 @@ def main() -> None:
             margin = (s_c / c_len) - (s_r / r_len)
             micro += 1
             if args.empty_cache_pairs and micro % args.empty_cache_pairs == 0:
-                # synchronize first: freeing the allocator while async kernels are still
-                # in flight faults cublas (CUBLAS_STATUS_EXECUTION_FAILED) on the sm_120/
-                # WSL2/torch-2.10 stack. sync drains in-flight work, then empty_cache is safe.
+                # synchronize first: freeing the allocator while async kernels are
+                # still in flight faults cublas (CUBLAS_STATUS_EXECUTION_FAILED) on the
+                # sm_120/WSL2/torch-2.10 stack. sync drains in-flight work, then
+                # empty_cache is safe.
                 torch.cuda.synchronize()
                 torch.cuda.empty_cache()
             if watchdog.check(step=micro) == "stop":
@@ -167,7 +168,8 @@ def main() -> None:
                     [],
                 )
                 _log(
-                    f"[watchdog] emergency stop at micro {micro}, step {step}. {watchdog.summary()}"
+                    f"[watchdog] emergency stop at micro {micro}, step {step}. "
+                    f"{watchdog.summary()}"
                 )
                 done = True
                 break
@@ -178,7 +180,8 @@ def main() -> None:
                 step += 1
                 acc = 1.0 if margin > 0 else 0.0
                 _log(
-                    f"orpo step {step}/{total_steps} loss {loss:.4f} margin {margin:.3f} "
+                    f"orpo step {step}/{total_steps} loss {loss:.4f} "
+                    f"margin {margin:.3f} "
                     f"chosen>rejected {acc:.0f} lr {sched.get_last_lr()[0]:.2e} "
                     f"vram_reserved {torch.cuda.memory_reserved() / 1e9:.2f}"
                 )

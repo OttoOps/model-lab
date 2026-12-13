@@ -1,22 +1,25 @@
 """Hand-rolled QLoRA KTO for dense gemma-4 models (e.g. 12B) on a single 32GB GPU.
 
 KTO (Kahneman-Tversky Optimization, Ethayarajh et al. 2402.01306) over UNPAIRED binary
-labels. Reuses the exact low-VRAM machinery of model_lab.gemma4_unified.train_dpo - precomputed
-reference logps + Liger fused-linear CE (the [seq x 262144] logits tensor never
-materialises) + separate per-example backward - so it fits where trl.KTOTrainer OOMs.
+labels. Reuses the exact low-VRAM machinery of model_lab.gemma4_unified.train_dpo -
+precomputed reference logps + Liger fused-linear CE (the [seq x 262144] logits tensor
+never materialises) + separate per-example backward - so it fits where trl.KTOTrainer
+OOMs.
 
-Why KTO here: it consumes independent desirable/undesirable examples, so we train on the
-full 62 grounded + 156 confab corpus trajectories (src/model_lab/data/build_kto_data.py) instead of
-the 40 paired examples DPO is limited to.
+Why KTO here: it consumes independent desirable/undesirable examples, so we train on
+the full 62 grounded + 156 confab corpus trajectories
+(src/model_lab/data/build_kto_data.py) instead of the 40 paired examples DPO is
+limited to.
 
 Loss (TRL-faithful, Eqn 7):
   h = policy_logp - ref_logp                       (per example; through the LoRA)
-  KL = max(0, mean_over_batch(policy_KL_logp - ref_KL_logp))   (detached reference point,
-        from a SHUFFLED prompt_i+completion_{i+1} pairing)
+  KL = max(0, mean_over_batch(policy_KL_logp - ref_KL_logp))
+        (detached reference point, from a SHUFFLED prompt_i+completion_{i+1} pairing)
   desirable   : loss = w_D * (1 - sigmoid(beta*(h - KL)))
   undesirable : loss = w_U * (1 - sigmoid(beta*(KL - h)))
-Gradient flows only through the matched policy_logp (KL detached), so each example needs
-one grad forward (matched) + two no_grad forwards (matched value + the mismatched KL term).
+Gradient flows only through the matched policy_logp (KL detached), so each example
+needs one grad forward (matched) + two no_grad forwards (matched value + the
+mismatched KL term).
 
     python -m model_lab.gemma4_unified.train_kto \
         --model .models/gemma-4-12B-it-sft-kb-v13-merged \
@@ -47,13 +50,13 @@ from model_lab.gemma4_unified.train_dpo import (
     MetricsWatchdog,
     VRAMWatchdog,
     _encode_pair,
-    _seq_logp,
-    _selfcheck_flce,
-    _save_checkpoint,
-    _rotate_checkpoints,
-    _snapshot_checkpoint,
-    _resolve_resume,
     _load_adapter_into,
+    _resolve_resume,
+    _rotate_checkpoints,
+    _save_checkpoint,
+    _selfcheck_flce,
+    _seq_logp,
+    _snapshot_checkpoint,
     build_model,
 )
 
@@ -177,7 +180,7 @@ def main() -> None:
     if args.mem_fraction is not None:
         torch.cuda.set_per_process_memory_fraction(args.mem_fraction, 0)
 
-    _training_log = open(TRAINING_LOG, "a")
+    _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
     def _log(msg):
         print(msg, flush=True)
@@ -226,7 +229,8 @@ def main() -> None:
         print(f"shuffled {len(data)} examples (seed {args.shuffle_seed})")
 
     # KL pairing: prompt_i + completion_{i+1} (shifted), encoded once. Uses the KEPT
-    # rows' raw (data[i]["raw"]), not global raw indices, so dropped rows can't misalign.
+    # rows' raw (data[i]["raw"]), not global raw indices, so dropped rows can't
+    # misalign.
     kl_enc = []
     for i in range(len(data)):
         j = (i + 1) % len(data)
@@ -238,7 +242,8 @@ def main() -> None:
         )
         kl_enc.append(enc)  # may be None if over-length; handled below
 
-    # precompute reference logps (matched) + reference KL logps (mismatched), adapter disabled
+    # precompute reference logps (matched) + reference KL logps (mismatched),
+    # adapter disabled
     resume_dir = _resolve_resume(args.resume, args.output)
     resume_step, resume_micro, ckpt_state = 0, 0, None
     if resume_dir:
@@ -290,7 +295,7 @@ def main() -> None:
         del ckpt_state
 
     # bundle ref pairs for checkpoint compatibility with the resume path
-    ref_pairs = list(zip(ref_logps, ref_kl_logps))
+    ref_pairs = list(zip(ref_logps, ref_kl_logps, strict=False))
 
     step, micro, seen, prev_epoch = resume_step, resume_micro, 0, -1
     opt.zero_grad()
@@ -365,7 +370,8 @@ def main() -> None:
                 step += 1
                 acc = 1.0 if (h > kl) == ex["label"] else 0.0
                 _log(
-                    f"kto step {step}/{total_steps} loss {loss:.4f} h {h:.3f} KL {kl:.3f} "
+                    f"kto step {step}/{total_steps} loss {loss:.4f} "
+                    f"h {h:.3f} KL {kl:.3f} "
                     f"label {int(ex['label'])} lr {sched.get_last_lr()[0]:.2e} "
                     f"vram {torch.cuda.memory_reserved() / 1e9:.1f}"
                 )

@@ -1,17 +1,19 @@
 """Hand-rolled QLoRA DPO for dense gemma-4 models (e.g. 12B) on a single 32GB GPU.
 
-Adapted from src/model_lab/gemma4_moe_fused/train_dpo.py which proved the approach on the 19B MoE. TRL's
-DPOTrainer OOMs on the 12B because it materialises the full [2, seq, 262144] logits tensor
-(~7.6 GiB in bf16) plus ref+policy activations simultaneously. This loop avoids that:
+Adapted from src/model_lab/gemma4_moe_fused/train_dpo.py which proved the approach on
+the 19B MoE. TRL's DPOTrainer OOMs on the 12B because it materialises the full
+[2, seq, 262144] logits tensor (~7.6 GiB in bf16) plus ref+policy activations
+simultaneously. This loop avoids that:
 
-  PRECOMPUTE reference logps once (adapter disabled, no_grad). Liger FLCE computes them from
-  hidden states + tied lm_head - the [seq x 262144] logits tensor never materialises.
-  softcap=30 reproduces gemma's final_logit_softcapping.
+  PRECOMPUTE reference logps once (adapter disabled, no_grad). Liger FLCE computes them
+  from hidden states + tied lm_head - the [seq x 262144] logits tensor never
+  materialises. softcap=30 reproduces gemma's final_logit_softcapping.
 
-  TRAIN with one forward per side (chosen, then rejected) via separate-backward: hold only ONE
-  side's computation graph at a time. The DPO loss decomposes exactly: get the scalar gradient
-  from cheap no_grad logps, then backward each side with its scalar. Proven identical to the
-  combined backward up to fp noise (src/model_lab/experiments/verify_dpo_grad.py).
+  TRAIN with one forward per side (chosen, then rejected) via separate-backward: hold
+  only ONE side's computation graph at a time. The DPO loss decomposes exactly: get the
+  scalar gradient from cheap no_grad logps, then backward each side with its scalar.
+  Proven identical to the combined backward up to fp noise
+  (src/model_lab/experiments/verify_dpo_grad.py).
 
     python -m model_lab.gemma4_unified.train_dpo \
         --model .models/gemma-4-12B-sft \
@@ -19,8 +21,8 @@ DPOTrainer OOMs on the 12B because it materialises the full [2, seq, 262144] log
         --output .models/gemma-4-12B-dpo
         [--max-steps 2]   # smoke
 
-HARD RULES: gradient checkpointing is mandatory; never set expandable_segments (device-not-ready
-on spill).
+HARD RULES: gradient checkpointing is mandatory; never set expandable_segments
+(device-not-ready on spill).
 """
 
 import os
@@ -55,18 +57,21 @@ TRAINING_LOG = "/tmp/training.log"
 
 
 def _encode_pair(tokenizer, prompt_msgs, completion_msgs, max_length):
-    """Encode a multi-turn DPO pair. Returns (input_ids, prompt_len) or None if over-length.
+    """Encode a multi-turn DPO pair. Returns (input_ids, prompt_len) or None if
+    over-length.
 
-    prompt_len marks where the completion begins (via longest common prefix, robust to boundary
-    retokenisation). The completion keeps turn-end tokens so DPO also shapes termination.
+    prompt_len marks where the completion begins (via longest common prefix, robust to
+    boundary retokenisation). The completion keeps turn-end tokens so DPO also shapes
+    termination.
 
     Two input forms are accepted per pair:
-      - message lists (default): prompt_msgs/completion_msgs are [{role, content}] and the
-        chat template is applied.
-      - pre-rendered strings: prompt_msgs is the full rendered prompt (ending at the open
-        generation turn) and completion_msgs is the raw completion text (incl. turn-end). Used
-        for citation pairs sourced from the already-rendered SFT data, avoiding a fragile
-        think-marker round-trip. f_text is plain concatenation, exactly as SFT trains."""
+      - message lists (default): prompt_msgs/completion_msgs are [{role, content}] and
+        the chat template is applied.
+      - pre-rendered strings: prompt_msgs is the full rendered prompt (ending at the
+        open generation turn) and completion_msgs is the raw completion text (incl.
+        turn-end). Used for citation pairs sourced from the already-rendered SFT data,
+        avoiding a fragile think-marker round-trip. f_text is plain concatenation,
+        exactly as SFT trains."""
     if isinstance(prompt_msgs, str):
         comp_text = (
             completion_msgs
@@ -85,7 +90,7 @@ def _encode_pair(tokenizer, prompt_msgs, completion_msgs, max_length):
     p_ids = tokenizer(p_text, add_special_tokens=False)["input_ids"]
     f_ids = tokenizer(f_text, add_special_tokens=False)["input_ids"]
     n = 0
-    for a, b in zip(p_ids, f_ids):
+    for a, b in zip(p_ids, f_ids, strict=False):
         if a != b:
             break
         n += 1
@@ -95,8 +100,9 @@ def _encode_pair(tokenizer, prompt_msgs, completion_msgs, max_length):
 
 
 def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device, span=None):
-    """Sum of log p(token_t | <t) over the completion tokens (or, if span given, only over
-    predicted-token indices in [span[0], span[1])), via Liger fused-linear CE (no logits)."""
+    """Sum of log p(token_t | <t) over the completion tokens (or, if span given, only
+    over predicted-token indices in [span[0], span[1])), via Liger fused-linear CE (no
+    logits)."""
     input_ids = torch.tensor([ids], device=device)
     hidden = model.get_decoder()(
         input_ids=input_ids, use_cache=False
@@ -107,7 +113,8 @@ def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device, span=None):
     if span is not None:
         start, end = span
         keep = torch.zeros_like(labels, dtype=torch.bool)
-        # labels[j] predicts token index j+1; keep only predicted indices inside the span
+        # labels[j] predicts token index j+1;
+        # keep only predicted indices inside the span
         lo = max(start - 1, prompt_len - 1)
         hi = min(end - 1, labels.shape[0])
         if hi > lo:
@@ -118,23 +125,24 @@ def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device, span=None):
 
 
 def _selfcheck_flce(model, lm_head_w, flce, device):
-    """FLCE logp must match an explicit softcapped-logits logp (short seq, so logits are cheap)."""
+    """FLCE logp must match an explicit softcapped-logits logp (short seq, so logits
+    are cheap)."""
     ids = list(range(10, 26))
     plen = 8
-    with torch.no_grad():
-        with model.disable_adapter():
-            fused = _seq_logp(model, lm_head_w, flce, ids, plen, device).item()
-            hidden = model.get_decoder()(
-                input_ids=torch.tensor([ids], device=device), use_cache=False
-            ).last_hidden_state[0]
-            logits = hidden[:-1].float() @ lm_head_w.float().T
-            logits = SOFTCAP * torch.tanh(logits / SOFTCAP)
-            logp = torch.log_softmax(logits, dim=-1)
-            tgt = torch.tensor(ids[1:], device=device)
-            ref = logp[plen - 1 :].gather(1, tgt[plen - 1 :].unsqueeze(1)).sum().item()
+    with torch.no_grad(), model.disable_adapter():
+        fused = _seq_logp(model, lm_head_w, flce, ids, plen, device).item()
+        hidden = model.get_decoder()(
+            input_ids=torch.tensor([ids], device=device), use_cache=False
+        ).last_hidden_state[0]
+        logits = hidden[:-1].float() @ lm_head_w.float().T
+        logits = SOFTCAP * torch.tanh(logits / SOFTCAP)
+        logp = torch.log_softmax(logits, dim=-1)
+        tgt = torch.tensor(ids[1:], device=device)
+        ref = logp[plen - 1 :].gather(1, tgt[plen - 1 :].unsqueeze(1)).sum().item()
     ok = abs(fused - ref) < 1e-2 * (abs(ref) + 1)
     print(
-        f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  {'OK' if ok else 'MISMATCH'}"
+        f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  "
+        f"{'OK' if ok else 'MISMATCH'}"
     )
     if not ok:
         raise SystemExit(
@@ -143,7 +151,8 @@ def _selfcheck_flce(model, lm_head_w, flce, device):
 
 
 def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps):
-    """Atomic resumable checkpoint: adapter + optimizer + scheduler + ref-logps + counters."""
+    """Atomic resumable checkpoint: adapter + optimizer + scheduler + ref-logps +
+    counters."""
     tmp = path + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp, exist_ok=True)
@@ -228,7 +237,7 @@ class MetricsWatchdog:
         xs = range(n)
         x_mean = (n - 1) / 2.0
         y_mean = sum(vals) / n
-        num = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, vals))
+        num = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, vals, strict=False))
         den = sum((x - x_mean) ** 2 for x in xs)
         return num / den if den > 0 else 0.0
 
@@ -286,7 +295,10 @@ class MetricsWatchdog:
         if self._prev_acc_mean is not None:
             delta = acc_mean - self._prev_acc_mean
             if abs(delta) >= self.shift_threshold:
-                detail = f"accuracy {self._prev_acc_mean:.2f} -> {acc_mean:.2f} (delta={delta:+.2f})"
+                detail = (
+                    f"accuracy {self._prev_acc_mean:.2f} -> {acc_mean:.2f} "
+                    f"(delta={delta:+.2f})"
+                )
                 self.log_fn(f"[metrics] accuracy regime shift at step {step}: {detail}")
                 return ("accuracy_shift", detail)
 
@@ -334,7 +346,8 @@ def make_parser() -> argparse.ArgumentParser:
         "--empty-cache-pairs",
         type=int,
         default=0,
-        help="call empty_cache() every N pairs to limit allocator fragmentation. 0=off.",
+        help="call empty_cache() every N pairs to limit allocator fragmentation. "
+        "0=off.",
     )
     ap.add_argument(
         "--save-every",
@@ -450,7 +463,7 @@ def main() -> None:
         raise SystemExit("CUDA required")
     device = torch.device("cuda:0")
 
-    _training_log = open(TRAINING_LOG, "a")
+    _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
     def _log(msg):
         print(msg, flush=True)
@@ -476,7 +489,7 @@ def main() -> None:
     )
     _selfcheck_flce(model, lm_head_w, flce, device)
 
-    raw = json.load(open(args.data))
+    raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #22
     data, dropped, dropped_span = [], 0, 0
     for x in raw:
         ce = _encode_pair(tokenizer, x["prompt"], x["chosen"], args.max_length)
@@ -516,13 +529,15 @@ def main() -> None:
         ref_logps = ckpt_state["ref_logps"]
         if len(ref_logps) != len(data):
             raise SystemExit(
-                f"resume mismatch: {resume_dir} has {len(ref_logps)} ref-logps but the current dataset "
-                f"has {len(data)} pairs - use the SAME --data/--max-length/--max-pairs as the original run"
+                f"resume mismatch: {resume_dir} has {len(ref_logps)} ref-logps but "
+                f"the current dataset has {len(data)} pairs - use the SAME "
+                "--data/--max-length/--max-pairs as the original run"
             )
         resume_step, resume_micro = ckpt_state["step"], ckpt_state["micro"]
         _load_adapter_into(model, resume_dir)
         print(
-            f"resuming from {resume_dir}: step {resume_step}, {resume_micro} pairs done; "
+            f"resuming from {resume_dir}: step {resume_step}, "
+            f"{resume_micro} pairs done; "
             f"{len(ref_logps)} ref-logps reused (precompute SKIPPED)"
         )
     else:
