@@ -272,8 +272,16 @@ from, and GitHub does not document that a push takes a pull request out of the
 queue, so the workflow checks each pull request's head as the queue reports it
 and reads the queue again afterwards. Use the merge method for an exact check.
 
-The repository variable `AI_REVIEWER` picks the reviewer, `coderabbit` when it
-is unset.
+The repository variable `AI_REVIEWER` picks one reviewer or a comma-separated
+fallback chain (for example `heydeer,coderabbit` or
+`heydeer,coderabbit,codex,copilot`), defaulting to `coderabbit` when unset.
+Any reviewer in the chain passing on the head commit passes `ai-review` as
+long as no reviewer in the chain rejected that commit. When every reviewer in
+the chain is verified as credit-limited or rate-limited on the head commit,
+the gate passes automatically for first-party same-repository pull requests
+whose description carries a `Reviewed with review-loop: <N> rounds with ...`
+line (`N >= 1`, outside fenced code blocks). External and fork pull requests
+never use this fallback.
 
 - `coderabbit`: [CodeRabbit](https://www.coderabbit.ai/) reviews pull requests
   that are ready for review, and again after each push until it has reviewed
@@ -291,9 +299,13 @@ is unset.
   status passes when that check succeeds on the head commit and HeyDeer has
   posted its review of this pull request at that commit, which it does on a
   clean review too, and fails when the check fails; a skipped or cancelled
-  review leaves it pending. The check run belongs to the commit, so the review
+  review leaves it pending unless it reports credit or rate-limit exhaustion
+  and a fallback applies. The check run belongs to the commit, so the review
   ties the pass to the pull request it reviewed. Comment `@heydeer review` to
   ask again.
+- `copilot`: [GitHub Copilot code review](https://docs.github.com/en/copilot/using-github-copilot/code-review/using-copilot-code-review)
+  posts its review as `copilot-pull-request-reviewer[bot]`. The status passes
+  once that review of the head commit is submitted.
 
 Switching reviewers also means turning automatic reviews on for the new one
 and off for the old one. Every reviewer's inline comments are review
@@ -301,9 +313,9 @@ conversations, so resolve each one, with a fix or a reply, before merge.
 Every reviewer is asked to follow the review guidelines in
 [AGENTS.md](../AGENTS.md).
 
-Changes to the CodeRabbit configuration, `AGENTS.md`, `models/`, `docs/adr/`
-and `.github/`, which holds the CI workflows and `CODEOWNERS`, also need
-approval from a code owner listed in `.github/CODEOWNERS`.
+Changes to the CodeRabbit configuration, `.inspan.json`, `AGENTS.md`, `models/`,
+`docs/adr/` and `.github/`, which holds the CI workflows and `CODEOWNERS`, also
+need approval from a code owner listed in `.github/CODEOWNERS`.
 
 ## Architecture decisions (ADRs)
 
