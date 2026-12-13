@@ -47,11 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the run ends, and `spill_experiment` closes its per-step CSV when
   training ends and its copy of the `nvidia-smi` output file once the process
   has started; both files still keep every line written before a crash. When
-  closing the `nvidia-smi` file fails, `spill_experiment` stops `nvidia-smi`
-  and its memory sampler before it fails. A close error while it reads that
-  file back for the chart still only skips the chart. `ab_chunked_softcap` and
-  `verify_dpo_grad` now also fail when closing their training data fails, and
-  so do `model_lab.data.build_confab_negatives` and
+  closing the `nvidia-smi` file fails, `spill_experiment` runs the same
+  cleanup as after a training crash before it fails: it tells its memory
+  sampler to stop, sends `SIGTERM` to `nvidia-smi`, and sends `SIGKILL` if
+  `nvidia-smi` has not exited after 3 seconds. A close error while it reads
+  that file back for the chart still only skips the chart.
+  `ab_chunked_softcap` and `verify_dpo_grad` now also fail when closing their
+  training data fails, and so do `model_lab.data.build_confab_negatives` and
   `model_lab.data.build_corrected_kto` when closing the KTO prompts or eval
   tasks that their held-out check reads fails.
 
