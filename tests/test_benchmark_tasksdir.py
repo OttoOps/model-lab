@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-def test_tasks_dir_flag_is_accepted():
+def test_tasks_dir_flag_is_accepted() -> None:
     out = subprocess.run(
         [sys.executable, "-m", "model_lab.rlm.benchmark", "--help"],
         capture_output=True,

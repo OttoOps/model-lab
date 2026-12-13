@@ -12,6 +12,8 @@ pytest.importorskip("prehend")
 import json
 import subprocess
 import sys
+from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from model_lab.rlm import benchmark
@@ -22,29 +24,29 @@ from model_lab.rlm import benchmark
 
 
 class TestCLIFlags:
-    def _help(self):
+    def _help(self) -> str:
         return subprocess.run(
             [sys.executable, "-m", "model_lab.rlm.benchmark", "--help"],
             capture_output=True,
             text=True,
         ).stdout
 
-    def test_help_lists_direct_threshold(self):
+    def test_help_lists_direct_threshold(self) -> None:
         assert "--direct-threshold" in self._help()
 
-    def test_help_lists_candidates(self):
+    def test_help_lists_candidates(self) -> None:
         assert "--candidates" in self._help()
 
-    def test_help_lists_candidate_temperature(self):
+    def test_help_lists_candidate_temperature(self) -> None:
         assert "--candidate-temperature" in self._help()
 
-    def test_help_lists_confidence(self):
+    def test_help_lists_confidence(self) -> None:
         assert "--confidence" in self._help()
 
-    def test_help_lists_candidate_parallel(self):
+    def test_help_lists_candidate_parallel(self) -> None:
         assert "--candidate-parallel" in self._help()
 
-    def test_defaults(self):
+    def test_defaults(self) -> None:
         stdout_lower = self._help().lower()
         assert "default: 0" in stdout_lower or "default 0" in stdout_lower
         assert "default: 1" in stdout_lower or "default 1" in stdout_lower
@@ -58,7 +60,9 @@ class TestCLIFlags:
 class TestRunOneTaskDispatch:
     """Verify _run_one_task creates a Harness with the right params."""
 
-    def _base_params(self, context_len, direct_threshold=0, n_candidates=1):
+    def _base_params(
+        self, context_len: int, direct_threshold: int = 0, n_candidates: int = 1
+    ) -> dict[str, Any]:
         return {
             "task": {
                 "id": "routing_test",
@@ -80,7 +84,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_creates_srlm_with_threshold(self, mock_logger_cls, mock_harness_cls):
+    def test_creates_srlm_with_threshold(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -91,7 +97,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_creates_srlm_with_candidates(self, mock_logger_cls, mock_harness_cls):
+    def test_creates_srlm_with_candidates(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -102,7 +110,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_result_has_mode_field(self, mock_logger_cls, mock_harness_cls):
+    def test_result_has_mode_field(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "direct"}
@@ -112,7 +122,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_defaults_to_rlm_mode(self, mock_logger_cls, mock_harness_cls):
+    def test_defaults_to_rlm_mode(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -124,7 +136,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_passes_candidate_temperature(self, mock_logger_cls, mock_harness_cls):
+    def test_passes_candidate_temperature(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -137,7 +151,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_passes_confidence_elicitation(self, mock_logger_cls, mock_harness_cls):
+    def test_passes_confidence_elicitation(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -150,7 +166,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_passes_candidate_parallel(self, mock_logger_cls, mock_harness_cls):
+    def test_passes_candidate_parallel(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -164,8 +182,8 @@ class TestRunOneTaskDispatch:
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
     def test_candidate_parallel_defaults_to_sequential(
-        self, mock_logger_cls, mock_harness_cls
-    ):
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -176,7 +194,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_error_returns_mode_error(self, mock_logger_cls, mock_harness_cls):
+    def test_error_returns_mode_error(
+        self, mock_logger_cls: MagicMock, mock_harness_cls: MagicMock
+    ) -> None:
         mock_harness_cls.return_value.completion.side_effect = RuntimeError("boom")
         result = benchmark._run_one_task(self._base_params(100))
         assert result["correct"] is False
@@ -195,8 +215,8 @@ class TestRunBenchmarkWiring:
 
     @patch("model_lab.rlm.benchmark._run_tasks_parallel")
     def test_common_dict_threads_candidate_parallel(
-        self, mock_run, tmp_path, monkeypatch
-    ):
+        self, mock_run: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         mock_run.return_value = iter([])
         tasks_dir = tmp_path / "tasks"
         tasks_dir.mkdir()
