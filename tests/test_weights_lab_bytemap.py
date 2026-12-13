@@ -61,7 +61,7 @@ def _write(
 @pytest.fixture
 def model(tmp_path: Path) -> list[Path]:
     f32 = np.float32
-    main = {
+    main: dict[str, np.ndarray] = {
         "token_embd.weight": np.zeros((N_VOCAB, N_EMBD), f32),
         "output.weight": np.zeros((N_VOCAB, N_EMBD), np.float16),
         "blk.0.attn_q.weight": ATTN_Q,

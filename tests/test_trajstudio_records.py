@@ -15,13 +15,13 @@ from model_lab.studio.records import (
 REPO = Path(__file__).resolve().parents[1]
 
 
-def test_parse_line_bad_json_returns_none():
+def test_parse_line_bad_json_returns_none() -> None:
     assert parse_line(b"{broken") is None
     assert parse_line(b'"just a string"') is None
     assert parse_line(b'{"ok": 1}') == {"ok": 1}
 
 
-def test_detect_dialects():
+def test_detect_dialects() -> None:
     assert detect_dialect({"type": "metadata", "root_model": "m"}) == "raw_trajectory"
     assert detect_dialect({"type": "iteration", "iteration": 1}) == "raw_trajectory"
     assert detect_dialect({"prompt": [], "completion": [], "label": True}) == "kto"
@@ -30,7 +30,7 @@ def test_detect_dialects():
     assert detect_dialect(None) == "generic"
 
 
-def test_summarize_iteration():
+def test_summarize_iteration() -> None:
     rec = {
         "type": "iteration",
         "iteration": 2,
@@ -50,7 +50,7 @@ def test_summarize_iteration():
     assert "hello world" in s["summary"]
 
 
-def test_summarize_kto_and_parse_error():
+def test_summarize_kto_and_parse_error() -> None:
     rec = {
         "prompt": [
             {"role": "system", "content": "sys"},
@@ -66,7 +66,7 @@ def test_summarize_kto_and_parse_error():
     assert bad["parse_error"] is True
 
 
-def test_cap_fields_truncates_and_pointers():
+def test_cap_fields_truncates_and_pointers() -> None:
     obj = {"a": "x" * (FIELD_CAP + 10), "b": [{"c/d": "y" * (FIELD_CAP + 1)}], "n": 5}
     capped = cap_fields(obj)
     assert capped["a"]["__truncated__"] is True
@@ -77,7 +77,7 @@ def test_cap_fields_truncates_and_pointers():
     assert capped["n"] == 5
 
 
-def test_resolve_pointer():
+def test_resolve_pointer() -> None:
     obj = {"a": [{"b": "v"}], "c/d": "w"}
     assert resolve_pointer(obj, "") is obj
     assert resolve_pointer(obj, "/a/0/b") == "v"
@@ -98,7 +98,7 @@ KTO = REPO / "trajectories" / "sft" / "kto_data_v05.jsonl"
 
 
 @pytest.mark.skipif(not RAW_FILES, reason="no real raw trajectories present")
-def test_real_raw_dialect_and_summaries():
+def test_real_raw_dialect_and_summaries() -> None:
     from model_lab.studio.jsonl_index import LineIndex
 
     idx = LineIndex(str(RAW_FILES[0]))
@@ -110,7 +110,7 @@ def test_real_raw_dialect_and_summaries():
 
 
 @pytest.mark.skipif(not KTO.is_file(), reason="no real KTO file present")
-def test_real_kto_dialect():
+def test_real_kto_dialect() -> None:
     from model_lab.studio.jsonl_index import LineIndex
 
     idx = LineIndex(str(KTO))
