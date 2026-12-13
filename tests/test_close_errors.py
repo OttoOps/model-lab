@@ -1234,7 +1234,42 @@ def _load_gemma4_unified_trainer(
     return _load_isolated(f"model_lab.gemma4_unified.{name}")
 
 
-def _record_opens(monkeypatch: pytest.MonkeyPatch, module: ModuleType) -> list[IO[Any]]:
+_MODEL_LAB = Path(__file__).parents[1] / "src/model_lab"
+
+
+def _load_moe_fused_trainer(monkeypatch: pytest.MonkeyPatch, name: str) -> ModuleType:
+    monkeypatch.setenv("TORCHDYNAMO_DISABLE", "1")
+    _stub_gemma4_unified_imports(monkeypatch)
+    _stub_module(
+        monkeypatch,
+        "model_lab.gemma4_moe_fused",
+        __path__=[str(_MODEL_LAB / "gemma4_moe_fused")],
+        patch_gemma4_fused_moe=lambda: None,
+    )
+    _stub_module(
+        monkeypatch,
+        "model_lab.qwen35_moe_fused",
+        __path__=[str(_MODEL_LAB / "qwen35_moe_fused")],
+        patch_qwen35_fused_moe=lambda: None,
+    )
+    _stub_module(monkeypatch, "qwen3_moe_fused")
+    _stub_module(monkeypatch, "qwen3_moe_fused.lora", patch_lora_config=lambda: None)
+    train_sft = _load_isolated("model_lab.gemma4_moe_fused.train_sft")
+    monkeypatch.setitem(sys.modules, "model_lab.gemma4_moe_fused.train_sft", train_sft)
+    if name == "gemma4_moe_fused.train_sft":
+        return train_sft
+    return _load_isolated(f"model_lab.{name}")
+
+
+def _load_trainer(monkeypatch: pytest.MonkeyPatch, name: str) -> ModuleType:
+    if "." in name:
+        return _load_moe_fused_trainer(monkeypatch, name)
+    return _load_gemma4_unified_trainer(monkeypatch, name)
+
+
+def _record_opens(
+    monkeypatch: pytest.MonkeyPatch, *modules: ModuleType
+) -> list[IO[Any]]:
     opened: list[IO[Any]] = []
 
     def fake_open(*args: Any, **kwargs: Any) -> IO[Any]:
@@ -1242,26 +1277,51 @@ def _record_opens(monkeypatch: pytest.MonkeyPatch, module: ModuleType) -> list[I
         opened.append(f)
         return f
 
-    monkeypatch.setattr(module, "open", fake_open, raising=False)
+    for module in modules:
+        monkeypatch.setattr(module, "open", fake_open, raising=False)
     return opened
 
 
-@pytest.fixture(
-    params=[("train_dpo", "[]"), ("train_kto", ""), ("train_orpo", "[]")],
-    ids=lambda p: p[0],
-)
-def loop_trainer(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def _fake_moe_fused_model(
+    monkeypatch: pytest.MonkeyPatch, m: ModuleType, model: Any, tokenizer: Any
+) -> None:
+    monkeypatch.setattr(m.torch, "bfloat16", None, raising=False)
+    monkeypatch.setattr(
+        m, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda *a, **k: tokenizer)
+    )
+    monkeypatch.setattr(
+        m,
+        "AutoModelForCausalLM",
+        SimpleNamespace(from_pretrained=lambda *a, **k: model),
+    )
+    monkeypatch.setattr(m, "BitsAndBytesConfig", lambda **kw: None)
+    monkeypatch.setattr(m, "prepare_model_for_kbit_training", lambda model, **kw: model)
+    monkeypatch.setattr(m, "LoraConfig", lambda **kw: None)
+    monkeypatch.setattr(m, "get_peft_model", lambda model, config: model)
+
+
+def _loop_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, empty_data: str
 ) -> SimpleNamespace:
-    name, empty_data = request.param
-    m = _load_gemma4_unified_trainer(monkeypatch, name)
+    m = _load_trainer(monkeypatch, name)
     log = tmp_path / "training.log"
     log.write_text("earlier run\n")
     data = tmp_path / "data"
     data.write_text(empty_data)
     run = SimpleNamespace(
-        m=m, log=log, crash=False, opened=_record_opens(monkeypatch, m), at_save=[]
+        m=m,
+        log=log,
+        data=data,
+        crash=False,
+        opened=_record_opens(monkeypatch, m),
+        after_ready=[],
+        at_save=[],
     )
+
+    class _Watchdog(_FakeVRAMWatchdog):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            run.after_ready.append(log.read_text().splitlines())
 
     def save_pretrained(output: str) -> None:
         closed = [f.closed for f in run.opened if f.name == str(log)]
@@ -1270,6 +1330,9 @@ def loop_trainer(
             raise RuntimeError("CUDA out of memory")
 
     model = SimpleNamespace(
+        config=SimpleNamespace(),
+        gradient_checkpointing_enable=lambda **kw: None,
+        print_trainable_parameters=lambda: None,
         get_output_embeddings=lambda: SimpleNamespace(weight=None),
         eval=lambda: None,
         train=lambda: None,
@@ -1277,17 +1340,35 @@ def loop_trainer(
         save_pretrained=save_pretrained,
     )
     tokenizer = SimpleNamespace(save_pretrained=lambda output: None)
+    argv = ["x", "--data", str(data), "--output", str(tmp_path / "out")]
+    if "." in name:
+        _fake_moe_fused_model(monkeypatch, m, model, tokenizer)
+        argv += ["--mem-fraction", "0"]
+    else:
+        monkeypatch.setattr(m, "build_model", lambda args: (model, tokenizer))
+    monkeypatch.setattr(m, "VRAMWatchdog", _Watchdog)
     monkeypatch.setattr(m, "TRAINING_LOG", str(log))
-    monkeypatch.setattr(m, "build_model", lambda args: (model, tokenizer))
     monkeypatch.setattr(m, "LigerFusedLinearCrossEntropyLoss", lambda **kw: None)
     monkeypatch.setattr(m, "_selfcheck_flce", lambda *args: None)
     monkeypatch.setattr(m, "get_linear_schedule_with_warmup", lambda *args: None)
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["x", "--data", str(data), "--output", str(tmp_path / "out")],
-    )
+    monkeypatch.setattr(sys, "argv", argv)
     return run
+
+
+@pytest.fixture(
+    params=[
+        ("train_dpo", "[]"),
+        ("train_kto", ""),
+        ("train_orpo", "[]"),
+        ("gemma4_moe_fused.train_dpo", "[]"),
+    ],
+    ids=lambda p: p[0],
+)
+def loop_trainer(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> SimpleNamespace:
+    name, empty_data = request.param
+    return _loop_run(monkeypatch, tmp_path, name, empty_data)
 
 
 _LOOP_LINES = ["earlier run", "[watchdog] ready"]
@@ -1304,6 +1385,7 @@ def test_loop_trainers_close_training_log_when_run_ends(
             run.m.main()
     else:
         run.m.main()
+    assert run.after_ready == [_LOOP_LINES]
     assert run.at_save == [([False], _LOOP_LINES)]
     assert run.log.read_text().splitlines() == _LOOP_LINES
     (fh,) = [f for f in run.opened if f.name == str(run.log)]
@@ -1318,6 +1400,17 @@ def test_loop_trainers_raise_training_log_close_error(
     with pytest.raises(OSError, match="injected close error"):
         run.m.main()
     assert run.at_save == [([], _LOOP_LINES)]
+    assert run.log.read_text().splitlines() == _LOOP_LINES
+
+
+def test_moe_fused_dpo_raises_data_close_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run = _loop_run(monkeypatch, tmp_path, "gemma4_moe_fused.train_dpo", "[]")
+    _fail_close_on(monkeypatch, run.m, run.data, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        run.m.main()
+    assert run.at_save == []
     assert run.log.read_text().splitlines() == _LOOP_LINES
 
 
@@ -1396,23 +1489,32 @@ class _FakeSFTTrainer:
         self.saved.append(output)
 
 
+_CallbackRun = tuple[ModuleType, Path, str, list[str], list[ModuleType]]
+_SFT_STEP = "sft step 1/1 loss 1.0000 "
+
+
 @pytest.fixture(
     params=[
-        ("train_sft", "build_sft_config", "sft step 1/1 loss 1.0000 ", []),
+        ("train_sft", "build_sft_config", _SFT_STEP, []),
         (
             "train_cpt",
             "build_cpt_config",
             "cpt step 1/1 loss 1.0000 ",
             ["loss watchdog line"],
         ),
+        ("gemma4_moe_fused.train_sft", "build_sft_config", _SFT_STEP, []),
+        ("qwen35_moe_fused.train_sft", "build_sft_config", _SFT_STEP, []),
     ],
     ids=lambda p: p[0],
 )
 def callback_trainer(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> tuple[ModuleType, Path, str, list[str]]:
+) -> _CallbackRun:
     name, config_builder, prefix, tail = request.param
-    m = _load_gemma4_unified_trainer(monkeypatch, name)
+    m = _load_trainer(monkeypatch, name)
+    openers = [m]
+    if name == "qwen35_moe_fused.train_sft":
+        openers.append(sys.modules["model_lab.gemma4_moe_fused.train_sft"])
     log = tmp_path / "training.log"
     log.write_text("earlier run\n")
     monkeypatch.setattr(m, "TRAINING_LOG", str(log))
@@ -1429,17 +1531,17 @@ def callback_trainer(
         "argv",
         ["x", "--data", "d.jsonl", "--output", str(tmp_path / "out")],
     )
-    return m, log, prefix, tail
+    return m, log, prefix, tail, openers
 
 
 @pytest.mark.parametrize("crash", [False, True])
 def test_callback_trainers_close_training_log_when_run_ends(
     monkeypatch: pytest.MonkeyPatch,
-    callback_trainer: tuple[ModuleType, Path, str, list[str]],
+    callback_trainer: _CallbackRun,
     crash: bool,
 ) -> None:
-    m, log, prefix, tail = callback_trainer
-    opened = _record_opens(monkeypatch, m)
+    m, log, prefix, tail, openers = callback_trainer
+    opened = _record_opens(monkeypatch, *openers)
     monkeypatch.setattr(_FakeSFTTrainer, "crash", crash)
     if crash:
         with pytest.raises(RuntimeError, match="CUDA out of memory"):
@@ -1461,10 +1563,11 @@ def test_callback_trainers_close_training_log_when_run_ends(
 
 def test_callback_trainers_raise_training_log_close_error(
     monkeypatch: pytest.MonkeyPatch,
-    callback_trainer: tuple[ModuleType, Path, str, list[str]],
+    callback_trainer: _CallbackRun,
 ) -> None:
-    m, log, prefix, tail = callback_trainer
-    _fail_close_on(monkeypatch, m, log, "a")
+    m, log, prefix, tail, openers = callback_trainer
+    for module in openers:
+        _fail_close_on(monkeypatch, module, log, "a")
     with pytest.raises(OSError, match="injected close error"):
         m.main()
     (trainer,) = _FakeSFTTrainer.made

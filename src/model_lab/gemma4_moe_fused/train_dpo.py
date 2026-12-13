@@ -46,7 +46,7 @@ import argparse  # noqa: I001  # _kernels puts the kernel repo on sys.path, see 
 import glob
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, TypedDict
 
 import bitsandbytes as bnb
@@ -357,13 +357,19 @@ def main() -> None:
             "allowing sysmem spill for long pairs"
         )
     device = torch.device("cuda:0")
-    _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #25
+    with open(TRAINING_LOG, "a") as training_log:
 
-    def _log(msg: str) -> None:
-        print(msg, flush=True)
-        _training_log.write(msg + "\n")
-        _training_log.flush()
+        def _log(msg: str) -> None:
+            print(msg, flush=True)
+            training_log.write(msg + "\n")
+            training_log.flush()
 
+        _train(args, device, _log)
+
+
+def _train(
+    args: argparse.Namespace, device: "torch.device", _log: Callable[[str], None]
+) -> None:
     watchdog = VRAMWatchdog(
         device_gb=args.device_gb,
         spill_limit_gb=args.spill_limit_gb,
@@ -430,7 +436,8 @@ def main() -> None:
 
     # Build + length-filter the dataset (prompt is ~3200 tok; never truncate it -> drop
     # over-long).
-    raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #25
+    with open(args.data) as f:
+        raw = json.load(f)
     data: list[_Pair]
     data, dropped = [], 0
     for x in raw:
