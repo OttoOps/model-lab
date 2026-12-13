@@ -18,7 +18,8 @@ takes the per-expert `experts.N.gate_proj.*` form, remapping `mtp.` -> `model.` 
 load. Training drops the head (MoeFusedLinear has no MTP module), so this is off by
 default; serving wants it for `--speculative-config '{"method":"mtp",...}'`.
 
-    python -m model_lab.qwen35_moe_fused.convert <src_hf_dir> <dst_fused_dir> [--keep-mtp]
+    python -m model_lab.qwen35_moe_fused.convert <src_hf_dir> <dst_fused_dir> \
+        [--keep-mtp]
 """
 
 import json
@@ -28,7 +29,6 @@ from pathlib import Path
 
 from safetensors import safe_open
 from safetensors.torch import save_file
-
 
 RENAME_SUFFIXES = (".experts.gate_up_proj", ".experts.down_proj")
 DROP_PREFIXES = ("model.visual.",)
@@ -78,7 +78,7 @@ def convert(src: Path, dst: Path, keep_mtp: bool = False) -> None:
         tensors = {}
         with safe_open(shard, framework="pt") as f:
             metadata = f.metadata() or {}
-            for key in f.keys():
+            for key in f.keys():  # noqa: SIM118  # safe_open has keys() but no __iter__
                 nk = _new_key(key, keep_mtp)
                 if nk is None:
                     dropped += 1
@@ -118,6 +118,7 @@ if __name__ == "__main__":
     pos = [a for a in sys.argv[1:] if a != "--keep-mtp"]
     if len(pos) != 2:
         raise SystemExit(
-            "usage: python -m model_lab.qwen35_moe_fused.convert <src_hf_dir> <dst_fused_dir> [--keep-mtp]"
+            "usage: python -m model_lab.qwen35_moe_fused.convert "
+            "<src_hf_dir> <dst_fused_dir> [--keep-mtp]"
         )
     convert(Path(pos[0]), Path(pos[1]), keep_mtp)

@@ -1,15 +1,17 @@
 """Merge a fused-MoE QLoRA adapter into the gemma-4 base and emit a GGUF-ready HF dir.
 
-`LoraMoeFusedLinear.merge()` is NotImplementedError upstream, so we merge at the state-dict
-level (CPU, shard-by-shard, low RAM): for every base weight W with a LoRA A/B pair,
+`LoraMoeFusedLinear.merge()` is NotImplementedError upstream, so we merge at the
+state-dict level (CPU, shard-by-shard, low RAM): for every base weight W with a LoRA A/B
+pair,
 
-    W' = W + (alpha/r) * delta      delta = B @ A          (2D: attn + dense mlp)
-                                    delta = bmm(B, A)      (3D: fused experts, per-expert)
+    W' = W + (alpha/r) * delta    delta = B @ A        (2D: attn + dense mlp)
+                                  delta = bmm(B, A)    (3D: fused experts, per-expert)
 
-Then UNFUSE the expert keys back to the converter-native gemma-4 layout: llama.cpp's Gemma4
-converter reads `model.layers.{i}.experts.{gate_up,down}_proj` (a fused 3D tensor with NO
-`.weight` suffix - see convert_hf_to_gguf.py filter_tensors). Our fused base added that suffix
-(see src/model_lab/gemma4_moe_fused/convert.py), so merging is the moment to strip it back off.
+Then UNFUSE the expert keys back to the converter-native gemma-4 layout: llama.cpp's
+Gemma4 converter reads `model.layers.{i}.experts.{gate_up,down}_proj` (a fused 3D tensor
+with NO `.weight` suffix - see convert_hf_to_gguf.py filter_tensors). Our fused base
+added that suffix (see src/model_lab/gemma4_moe_fused/convert.py), so merging is the
+moment to strip it back off.
 
     python -m model_lab.gemma4_moe_fused.merge \
         --base .models/gemma-4-19B-REAP-fused \
@@ -28,9 +30,9 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
-
-# gemma-4 fused expert weights carry a `.weight` suffix our convert.py added; the llama.cpp
-# Gemma4 converter wants the raw 3D param name. Strip the suffix on these keys only.
+# gemma-4 fused expert weights carry a `.weight` suffix our convert.py added; the
+# llama.cpp Gemma4 converter wants the raw 3D param name. Strip the suffix on these keys
+# only.
 _EXPERT_SUFFIXES = (".experts.gate_up_proj.weight", ".experts.down_proj.weight")
 _ADAPTER_PREFIX = "base_model.model."
 
@@ -43,7 +45,8 @@ def _unfuse_key(key: str) -> str:
 
 
 def _base_key_of(lora_key: str) -> str:
-    """`base_model.model.model.layers.0.self_attn.q_proj.lora_A.weight` -> `model.layers.0.self_attn.q_proj.weight`."""
+    """`base_model.model.model.layers.0.self_attn.q_proj.lora_A.weight` ->
+    `model.layers.0.self_attn.q_proj.weight`."""
     k = (
         lora_key[len(_ADAPTER_PREFIX) :]
         if lora_key.startswith(_ADAPTER_PREFIX)
@@ -53,7 +56,8 @@ def _base_key_of(lora_key: str) -> str:
 
 
 def _module_of(base_key: str) -> str:
-    """Strip leading `model.` and trailing `.weight` -> the PEFT module name used by rank/alpha patterns."""
+    """Strip leading `model.` and trailing `.weight` -> the PEFT module name used by
+    rank/alpha patterns."""
     m = base_key
     if m.startswith("model."):
         m = m[len("model.") :]
@@ -78,11 +82,12 @@ def _load_adapter(adapter_dir: Path):
     cfg = json.loads((adapter_dir / "adapter_config.json").read_text())
     if cfg.get("use_rslora"):
         raise SystemExit(
-            "use_rslora=True changes scaling to alpha/sqrt(r); not handled - extend _scaling_for"
+            "use_rslora=True changes scaling to alpha/sqrt(r); not handled - extend "
+            "_scaling_for"
         )
     A, B = {}, {}
     with safe_open(adapter_dir / "adapter_model.safetensors", framework="pt") as f:
-        for k in f.keys():
+        for k in f.keys():  # noqa: SIM118  # safe_open has keys() but no __iter__
             bk = _base_key_of(k)
             if k.endswith(".lora_A.weight"):
                 A[bk] = f.get_tensor(k)
@@ -98,10 +103,9 @@ def _load_adapter(adapter_dir: Path):
 def _delta(a: torch.Tensor, b: torch.Tensor, scaling: float) -> torch.Tensor:
     a = a.float()
     b = b.float()
-    if a.ndim == 3:  # fused experts: (E, r, in) x (E, out, r) -> (E, out, in)
-        d = torch.bmm(b, a)
-    else:  # linear: (r, in) x (out, r) -> (out, in)
-        d = b @ a
+    # fused experts: (E, r, in) x (E, out, r) -> (E, out, in)
+    # linear: (r, in) x (out, r) -> (out, in)
+    d = torch.bmm(b, a) if a.ndim == 3 else b @ a
     return scaling * d
 
 
@@ -125,19 +129,20 @@ def merge(
         tensors = {}
         with safe_open(shard, framework="pt") as f:
             meta = f.metadata() or {}
-            for key in f.keys():
+            for key in f.keys():  # noqa: SIM118  # safe_open has keys() but no __iter__
                 w = f.get_tensor(key)
                 if key in A:
                     s = _scaling_for(_module_of(key), cfg)
                     d = _delta(A[key], B[key], s).to(w.dtype)
                     if d.shape != w.shape:
                         raise SystemExit(
-                            f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(d.shape)}"
+                            f"shape mismatch {key}: base {tuple(w.shape)} "
+                            f"vs delta {tuple(d.shape)}"
                         )
                     w = w + d
                     merged_keys += 1
-                # keep_fused: leave expert keys as `.weight` (the fused 4-bit training layout);
-                # otherwise strip `.weight` for the llama.cpp GGUF converter.
+                # keep_fused: leave expert keys as `.weight` (the fused 4-bit training
+                # layout); otherwise strip `.weight` for the llama.cpp GGUF converter.
                 nk = key if keep_fused else _unfuse_key(key)
                 renamed_keys += nk != key
                 tensors[nk] = w
@@ -147,7 +152,8 @@ def merge(
 
     if merged_keys != len(A):
         raise SystemExit(
-            f"merged {merged_keys} keys but adapter had {len(A)} - base/adapter key mismatch"
+            f"merged {merged_keys} keys but adapter had {len(A)} - "
+            "base/adapter key mismatch"
         )
 
     # Rewrite the shard index with the unfused keys.
@@ -157,14 +163,16 @@ def merge(
         index["weight_map"] = new_weight_map
         (out_dir / index_path.name).write_text(json.dumps(index, indent=2))
 
-    # Copy config / tokenizer / everything else. In GGUF mode config.json is rewritten for the
-    # converter; in keep_fused mode it is copied verbatim (stays Gemma4ForCausalLM for training).
+    # Copy config / tokenizer / everything else. In GGUF mode config.json is rewritten
+    # for the converter; in keep_fused mode it is copied verbatim (stays
+    # Gemma4ForCausalLM for training).
     for f in base_dir.iterdir():
         if f.suffix == ".safetensors" or f.name == "model.safetensors.index.json":
             continue
         if f.name == "config.json" and not keep_fused:
             conf = json.loads(f.read_text())
-            # llama.cpp registers the Gemma4 converter under the ConditionalGeneration arch string.
+            # llama.cpp registers the Gemma4 converter under the ConditionalGeneration
+            # arch string.
             conf["architectures"] = ["Gemma4ForConditionalGeneration"]
             (out_dir / f.name).write_text(json.dumps(conf, indent=2))
         elif f.is_file():
@@ -172,7 +180,8 @@ def merge(
 
     what = "kept fused" if keep_fused else "unfused"
     print(
-        f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys -> {out_dir}"
+        f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys "
+        f"-> {out_dir}"
     )
 
 
@@ -184,8 +193,8 @@ def main() -> None:
     ap.add_argument(
         "--keep-fused",
         action="store_true",
-        help="keep the fused .weight expert layout + CausalLM arch (for 4-bit DPO training) "
-        "instead of the unfused GGUF-converter layout",
+        help="keep the fused .weight expert layout + CausalLM arch (for 4-bit DPO "
+        "training) instead of the unfused GGUF-converter layout",
     )
     args = ap.parse_args()
     merge(

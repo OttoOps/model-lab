@@ -1,15 +1,17 @@
 """QLoRA SFT for the fused gemma-4 19B on a single 32GB GPU.
 
-Trains the RLM orchestration protocol on the per-step trajectories. Each example is exactly
-(system, user, assistant) -> mapped to TRL prompt/completion so loss is assistant-only (we do
-not train on the re-embedded history in the user turn). See docs/blog/moe-4bit-port.md + sft-runbook.md.
+Trains the RLM orchestration protocol on the per-step trajectories. Each example is
+exactly (system, user, assistant) -> mapped to TRL prompt/completion so loss is
+assistant-only (we do not train on the re-embedded history in the user turn). See
+docs/blog/moe-4bit-port.md + sft-runbook.md.
 
-Loss uses TRL's loss_type="chunked_nll" (trl>=1.4): the lm_head projection is computed only on the
-non-ignored completion tokens, so the full [seq x 262144] logits never materialise (the old VRAM
-bottleneck that forced short max_length caps). The chunked path applies gemma's
-final_logit_softcapping=30 and the -100 completion mask natively (verified in the trl 1.5.1 source:
-softcap read from config root when not a VLM; `valid = labels != -100`; normalised by
-num_items_in_batch). This replaces the hand-rolled FLCE we would otherwise have needed.
+Loss uses TRL's loss_type="chunked_nll" (trl>=1.4): the lm_head projection is computed
+only on the non-ignored completion tokens, so the full [seq x 262144] logits never
+materialise (the old VRAM bottleneck that forced short max_length caps). The chunked
+path applies gemma's final_logit_softcapping=30 and the -100 completion mask natively
+(verified in the trl 1.5.1 source: softcap read from config root when not a VLM; `valid
+= labels != -100`; normalised by num_items_in_batch). This replaces the hand-rolled FLCE
+we would otherwise have needed.
 
     python -m model_lab.gemma4_moe_fused.train_sft \
         --model .models/gemma-4-19B-REAP-fused \
@@ -18,9 +20,10 @@ num_items_in_batch). This replaces the hand-rolled FLCE we would otherwise have 
         [--max-steps 2]   # tiny smoke run
 
 The model/dataset/config builders are factored into module-level functions (build_model,
-build_dataset, build_sft_config) so src/model_lab/ops/vram_probe.py can construct the IDENTICAL training
-setup and measure true peak VRAM on the worst-case (longest) example. Any change to the training
-setup MUST go through these functions so the probe never drifts from what actually runs.
+build_dataset, build_sft_config) so src/model_lab/ops/vram_probe.py can construct the
+IDENTICAL training setup and measure true peak VRAM on the worst-case (longest) example.
+Any change to the training setup MUST go through these functions so the probe never
+drifts from what actually runs.
 
 HARD RULES (proven the expensive way): gradient checkpointing is mandatory; never set
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments (causes "CUDA device not ready").
@@ -28,12 +31,12 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments (causes "CUDA device not ready").
 
 import os
 
-# gemma-4's @use_kernelized_func triggers torch.compile/TorchInductor, which hangs on top of the
-# custom Triton MoE kernels under the Trainer. Force eager mode (the kernels are already Triton).
-# Must be set before importing torch.
+# gemma-4's @use_kernelized_func triggers torch.compile/TorchInductor, which hangs on
+# top of the custom Triton MoE kernels under the Trainer. Force eager mode (the kernels
+# are already Triton). Must be set before importing torch.
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
-import argparse
+import argparse  # noqa: I001  # _kernels puts the kernel repo on sys.path, see #26
 
 import torch
 from datasets import load_dataset
@@ -56,7 +59,7 @@ class _PrintMetricsCallback(TrainerCallback):
     """Print structured metric lines for Promtail/Loki ingestion."""
 
     def __init__(self, log_file=None):
-        self._f = open(log_file, "a") if log_file else None
+        self._f = open(log_file, "a") if log_file else None  # noqa: SIM115  # closed at exit, see #25
 
     def _emit(self, msg):
         print(msg, flush=True)
@@ -84,7 +87,8 @@ class _PrintMetricsCallback(TrainerCallback):
 
 
 def _to_prompt_completion(example):
-    """ShareGPT conversation [system, human, gpt] -> {prompt:[system,user], completion:[assistant]}."""
+    """ShareGPT conversation [system, human, gpt] -> {prompt:[system,user],
+    completion:[assistant]}."""
     msgs = [
         {"role": _ROLE[t["from"]], "content": t["value"]}
         for t in example["conversations"]
@@ -93,10 +97,12 @@ def _to_prompt_completion(example):
 
 
 def tokenized_length(tokenizer, example) -> int:
-    """Tokenized length of a {prompt, completion} example, matching the SFT length filter exactly.
+    """Tokenized length of a {prompt, completion} example, matching the SFT length
+    filter exactly.
 
-    This is the SAME measurement used by build_dataset's drop filter, so callers (e.g. the VRAM
-    probe) can rank examples by the length that actually determines per-step activation memory.
+    This is the SAME measurement used by build_dataset's drop filter, so callers (e.g.
+    the VRAM probe) can rank examples by the length that actually determines per-step
+    activation memory.
     """
     text = tokenizer.apply_chat_template(
         example["prompt"] + example["completion"], tokenize=False
@@ -113,8 +119,9 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--max-steps", type=int, default=-1, help="override epochs for a smoke run"
     )
-    # batch 1 + grad-accum 8 (effective batch 8). loss_type="chunked_nll" (SFTConfig below) keeps the
-    # [seq x 262144] lm_head projection off-peak, so the old logit-memory ceiling no longer binds.
+    # batch 1 + grad-accum 8 (effective batch 8). loss_type="chunked_nll" (SFTConfig
+    # below) keeps the [seq x 262144] lm_head projection off-peak, so the old
+    # logit-memory ceiling no longer binds.
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-4)
@@ -156,7 +163,8 @@ def make_parser() -> argparse.ArgumentParser:
 def build_model(args):
     """Load the 4-bit fused model + attach the LoRA adapter exactly as training does.
 
-    Returns (model, tokenizer). Mirrors the production setup so the VRAM probe is faithful.
+    Returns (model, tokenizer). Mirrors the production setup so the VRAM probe is
+    faithful.
     """
     patch_gemma4_fused_moe()
     patch_lora_config()
@@ -176,7 +184,8 @@ def build_model(args):
         dtype=torch.bfloat16,
     )
     model.config.use_cache = False
-    # Mandatory: keep the dequantized experts from being retained across all 30 layers for backward.
+    # Mandatory: keep the dequantized experts from being retained across all 30 layers
+    # for backward.
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
     model.gradient_checkpointing_enable(
         gradient_checkpointing_kwargs={"use_reentrant": False}
@@ -216,8 +225,9 @@ def build_model(args):
 def build_dataset(args, tokenizer):
     """Load the ShareGPT data, map to prompt/completion, and drop over-length examples.
 
-    Drops (rather than truncates) examples longer than max_length: truncation would cut the short
-    assistant completion. Completions are tiny (median ~66 tok), so length lives in the prompt.
+    Drops (rather than truncates) examples longer than max_length: truncation would cut
+    the short assistant completion. Completions are tiny (median ~66 tok), so length
+    lives in the prompt.
     """
     dataset = load_dataset("json", data_files=args.data, split="train")
     dataset = dataset.map(_to_prompt_completion, remove_columns=dataset.column_names)
@@ -244,15 +254,18 @@ def build_sft_config(args) -> SFTConfig:
         weight_decay=0.01,
         max_length=args.max_length,
         packing=False,
-        completion_only_loss=True,  # prompt is masked; train only on the assistant action
-        loss_type="chunked_nll",  # chunked lm_head projection: no full logits; native softcap + -100 mask
+        # prompt is masked; train only on the assistant action
+        completion_only_loss=True,
+        # chunked lm_head projection: no full logits; native softcap + -100 mask
+        loss_type="chunked_nll",
         bf16=True,
         optim="paged_adamw_8bit",
         logging_steps=1,
         save_strategy="steps",
         save_steps=30,
         save_total_limit=3,
-        gradient_checkpointing=False,  # already enabled on the model above; don't double-toggle
+        # already enabled on the model above; don't double-toggle
+        gradient_checkpointing=False,
         torch_compile=False,  # eager only; see TORCHDYNAMO_DISABLE note at top
         report_to=["tensorboard"],  # scalars to <output>/runs/
         dataset_num_proc=4,
@@ -279,13 +292,15 @@ def main() -> None:
         processing_class=tokenizer,
         callbacks=[watchdog.as_trainer_callback(), metrics_cb],
     )
-    # resume_from_checkpoint: None=fresh, True=latest ckpt in output_dir, str=that ckpt dir
+    # resume_from_checkpoint: None=fresh, True=latest ckpt in output_dir,
+    # str=that ckpt dir
     resume = args.resume_from_checkpoint
     if resume in ("auto", "latest", "true", "True"):
         resume = True
     if resume:
         print(
-            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+            "Resuming from checkpoint: "
+            f"{resume if resume is not True else 'latest in ' + args.output}"
         )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)

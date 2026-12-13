@@ -2,8 +2,8 @@
 
 The fused module stores each expert tensor as `MoeFusedLinear.weight`, so the checkpoint
 key `...experts.gate_up_proj` must become `...experts.gate_up_proj.weight` (same for
-down_proj). gemma is ALREADY in the (E, out, in) layout MoeFusedLinear expects, so this is
-a pure key rename - tensor values are untouched. All other files are copied verbatim.
+down_proj). gemma is ALREADY in the (E, out, in) layout MoeFusedLinear expects, so this
+is a pure key rename - tensor values are untouched. All other files are copied verbatim.
 
     python -m model_lab.gemma4_moe_fused.convert <src_hf_dir> <dst_fused_dir>
 """
@@ -15,7 +15,6 @@ from pathlib import Path
 
 from safetensors import safe_open
 from safetensors.torch import save_file
-
 
 RENAME_SUFFIXES = (".experts.gate_up_proj", ".experts.down_proj")
 
@@ -38,7 +37,7 @@ def convert(src: Path, dst: Path) -> None:
         tensors = {}
         with safe_open(shard, framework="pt") as f:
             metadata = f.metadata() or {}
-            for key in f.keys():
+            for key in f.keys():  # noqa: SIM118  # safe_open has keys() but no __iter__
                 nk = _new_key(key)
                 renamed += nk != key
                 tensors[nk] = f.get_tensor(key)
@@ -65,6 +64,7 @@ def convert(src: Path, dst: Path) -> None:
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         raise SystemExit(
-            "usage: python -m model_lab.gemma4_moe_fused.convert <src_hf_dir> <dst_fused_dir>"
+            "usage: python -m model_lab.gemma4_moe_fused.convert <src_hf_dir> "
+            "<dst_fused_dir>"
         )
     convert(Path(sys.argv[1]), Path(sys.argv[2]))

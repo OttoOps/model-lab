@@ -52,7 +52,8 @@ def resolve_kernel_source() -> str:
 KERNEL_SOURCE = resolve_kernel_source()
 
 # --- transformers 5.5 compatibility shims for the v4-targeted upstream repo ---
-# OutputRecorder moved from transformers.utils.generic to transformers.utils.output_capturing.
+# OutputRecorder moved from transformers.utils.generic to
+# transformers.utils.output_capturing.
 import transformers.utils.generic as _tf_generic  # noqa: E402
 
 if not hasattr(_tf_generic, "OutputRecorder"):
@@ -62,10 +63,9 @@ if not hasattr(_tf_generic, "OutputRecorder"):
 
 # These are model-agnostic: a 3D-weight grouped-GEMM linear, its 4-bit variant, and the
 # token-by-expert sorting helper. Same code verified correct on the 5090 (sm_120).
-from qwen3_moe_fused.modular_qwen3_moe_fused import MoeFusedLinear  # noqa: E402
 from qwen3_moe_fused.kernels.indexing import get_expert_offsets_and_idx  # noqa: E402
+from qwen3_moe_fused.modular_qwen3_moe_fused import MoeFusedLinear  # noqa: E402
 from qwen3_moe_fused.quantize.layer import MoeFusedLinear4bit  # noqa: E402
-
 
 __all__ = [
     "MoeFusedLinear",

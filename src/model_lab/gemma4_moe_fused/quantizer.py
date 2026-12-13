@@ -1,11 +1,13 @@
 """Teach transformers 5.5's Bnb4BitHfQuantizer to 4-bit-quantize the fused MoE experts.
 
-transformers 5 refactored the load-time quantization path. Two facts make the adaptation small:
+transformers 5 refactored the load-time quantization path. Two facts make the adaptation
+small:
 
   * `param_needs_quantization(model, param_name)` drives BOTH the per-param quantize op
-    (`Bnb4bitQuantize`, which is generic over any module whose target param is a Params4bit)
-    AND `param_element_size` (returns 0.5 bytes for quantized params -> the device-map planner
-    counts the experts as nf4 ~8.5GB instead of bf16 ~34GB, so they no longer spill to CPU/disk).
+    (`Bnb4bitQuantize`, which is generic over any module whose target param is a
+    Params4bit) AND `param_element_size` (returns 0.5 bytes for quantized params -> the
+    device-map planner counts the experts as nf4 ~8.5GB instead of bf16 ~34GB, so they
+    no longer spill to CPU/disk).
   * `_process_model_before_weight_loading` calls the stock `replace_with_bnb_linear`
     (nn.Linear -> Linear4bit); MoeFusedLinear is not an nn.Linear, so it is left for us.
 
@@ -20,7 +22,6 @@ from transformers.quantizers.quantizers_utils import get_module_from_name
 
 from ._kernels import MoeFusedLinear, MoeFusedLinear4bit
 
-
 _orig_process_before = Bnb4BitHfQuantizer._process_model_before_weight_loading
 
 
@@ -34,7 +35,8 @@ def _param_needs_quantization(self, model, param_name, **kwargs) -> bool:
 def _replace_moe_fused_with_4bit(
     model, modules_to_not_convert, quantization_config
 ) -> None:
-    """Recursively swap MoeFusedLinear -> MoeFusedLinear4bit (mirrors bnb's replace walk)."""
+    """Recursively swap MoeFusedLinear -> MoeFusedLinear4bit (mirrors bnb's replace
+    walk)."""
     for name, module in model.named_children():
         if (
             isinstance(module, MoeFusedLinear)
@@ -50,7 +52,8 @@ def _replace_moe_fused_with_4bit(
                 quant_type=quantization_config.bnb_4bit_quant_type,
                 quant_storage=quantization_config.bnb_4bit_quant_storage,
             )
-            # source_cls is read by Bnb4bitQuantize.convert (Conv1D transpose check); set it.
+            # source_cls is read by Bnb4bitQuantize.convert (Conv1D transpose check);
+            # set it.
             new_module.source_cls = MoeFusedLinear
             new_module.requires_grad_(False)
             model._modules[name] = new_module
@@ -61,7 +64,8 @@ def _replace_moe_fused_with_4bit(
 
 
 def _process_model_before_weight_loading(self, model, device_map, **kwargs) -> None:
-    # Stock path first: nn.Linear (attention + dense MLP) -> Linear4bit, sets modules_to_not_convert.
+    # Stock path first: nn.Linear (attention + dense MLP) -> Linear4bit, sets
+    # modules_to_not_convert.
     _orig_process_before(self, model, device_map, **kwargs)
     with init_empty_weights():
         _replace_moe_fused_with_4bit(

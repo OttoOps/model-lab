@@ -1,24 +1,27 @@
 """Manual QLoRA DPO for the fused gemma-4 19B on a single 32GB GPU.
 
-Why NOT trl.DPOTrainer: it runs the model TWICE per step (policy + an adapter-disabled reference on
-the same model) and that double forward destabilises the fused-MoE gradient-checkpointing recompute -
-the router re-runs, bf16 near-tie flips reroute tokens, the grouped-GEMM `m_offsets` / saved-tensor
-layout diverges between forward and recompute -> CheckpointError (determinism check on) or a non-int
-`m_offsets` crash deep in the grouped-GEMM backward (check off). SFT - a SINGLE forward - is stable,
-so we keep that shape:
+Why NOT trl.DPOTrainer: it runs the model TWICE per step (policy + an adapter-disabled
+reference on the same model) and that double forward destabilises the fused-MoE
+gradient-checkpointing recompute - the router re-runs, bf16 near-tie flips reroute
+tokens, the grouped-GEMM `m_offsets` / saved-tensor layout diverges between forward and
+recompute -> CheckpointError (determinism check on) or a non-int `m_offsets` crash deep
+in the grouped-GEMM backward (check off). SFT - a SINGLE forward - is stable, so we keep
+that shape:
 
-  PRECOMPUTE the reference logps once (adapter disabled == the frozen SFT base, no_grad, single
-  forward). Liger's fused-linear cross-entropy computes them straight from hidden states + the tied
-  lm_head, so the [seq x 262144] logits never materialise (the ~30GB spill we hit otherwise).
-  softcap=30 reproduces gemma's final_logit_softcapping; this custom loop applies it explicitly
-  (SFT instead rides trl 1.5.1's loss_type="chunked_nll", which applies the softcap natively - but
-  DPO bypasses SFTTrainer's loss path, so we pass softcap here ourselves).
+  PRECOMPUTE the reference logps once (adapter disabled == the frozen SFT base, no_grad,
+  single forward). Liger's fused-linear cross-entropy computes them straight from hidden
+  states + the tied lm_head, so the [seq x 262144] logits never materialise (the ~30GB
+  spill we hit otherwise). softcap=30 reproduces gemma's final_logit_softcapping; this
+  custom loop applies it explicitly (SFT instead rides trl 1.5.1's
+  loss_type="chunked_nll", which applies the softcap natively - but DPO bypasses
+  SFTTrainer's loss path, so we pass softcap here ourselves).
 
-  TRAIN with one forward per side (chosen, then rejected) - the stable SFT shape, adapter always on,
-  never toggled mid-step - FLCE for the policy logps, sigmoid DPO loss vs the stored ref logps.
+  TRAIN with one forward per side (chosen, then rejected) - the stable SFT shape,
+  adapter always on, never toggled mid-step - FLCE for the policy logps, sigmoid DPO
+  loss vs the stored ref logps.
 
-A hard VRAM cap (set_per_process_memory_fraction) makes us OOM CLEANLY instead of spilling into
-Windows shared memory (the PCIe-thrash crawl).
+A hard VRAM cap (set_per_process_memory_fraction) makes us OOM CLEANLY instead of
+spilling into Windows shared memory (the PCIe-thrash crawl).
 
     python -m model_lab.gemma4_moe_fused.train_dpo \
         --model .models/gemma-4-19B-REAP-sft-fused \
@@ -26,19 +29,20 @@ Windows shared memory (the PCIe-thrash crawl).
         --output .models/gemma-4-19B-REAP-dpo
         [--max-pairs 2 --max-steps 1]   # smoke
 
-This loop is hand-rolled (no HF Trainer), so it does its OWN checkpointing: every --save-every
-optimizer steps it writes a resumable checkpoint-<step>/ under --output (adapter + optimizer +
-scheduler + step/pair counters + the precomputed ref-logps). A killed run resumes with
---resume auto (latest checkpoint) or --resume <dir>; resume RESTORES the optimizer/scheduler/step
-and REUSES the stored ref-logps, so it skips the ~3min precompute and continues the exact training
-trajectory (verified bit-identical). Resume requires the SAME --data/--max-length/--max-pairs.
+This loop is hand-rolled (no HF Trainer), so it does its OWN checkpointing: every
+--save-every optimizer steps it writes a resumable checkpoint-<step>/ under --output
+(adapter + optimizer + scheduler + step/pair counters + the precomputed ref-logps). A
+killed run resumes with --resume auto (latest checkpoint) or --resume <dir>; resume
+RESTORES the optimizer/scheduler/step and REUSES the stored ref-logps, so it skips the
+~3min precompute and continues the exact training trajectory (verified bit-identical).
+Resume requires the SAME --data/--max-length/--max-pairs.
 """
 
 import os
 
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
-import argparse
+import argparse  # noqa: I001  # _kernels puts the kernel repo on sys.path, see #26
 import glob
 import json
 import shutil
@@ -66,8 +70,9 @@ TRAINING_LOG = "/tmp/training.log"
 
 
 def _collapse(x):
-    """Trajectory pair -> (prompt_text, chosen_text, rejected_text). Multi-turn assistant lists are
-    joined; the prompt's (two) system messages are joined into one block."""
+    """Trajectory pair -> (prompt_text, chosen_text, rejected_text). Multi-turn
+    assistant lists are joined; the prompt's (two) system messages are joined into one
+    block."""
     return (
         "\n\n".join(m["content"] for m in x["prompt"]),
         "\n".join(m["content"] for m in x["chosen"]),
@@ -76,9 +81,10 @@ def _collapse(x):
 
 
 def _encode(tokenizer, prompt_text, completion_text, role, max_length):
-    """-> (input_ids, prompt_len) or None if over-length / empty completion. prompt_len marks where
-    the completion begins (via longest common prefix, robust to boundary retokenisation). The
-    completion keeps the template's turn-end tokens so DPO also shapes termination."""
+    """-> (input_ids, prompt_len) or None if over-length / empty completion. prompt_len
+    marks where the completion begins (via longest common prefix, robust to boundary
+    retokenisation). The completion keeps the template's turn-end tokens so DPO also
+    shapes termination."""
     p_text = tokenizer.apply_chat_template(
         [{"role": role, "content": prompt_text}],
         tokenize=False,
@@ -94,7 +100,7 @@ def _encode(tokenizer, prompt_text, completion_text, role, max_length):
     p_ids = tokenizer(p_text, add_special_tokens=False)["input_ids"]
     f_ids = tokenizer(f_text, add_special_tokens=False)["input_ids"]
     n = 0
-    for a, b in zip(p_ids, f_ids):
+    for a, b in zip(p_ids, f_ids, strict=False):
         if a != b:
             break
         n += 1
@@ -104,7 +110,8 @@ def _encode(tokenizer, prompt_text, completion_text, role, max_length):
 
 
 def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device):
-    """Sum of log p(token_t | <t) over the completion tokens, via Liger fused-linear CE (no logits)."""
+    """Sum of log p(token_t | <t) over the completion tokens, via Liger fused-linear CE
+    (no logits)."""
     input_ids = torch.tensor([ids], device=device)
     hidden = model.get_decoder()(
         input_ids=input_ids, use_cache=False
@@ -119,23 +126,24 @@ def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device):
 
 
 def _selfcheck_flce(model, lm_head_w, flce, device):
-    """FLCE logp must match an explicit softcapped-logits logp (short seq, so logits are cheap)."""
+    """FLCE logp must match an explicit softcapped-logits logp (short seq, so logits are
+    cheap)."""
     ids = list(range(10, 26))  # 16 tokens
     plen = 8
-    with torch.no_grad():
-        with model.disable_adapter():
-            fused = _seq_logp(model, lm_head_w, flce, ids, plen, device).item()
-            hidden = model.get_decoder()(
-                input_ids=torch.tensor([ids], device=device), use_cache=False
-            ).last_hidden_state[0]
-            logits = hidden[:-1].float() @ lm_head_w.float().T
-            logits = SOFTCAP * torch.tanh(logits / SOFTCAP)
-            logp = torch.log_softmax(logits, dim=-1)
-            tgt = torch.tensor(ids[1:], device=device)
-            ref = logp[plen - 1 :].gather(1, tgt[plen - 1 :].unsqueeze(1)).sum().item()
+    with torch.no_grad(), model.disable_adapter():
+        fused = _seq_logp(model, lm_head_w, flce, ids, plen, device).item()
+        hidden = model.get_decoder()(
+            input_ids=torch.tensor([ids], device=device), use_cache=False
+        ).last_hidden_state[0]
+        logits = hidden[:-1].float() @ lm_head_w.float().T
+        logits = SOFTCAP * torch.tanh(logits / SOFTCAP)
+        logp = torch.log_softmax(logits, dim=-1)
+        tgt = torch.tensor(ids[1:], device=device)
+        ref = logp[plen - 1 :].gather(1, tgt[plen - 1 :].unsqueeze(1)).sum().item()
     ok = abs(fused - ref) < 1e-2 * (abs(ref) + 1)
     print(
-        f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  {'OK' if ok else 'MISMATCH'}"
+        f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  "
+        f"{'OK' if ok else 'MISMATCH'}"
     )
     if not ok:
         raise SystemExit(
@@ -144,10 +152,11 @@ def _selfcheck_flce(model, lm_head_w, flce, device):
 
 
 def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps):
-    """Write a fully resumable checkpoint: the LoRA adapter (save_pretrained -> adapter_config.json +
-    adapter_model.safetensors, also standalone-mergeable like the SFT checkpoints), plus optimizer +
-    scheduler state, the step/pair counters, and the precomputed ref-logps so a resume SKIPS the
-    ~3min precompute. Written atomically (tmp dir -> rename) so a kill mid-write never corrupts it."""
+    """Write a fully resumable checkpoint: the LoRA adapter (save_pretrained ->
+    adapter_config.json + adapter_model.safetensors, also standalone-mergeable like the
+    SFT checkpoints), plus optimizer + scheduler state, the step/pair counters, and the
+    precomputed ref-logps so a resume SKIPS the ~3min precompute. Written atomically
+    (tmp dir -> rename) so a kill mid-write never corrupts it."""
     tmp = path + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp, exist_ok=True)
@@ -183,8 +192,9 @@ def _rotate_checkpoints(output, keep_last):
 
 
 def _resolve_resume(resume, output):
-    """Resolve --resume: '' -> None (fresh run); 'auto' -> latest checkpoint-<step> under output (or
-    None if none exist, i.e. a first run with --resume auto starts fresh); else the literal path."""
+    """Resolve --resume: '' -> None (fresh run); 'auto' -> latest checkpoint-<step>
+    under output (or None if none exist, i.e. a first run with --resume auto starts
+    fresh); else the literal path."""
     if not resume:
         return None
     if resume == "auto":
@@ -198,7 +208,8 @@ def _resolve_resume(resume, output):
 
 
 def _load_adapter_into(model, ckpt_dir):
-    """Load a saved LoRA adapter's weights into an already-built PeftModel (no adapter-name churn)."""
+    """Load a saved LoRA adapter's weights into an already-built PeftModel (no
+    adapter-name churn)."""
     sfile = os.path.join(ckpt_dir, "adapter_model.safetensors")
     sd = (
         _load_safetensors(sfile)
@@ -219,10 +230,11 @@ def main() -> None:
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=5e-6)
     ap.add_argument("--beta", type=float, default=0.1)
-    # 8192 matches the SFT ctx (sft-runbook.md) and the MoE-port VRAM envelope (moe-4bit-port.md).
-    # The KB prompts are ~3200-3731 tok; at 4096 nearly every pair's prompt+completion exceeds the
-    # cap and gets DROPPED (only 5/90 survive). 8192 keeps 88/90; the 2 dropped have rejecteds
-    # >8192 tok (long wrong answers, not runaway spirals - those are filtered in convert_to_dpo.py).
+    # 8192 matches the SFT ctx (sft-runbook.md) and the MoE-port VRAM envelope
+    # (moe-4bit-port.md). The KB prompts are ~3200-3731 tok; at 4096 nearly every pair's
+    # prompt+completion exceeds the cap and gets DROPPED (only 5/90 survive). 8192 keeps
+    # 88/90; the 2 dropped have rejecteds >8192 tok (long wrong answers, not runaway
+    # spirals - those are filtered in convert_to_dpo.py).
     ap.add_argument("--max-length", type=int, default=8192)
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--alpha", type=int, default=32)
@@ -232,19 +244,21 @@ def main() -> None:
         "--mem-fraction",
         type=float,
         default=0.90,
-        help="hard cap on torch VRAM (fraction of total) so we OOM instead of spilling; "
-        "set 0 (or >=1) to DISABLE the cap and allow the WSL sysmem spill - needed "
-        "for long DPO pairs (chosen+rejected graphs both live -> >32GB peak). Do NOT "
-        "combine with PYTORCH_CUDA_ALLOC_CONF=expandable_segments - it faults 'device "
-        "not ready' the instant it spills; use --empty-cache-pairs to shrink the spill.",
+        help="hard cap on torch VRAM (fraction of total) so we OOM instead of "
+        "spilling; set 0 (or >=1) to DISABLE the cap and allow the WSL sysmem spill - "
+        "needed for long DPO pairs (chosen+rejected graphs both live -> >32GB peak). "
+        "Do NOT combine with PYTORCH_CUDA_ALLOC_CONF=expandable_segments - it faults "
+        "'device not ready' the instant it spills; use --empty-cache-pairs to shrink "
+        "the spill.",
     )
     ap.add_argument(
         "--empty-cache-pairs",
         type=int,
         default=0,
-        help="call torch.cuda.empty_cache() every N pairs in BOTH the ref-logp precompute "
-        "and training loops, so the default allocator does not fragment up to the 32GB "
-        "ceiling - then only pairs whose TRUE peak exceeds VRAM spill. 0=off, 1=every pair.",
+        help="call torch.cuda.empty_cache() every N pairs in BOTH the ref-logp "
+        "precompute and training loops, so the default allocator does not fragment up "
+        "to the 32GB ceiling - then only pairs whose TRUE peak exceeds VRAM spill. "
+        "0=off, 1=every pair.",
     )
     ap.add_argument(
         "--save-every",
@@ -252,22 +266,25 @@ def main() -> None:
         default=2,
         help="write a resumable checkpoint-<step> (adapter + optimizer + scheduler + "
         "ref-logps + counters) every N optimizer steps. The hand-rolled loop has NO "
-        "Trainer, so this is the only intra-run save - without it a kill loses the whole "
-        "run (only the final adapter is written at the end). 0 disables intra-run saves.",
+        "Trainer, so this is the only intra-run save - without it a kill loses the "
+        "whole run (only the final adapter is written at the end). 0 disables "
+        "intra-run saves.",
     )
     ap.add_argument(
         "--keep-last",
         type=int,
         default=3,
-        help="keep only the K most recent checkpoint-<step> dirs (older pruned). 0 = keep all.",
+        help="keep only the K most recent checkpoint-<step> dirs (older pruned). 0 = "
+        "keep all.",
     )
     ap.add_argument(
         "--resume",
         default="",
-        help="resume training: a checkpoint-<step> dir, or 'auto' to pick the latest under "
-        "--output. Restores adapter/optimizer/scheduler/step and REUSES stored ref-logps "
-        "(skips the precompute). Must use the SAME --data/--max-length/--max-pairs as the "
-        "original run (a ref-logp count mismatch aborts).",
+        help="resume training: a checkpoint-<step> dir, or 'auto' to pick the latest "
+        "under --output. Restores adapter/optimizer/scheduler/step and REUSES stored "
+        "ref-logps (skips the precompute). Must use the SAME "
+        "--data/--max-length/--max-pairs as the original run (a ref-logp count "
+        "mismatch aborts).",
     )
     ap.add_argument(
         "--device-gb",
@@ -286,20 +303,21 @@ def main() -> None:
 
     if not torch.cuda.is_available():
         raise SystemExit("CUDA required")
-    # Clean OOM instead of the WSL/WDDM shared-memory spill (PCIe-thrash crawl) - UNLESS the cap is
-    # disabled (mem_fraction 0 or >=1), in which case we deliberately allow the spill so long pairs
-    # complete (slow on the longest pairs) rather than hard-OOM. expandable_segments keeps the spill
-    # small by avoiding fragmentation (the spilled overage for our pairs is only ~2-4GB).
+    # Clean OOM instead of the WSL/WDDM shared-memory spill (PCIe-thrash crawl) - UNLESS
+    # the cap is disabled (mem_fraction 0 or >=1), in which case we deliberately allow
+    # the spill so long pairs complete (slow on the longest pairs) rather than hard-OOM.
+    # expandable_segments keeps the spill small by avoiding fragmentation (the spilled
+    # overage for our pairs is only ~2-4GB).
     if 0 < args.mem_fraction < 1.0:
         torch.cuda.set_per_process_memory_fraction(args.mem_fraction, 0)
         print(f"VRAM cap: {args.mem_fraction:.2f} of total (clean-OOM mode)")
     else:
         print(
-            "VRAM cap DISABLED (--mem-fraction %.2f): allowing sysmem spill for long pairs"
-            % args.mem_fraction
+            f"VRAM cap DISABLED (--mem-fraction {args.mem_fraction:.2f}): "
+            "allowing sysmem spill for long pairs"
         )
     device = torch.device("cuda:0")
-    _training_log = open(TRAINING_LOG, "a")
+    _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #25
 
     def _log(msg):
         print(msg, flush=True)
@@ -370,8 +388,9 @@ def main() -> None:
 
     _selfcheck_flce(model, lm_head_w, flce, device)
 
-    # Build + length-filter the dataset (prompt is ~3200 tok; never truncate it -> drop over-long).
-    raw = json.load(open(args.data))
+    # Build + length-filter the dataset (prompt is ~3200 tok; never truncate it -> drop
+    # over-long).
+    raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #25
     data, dropped = [], 0
     for x in raw:
         p, c, r = _collapse(x)
@@ -398,17 +417,21 @@ def main() -> None:
         ref_logps = ckpt_state["ref_logps"]
         if len(ref_logps) != len(data):
             raise SystemExit(
-                f"resume mismatch: {resume_dir} has {len(ref_logps)} ref-logps but the current dataset "
-                f"has {len(data)} pairs - use the SAME --data/--max-length/--max-pairs as the original run"
+                f"resume mismatch: {resume_dir} has {len(ref_logps)} ref-logps but the "
+                "current dataset "
+                f"has {len(data)} pairs - use the SAME --data/--max-length/--max-pairs "
+                "as the original run"
             )
         resume_step, resume_micro = ckpt_state["step"], ckpt_state["micro"]
         _load_adapter_into(model, resume_dir)
         print(
-            f"resuming from {resume_dir}: step {resume_step}, {resume_micro} pairs done; "
+            f"resuming from {resume_dir}: step {resume_step}, {resume_micro} pairs "
+            "done; "
             f"{len(ref_logps)} ref-logps reused (precompute SKIPPED)"
         )
     else:
-        # ---- Precompute reference logps (adapter disabled = frozen SFT base, no_grad, single forward) ----
+        # ---- Precompute reference logps (adapter disabled = frozen SFT base,
+        # no_grad, single forward) ----
         model.eval()
         ref_logps = []
         with torch.no_grad():
@@ -420,7 +443,8 @@ def main() -> None:
                     ).item()
                 ref_logps.append((rc, rr))
                 if args.empty_cache_pairs and (i + 1) % args.empty_cache_pairs == 0:
-                    torch.cuda.empty_cache()  # keep the allocator from fragmenting to the ceiling
+                    # keep the allocator from fragmenting to the ceiling
+                    torch.cuda.empty_cache()
                 if (i + 1) % 20 == 0 or i == len(data) - 1:
                     print(f"  ref logps {i + 1}/{len(data)}")
 
@@ -439,10 +463,12 @@ def main() -> None:
         del ckpt_state
 
     step, micro = resume_step, resume_micro
-    seen = 0  # pairs replayed this run; fast-forward (deterministic file order) past those done pre-resume
+    # pairs replayed this run; fast-forward (deterministic file order) past those
+    # done pre-resume
+    seen = 0
     opt.zero_grad()
     done = step >= total_steps
-    for epoch in range(int(args.epochs) if args.max_steps <= 0 else 10**9):
+    for _epoch in range(int(args.epochs) if args.max_steps <= 0 else 10**9):
         if done:
             break
         for i, ex in enumerate(data):
@@ -453,11 +479,13 @@ def main() -> None:
                 continue
             seen += 1
             rc, rr = ref_logps[i]
-            # Separate-backward: hold only ONE forward graph at a time so long pairs fit in VRAM (the
-            # combined path kept both chosen+rejected graphs live -> >50GB peak -> OOM). The DPO loss
-            # decomposes exactly: dL/dpc = beta*(sigmoid(margin)-1) =: g (scalar), dL/dpr = -g. Get g
-            # from cheap no_grad logps, then backward each side with its scalar grad. PROVEN identical
-            # to the combined backward up to fp noise (src/model_lab/experiments/verify_dpo_grad.py: |A1-B| == noise floor).
+            # Separate-backward: hold only ONE forward graph at a time so long pairs fit
+            # in VRAM (the combined path kept both chosen+rejected graphs live -> >50GB
+            # peak -> OOM). The DPO loss decomposes exactly: dL/dpc =
+            # beta*(sigmoid(margin)-1) =: g (scalar), dL/dpr = -g. Get g from cheap
+            # no_grad logps, then backward each side with its scalar grad. PROVEN
+            # identical to the combined backward up to fp noise
+            # (src/model_lab/experiments/verify_dpo_grad.py: |A1-B| == noise floor).
             with torch.no_grad():
                 pcv = _seq_logp(model, lm_head_w, flce, *ex["chosen"], device).item()
                 prv = _seq_logp(model, lm_head_w, flce, *ex["rejected"], device).item()
@@ -472,7 +500,8 @@ def main() -> None:
             loss = (-F.logsigmoid(torch.tensor(margin))).item()
             micro += 1
             if args.empty_cache_pairs and micro % args.empty_cache_pairs == 0:
-                torch.cuda.empty_cache()  # defrag between pairs (cheap insurance; peak now ~one seq)
+                # defrag between pairs (cheap insurance; peak now ~one seq)
+                torch.cuda.empty_cache()
             if watchdog.check(step=micro) == "stop":
                 _save_checkpoint(
                     os.path.join(args.output, f"checkpoint-{step}"),
