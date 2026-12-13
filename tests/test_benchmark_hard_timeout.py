@@ -10,11 +10,12 @@ import pytest
 pytest.importorskip("prehend")
 
 import time
+from typing import Any
 
 from model_lab.rlm import benchmark
 
 
-def _worker(params):
+def _worker(params: dict[str, Any]) -> dict[str, Any]:
     """Module-level so a forked child can run it.
 
     Hangs forever on the 'hang' task (busy CPU loop, the analog of a GIL-holding
@@ -26,7 +27,7 @@ def _worker(params):
     return {"task_id": tid, "type": "test", "correct": True, "seconds": 0.0}
 
 
-def test_hung_task_is_killed_others_complete():
+def test_hung_task_is_killed_others_complete() -> None:
     pending = [(0, {"id": "fast_a"}), (1, {"id": "hang"}), (2, {"id": "fast_b"})]
     start = time.time()
     results = list(
@@ -48,7 +49,7 @@ def test_hung_task_is_killed_others_complete():
     assert by_id["hang"]["correct"] is False
 
 
-def test_concurrency_one_is_serial_but_killable():
+def test_concurrency_one_is_serial_but_killable() -> None:
     """concurrency=1 routes through the same killable path.
 
     The old sequential SIGALRM guard could not interrupt a GIL-holding C call;

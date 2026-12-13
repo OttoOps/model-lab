@@ -9,30 +9,30 @@ import torch
 from model_lab.gemma4_unified.confab_dpo_loss import diff_span, dpop_coeffs, dpop_loss
 
 
-def _vanilla_g(pcv, rc, prv, rr, beta):
+def _vanilla_g(pcv: float, rc: float, prv: float, rr: float, beta: float) -> float:
     m = beta * ((pcv - rc) - (prv - rr))
     return beta * (1.0 / (1.0 + math.exp(-m)) - 1.0)
 
 
-def test_diff_span_single_token_swap():
+def test_diff_span_single_token_swap() -> None:
     # shared prefix [1,2,3], differing middle (4 vs 9), shared suffix [5,6]
     a = [1, 2, 3, 4, 5, 6]
     b = [1, 2, 3, 9, 5, 6]
     assert diff_span(a, b) == (3, 4, 3, 4)
 
 
-def test_diff_span_multitoken_and_unequal_lengths():
+def test_diff_span_multitoken_and_unequal_lengths() -> None:
     a = [1, 2, 7, 7, 8, 9]  # differing block len 2 [7,7]
     b = [1, 2, 3, 8, 9]  # differing block len 1 [3]
     assert diff_span(a, b) == (2, 4, 2, 3)
 
 
-def test_diff_span_identical_returns_empty():
+def test_diff_span_identical_returns_empty() -> None:
     a = [1, 2, 3]
     assert diff_span(a, a) == (3, 3, 3, 3)
 
 
-def test_diff_span_repeated_token_overlap():
+def test_diff_span_repeated_token_overlap() -> None:
     # shared prefix [1,2], differing middle a[2:3]=[2], b[2:2]=[], shared suffix [3]
     a = [1, 2, 2, 3]
     b = [1, 2, 3]
@@ -44,9 +44,9 @@ def test_diff_span_repeated_token_overlap():
     assert diff_span(a, b) == (2, 3, 2, 2)
 
 
-def test_diff_span_empty_list():
+def test_diff_span_empty_list() -> None:
     # a empty: no common prefix/suffix, differing a[0:0]=[], b[0:2]=[1,2]
-    a = []
+    a: list[int] = []
     b = [1, 2]
     assert diff_span(a, b) == (0, 0, 0, 2)
 
@@ -56,7 +56,7 @@ def test_diff_span_empty_list():
     assert diff_span(a, b) == (0, 2, 0, 0)
 
 
-def test_dpop_coeffs_match_autograd_anchor_active():
+def test_dpop_coeffs_match_autograd_anchor_active() -> None:
     # chosen dropped below ref (pcv < rc) -> anchor fires
     pcv, rc, prv, rr, beta, lam = -14.0, -10.0, -30.0, -28.0, 0.1, 0.5
     tc = torch.tensor(pcv, requires_grad=True)
@@ -67,7 +67,7 @@ def test_dpop_coeffs_match_autograd_anchor_active():
     assert abs(g_r - tr.grad.item()) < 1e-5
 
 
-def test_dpop_coeffs_match_autograd_anchor_inactive():
+def test_dpop_coeffs_match_autograd_anchor_inactive() -> None:
     # chosen above ref (pcv > rc) -> anchor contributes 0
     pcv, rc, prv, rr, beta, lam = -8.0, -10.0, -30.0, -28.0, 0.1, 0.5
     tc = torch.tensor(pcv, requires_grad=True)
@@ -78,14 +78,14 @@ def test_dpop_coeffs_match_autograd_anchor_inactive():
     assert abs(g_r - tr.grad.item()) < 1e-5
 
 
-def test_dpop_lambda_zero_equals_vanilla_dpo():
+def test_dpop_lambda_zero_equals_vanilla_dpo() -> None:
     pcv, rc, prv, rr, beta = -14.0, -10.0, -30.0, -28.0, 0.1
     g_c, g_r = dpop_coeffs(pcv, rc, prv, rr, beta, 0.0)
     g = _vanilla_g(pcv, rc, prv, rr, beta)
     assert abs(g_c - g) < 1e-9 and abs(g_r - (-g)) < 1e-9
 
 
-def test_anchor_reduces_loss_when_chosen_rises():
+def test_anchor_reduces_loss_when_chosen_rises() -> None:
     # raising pcv toward rc lowers the anchor penalty
     hi = dpop_loss(
         torch.tensor(-9.0), -10.0, torch.tensor(-30.0), -28.0, 0.1, 0.5
@@ -96,7 +96,7 @@ def test_anchor_reduces_loss_when_chosen_rises():
     assert hi < lo
 
 
-def test_train_dpo_parser_new_flags_default_off():
+def test_train_dpo_parser_new_flags_default_off() -> None:
     from model_lab.gemma4_unified.train_dpo import make_parser
 
     ap = make_parser()
@@ -105,7 +105,7 @@ def test_train_dpo_parser_new_flags_default_off():
     assert ap.get_default("fdpo_margin") is False
 
 
-def test_coeffs_reproduce_legacy_g_path():
+def test_coeffs_reproduce_legacy_g_path() -> None:
     # the exact arithmetic train_dpo used before: g = beta*(sigmoid(margin)-1)
     import math
 
@@ -116,7 +116,7 @@ def test_coeffs_reproduce_legacy_g_path():
     assert abs(g_c - legacy_g) < 1e-12 and abs(g_r + legacy_g) < 1e-12
 
 
-def test_pair_spans_routing_swap_gets_span():
+def test_pair_spans_routing_swap_gets_span() -> None:
     from model_lab.gemma4_unified.confab_dpo_loss import pair_spans
 
     c, r = [1, 2, 3, 9, 4], [1, 2, 3, 7, 4]
@@ -124,7 +124,7 @@ def test_pair_spans_routing_swap_gets_span():
     assert act == "keep" and cs == (3, 4) and rs == (3, 4)
 
 
-def test_pair_spans_routing_engagement_gets_full_response():
+def test_pair_spans_routing_engagement_gets_full_response() -> None:
     from model_lab.gemma4_unified.confab_dpo_loss import pair_spans
 
     c, r = [1, 2, 3, 9, 4], [1, 5, 6]
@@ -132,7 +132,7 @@ def test_pair_spans_routing_engagement_gets_full_response():
     assert act == "keep" and cs is None and rs is None
 
 
-def test_pair_spans_swap_empty_diff_drops():
+def test_pair_spans_swap_empty_diff_drops() -> None:
     from model_lab.gemma4_unified.confab_dpo_loss import pair_spans
 
     c = r = [1, 2, 3]
@@ -140,7 +140,7 @@ def test_pair_spans_swap_empty_diff_drops():
     assert act == "drop"
 
 
-def test_pair_spans_legacy_parity_no_routing():
+def test_pair_spans_legacy_parity_no_routing() -> None:
     from model_lab.gemma4_unified.confab_dpo_loss import pair_spans
 
     # route_by_source off: source is IGNORED, span_mask governs (v0.4 behavior)

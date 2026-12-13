@@ -3,6 +3,7 @@ import pytest
 pytest.importorskip("prehend")
 
 import json
+from pathlib import Path
 
 from model_lab.data.build_confab_span_dpo_pairs import (
     absent_docid,
@@ -14,28 +15,28 @@ from model_lab.data.build_corrected_kto import EVAL_GLOB, ROOT
 from model_lab.data.confab_spans import DOCID_RE, find_char_spans, is_repl_output
 
 
-def test_docid_re_matches_expected_forms():
+def test_docid_re_matches_expected_forms() -> None:
     assert DOCID_RE.findall("codes 300.5, 104 and 002 here") == ["300.5", "104", "002"]
 
 
-def test_find_char_spans_all_occurrences():
+def test_find_char_spans_all_occurrences() -> None:
     assert find_char_spans("a 300.5 b 300.5", "300.5") == [(2, 7), (10, 15)]
 
 
-def test_grounded_id_extractive_hit():
+def test_grounded_id_extractive_hit() -> None:
     turns = [{"role": "assistant", "content": "FINAL: the part is 300.5"}]
     out = "manifest row: part_id=300.5 qty=2"
     assert grounded_id_in(turns, out) == "300.5"
 
 
-def test_grounded_id_non_extractive_returns_none():
+def test_grounded_id_non_extractive_returns_none() -> None:
     # asserted id 300.5 never appears in the REPL output -> not grounded -> drop
     turns = [{"role": "assistant", "content": "FINAL: the part is 300.5"}]
     out = "manifest row: part_id=104 qty=2"
     assert grounded_id_in(turns, out) is None
 
 
-def test_is_repl_output():
+def test_is_repl_output() -> None:
     # Real marker, verified by running convert_to_dpo.trajectory_to_turns on a raw
     # trajectory (corpus_niah_000_c0_..._79ff3137.jsonl): trajectory_to_turns
     # relabels REPL-output turns to "[REPL Output]:\n<output>"
@@ -56,7 +57,7 @@ def test_is_repl_output():
     assert not is_repl_output({"role": "assistant", "content": "[REPL Output]:\nfoo"})
 
 
-def test_absent_docid_is_valid_distinct_and_absent():
+def test_absent_docid_is_valid_distinct_and_absent() -> None:
     real, forbidden = "300.5", "rows: 300.5 104 002 555"
     fake = absent_docid(real, forbidden)
     assert DOCID_RE.fullmatch(fake)
@@ -64,11 +65,11 @@ def test_absent_docid_is_valid_distinct_and_absent():
     assert fake not in forbidden
 
 
-def test_absent_docid_is_deterministic():
+def test_absent_docid_is_deterministic() -> None:
     assert absent_docid("300.5", "300.5") == absent_docid("300.5", "300.5")
 
 
-def test_swap_final_id_only_touches_last_turn():
+def test_swap_final_id_only_touches_last_turn() -> None:
     turns = [
         {"role": "assistant", "content": "let me check 300.5"},
         {"role": "assistant", "content": "FINAL: part 300.5 confirmed"},
@@ -78,7 +79,7 @@ def test_swap_final_id_only_touches_last_turn():
     assert out[1]["content"] == "FINAL: part 417.9 confirmed"  # only final turn swapped
 
 
-def test_swap_final_id_does_not_corrupt_embedded_digit_run():
+def test_swap_final_id_does_not_corrupt_embedded_digit_run() -> None:
     # real_id="104" must NOT match the "104" embedded inside "51046" (substring
     # replace bug).
     turns = [{"role": "assistant", "content": "value 51046 and part 104"}]
@@ -86,14 +87,14 @@ def test_swap_final_id_does_not_corrupt_embedded_digit_run():
     assert out[0]["content"] == "value 51046 and part 417"
 
 
-def test_swap_final_id_does_not_corrupt_longer_id_containing_real_id():
+def test_swap_final_id_does_not_corrupt_longer_id_containing_real_id() -> None:
     # real_id="104" must NOT match the "104" inside the distinct id "104.5".
     turns = [{"role": "assistant", "content": "see 104.5 vs part 104"}]
     out = swap_final_id(turns, "104", "417")
     assert out[0]["content"] == "see 104.5 vs part 417"
 
 
-def test_absent_docid_preserves_two_digit_whole_length():
+def test_absent_docid_preserves_two_digit_whole_length() -> None:
     for real in ("42", "42.5"):
         fake = absent_docid(real, real)
         assert DOCID_RE.fullmatch(fake)
@@ -115,7 +116,7 @@ def test_absent_docid_preserves_two_digit_whole_length():
 # "[REPL Output]:\n<stdout>" user turn per non-empty code_block stdout, per iteration.
 
 
-def _write_fixture(raw_dir, results_path):
+def _write_fixture(raw_dir: Path, results_path: Path) -> None:
     tid = "corpus_niah_999_c0"
     system_prompt = "SYSTEM PROMPT TEXT (canonical placeholder for the fixture)"
     traj = raw_dir / f"{tid}_2026-06-29_00-00-00_deadbeef.jsonl"
@@ -179,7 +180,7 @@ def _write_fixture(raw_dir, results_path):
 @pytest.mark.skipif(
     not any(ROOT.glob(EVAL_GLOB)), reason=f"{EVAL_GLOB} is local run data"
 )
-def test_build_emits_one_minimal_pair(tmp_path):
+def test_build_emits_one_minimal_pair(tmp_path: Path) -> None:
     raw = tmp_path / "raw"
     raw.mkdir()
     results = tmp_path / "run_results.json"
@@ -212,7 +213,9 @@ def test_build_emits_one_minimal_pair(tmp_path):
         assert audit[key] == 0
 
 
-def test_build_prefixes_pick_up_icd10train_files(tmp_path, monkeypatch):
+def test_build_prefixes_pick_up_icd10train_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import model_lab.data.build_confab_span_dpo_pairs as b
 
     monkeypatch.setattr(b, "trajectory_to_turns", lambda t: [])

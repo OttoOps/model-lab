@@ -3,6 +3,8 @@ import pytest
 pytest.importorskip("prehend")
 
 import json
+from pathlib import Path
+from typing import Any
 
 import model_lab.data.build_kto_data as bk
 
@@ -11,9 +13,9 @@ import model_lab.data.build_kto_data as bk
 # convert_to_dpo.load_trajectory/trajectory_to_turns).
 
 
-def _write_traj(raw_dir, tid):
+def _write_traj(raw_dir: Path, tid: str) -> None:
     traj = raw_dir / f"{tid}_2026-07-03_00-00-00_deadbeef.jsonl"
-    lines = [
+    lines: list[dict[str, Any]] = [
         {
             "type": "metadata",
             "timestamp": "2026-07-03T00:00:00",
@@ -44,13 +46,13 @@ def _write_traj(raw_dir, tid):
             f.write(json.dumps(line) + "\n")
 
 
-def _results(path, rows):
+def _results(path: Path, rows: list[tuple[str, str]]) -> None:
     path.write_text(
         json.dumps([{"task_id": tid, "outcome": outcome} for tid, outcome in rows])
     )
 
 
-def test_build_consumes_both_prefixes_with_labels(tmp_path):
+def test_build_consumes_both_prefixes_with_labels(tmp_path: Path) -> None:
     raw = tmp_path / "raw"
     raw.mkdir()
     _write_traj(raw, "corpus_niah_000_c0")
@@ -71,7 +73,7 @@ def test_build_consumes_both_prefixes_with_labels(tmp_path):
     assert labels == [False, True]
 
 
-def test_build_default_prefixes_stays_corpus_only(tmp_path):
+def test_build_default_prefixes_stays_corpus_only(tmp_path: Path) -> None:
     raw = tmp_path / "raw"
     raw.mkdir()
     _write_traj(raw, "corpus_niah_000_c0")
@@ -89,12 +91,12 @@ def test_build_default_prefixes_stays_corpus_only(tmp_path):
     assert len(examples) == 1
 
 
-def test_weight_guidance_paper_window():
+def test_weight_guidance_paper_window() -> None:
     # Ethayarajh 2402.01306 Eq 9: lambda_D * n_D / (lambda_U * n_U) in [1, 3/2].
     g = bk.weight_guidance(211, 1900)
     assert g["desirable_weight_window"] == [9.0, 13.51]
     assert g["recommend_desirable_weight"] == 11.26
 
 
-def test_weight_guidance_no_undesirable():
+def test_weight_guidance_no_undesirable() -> None:
     assert bk.weight_guidance(5, 0) == {}
