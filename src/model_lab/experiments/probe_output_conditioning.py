@@ -187,10 +187,12 @@ class TrajRecord(TypedDict):
 def assert_heldout() -> dict[str, tuple[str, str]]:
     """Re-verify train/eval code disjointness; refuse to run if violated."""
     train: set[str] = set()
-    for line in open(KTO_DATA):  # noqa: SIM115  # bare open() kept until #17
-        d = json.loads(line)
-        train |= set(CODE_RE.findall(" ".join(m["content"] for m in d["prompt"])))
-    ev = json.load(open(EVAL_TASKS))  # noqa: SIM115  # bare open() kept until #17
+    with open(KTO_DATA) as f:
+        for line in f:
+            d = json.loads(line)
+            train |= set(CODE_RE.findall(" ".join(m["content"] for m in d["prompt"])))
+    with open(EVAL_TASKS) as f:
+        ev = json.load(f)
     eval_codes = {t["needle"]["code"] for t in ev}
     overlap = train & eval_codes
     if overlap:
@@ -209,19 +211,21 @@ def assert_heldout() -> dict[str, tuple[str, str]]:
 
 
 def gc_task_ids(summary_path: str) -> set[str]:
-    rows = json.load(open(summary_path))  # noqa: SIM115  # bare open() kept until #17
+    with open(summary_path) as f:
+        rows = json.load(f)
     return {r["task_id"] for r in rows if r.get("outcome") == "grounded_correct"}
 
 
 def load_iterations(jsonl_path: str) -> list[dict[str, Any]]:
     its = []
-    for line in open(jsonl_path):  # noqa: SIM115  # bare open() kept until #17
-        line = line.strip()
-        if not line:
-            continue
-        d = json.loads(line)
-        if d.get("type") == "iteration" and isinstance(d.get("prompt"), list):
-            its.append(d)
+    with open(jsonl_path) as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            d = json.loads(line)
+            if d.get("type") == "iteration" and isinstance(d.get("prompt"), list):
+                its.append(d)
     return its
 
 
@@ -397,81 +401,82 @@ def main() -> None:
     ap.add_argument("--bootstrap", type=int, default=2000)
     args = ap.parse_args()
 
-    log = open(args.log, "a")  # noqa: SIM115  # bare open() kept until #17
+    with open(args.log, "a") as log:
 
-    def say(m: str) -> None:
-        print(m, flush=True)
-        log.write(m + "\n")
-        log.flush()
+        def say(m: str) -> None:
+            print(m, flush=True)
+            log.write(m + "\n")
+            log.flush()
 
-    by_code = assert_heldout()
-    gc_ids = gc_task_ids(args.summary)
-    say(f"[probe] adapter={args.adapter} GC tasks={len(gc_ids)}")
+        by_code = assert_heldout()
+        gc_ids = gc_task_ids(args.summary)
+        say(f"[probe] adapter={args.adapter} GC tasks={len(gc_ids)}")
 
-    # ---- model (loaded exactly as training does) ----
-    import torch
+        # ---- model (loaded exactly as training does) ----
+        import torch
 
-    from model_lab.gemma4_unified.train_dpo import (
-        SOFTCAP,
-        _load_adapter_into,
-        build_model,
-    )
-
-    model, tokenizer = build_model(  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
-        SimpleNamespace(model=args.base, rank=args.rank, alpha=args.alpha)
-    )
-    if args.adapter and args.adapter.lower() != "none":
-        _load_adapter_into(model, args.adapter)  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
-        say(f"[probe] loaded adapter {args.adapter}")
-    else:
-        say("[probe] BASE model (no adapter) -- secondary localisation run")
-    model.eval()
-    device = torch.device("cuda:0")
-    lm_head_w = model.get_output_embeddings().weight
-    score = build_scorer(tokenizer, model, lm_head_w, SOFTCAP, device)
-
-    # ---- per-trajectory accumulation ----
-    # one record per trajectory: summed nll + token counts per (span,cond)
-    per_traj: list[TrajRecord] = []
-    files = sorted(
-        glob.glob(str(ROOT / args.transcripts)) or glob.glob(args.transcripts)
-    )
-    for f in files:
-        tid_m = re.search(r"(corpus_niah_eval_\d+)", Path(f).name)
-        tid = tid_m.group(1) if tid_m else None
-        if tid not in gc_ids:
-            continue
-        its = load_iterations(f)
-        if not its:
-            continue
-        code_m = CODE_RE.search(" ".join(m["content"] for m in its[0]["prompt"]))
-        code = code_m.group(0) if code_m else None
-        acc: dict[str, dict[str, list[float]]] = {
-            st: {"a": [0.0, 0], "b": [0.0, 0]} for st in ("copied", "control", "confab")
-        }
-        for it in its:
-            s = collect_spans(it, by_code, code)
-            for st in ("copied", "control", "confab"):
-                spans = s[st]
-                if not spans:
-                    continue
-                na, ca = score(s["ctx_a"], s["target"], spans)
-                nb, cb = score(s["ctx_b"], s["target"], spans)
-                # only keep when both conditions resolved the same token count
-                if ca and cb and ca == cb:
-                    acc[st]["a"][0] += na
-                    acc[st]["a"][1] += ca
-                    acc[st]["b"][0] += nb
-                    acc[st]["b"][1] += cb
-        per_traj.append({"task_id": tid, "code": code, "acc": acc})
-        c = acc["copied"]
-        say(
-            f"[traj {tid}] copied_tok={c['a'][1]} "
-            f"NLL_a={_m(c['a']):.3f} NLL_b={_m(c['b']):.3f} "
-            f"d={_m(c['a']) - _m(c['b']):+.3f}"
+        from model_lab.gemma4_unified.train_dpo import (
+            SOFTCAP,
+            _load_adapter_into,
+            build_model,
         )
 
-    report(per_traj, args, say)
+        model, tokenizer = build_model(  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
+            SimpleNamespace(model=args.base, rank=args.rank, alpha=args.alpha)
+        )
+        if args.adapter and args.adapter.lower() != "none":
+            _load_adapter_into(model, args.adapter)  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
+            say(f"[probe] loaded adapter {args.adapter}")
+        else:
+            say("[probe] BASE model (no adapter) -- secondary localisation run")
+        model.eval()
+        device = torch.device("cuda:0")
+        lm_head_w = model.get_output_embeddings().weight
+        score = build_scorer(tokenizer, model, lm_head_w, SOFTCAP, device)
+
+        # ---- per-trajectory accumulation ----
+        # one record per trajectory: summed nll + token counts per (span,cond)
+        per_traj: list[TrajRecord] = []
+        files = sorted(
+            glob.glob(str(ROOT / args.transcripts)) or glob.glob(args.transcripts)
+        )
+        for f in files:
+            tid_m = re.search(r"(corpus_niah_eval_\d+)", Path(f).name)
+            tid = tid_m.group(1) if tid_m else None
+            if tid not in gc_ids:
+                continue
+            its = load_iterations(f)
+            if not its:
+                continue
+            code_m = CODE_RE.search(" ".join(m["content"] for m in its[0]["prompt"]))
+            code = code_m.group(0) if code_m else None
+            acc: dict[str, dict[str, list[float]]] = {
+                st: {"a": [0.0, 0], "b": [0.0, 0]}
+                for st in ("copied", "control", "confab")
+            }
+            for it in its:
+                s = collect_spans(it, by_code, code)
+                for st in ("copied", "control", "confab"):
+                    spans = s[st]
+                    if not spans:
+                        continue
+                    na, ca = score(s["ctx_a"], s["target"], spans)
+                    nb, cb = score(s["ctx_b"], s["target"], spans)
+                    # only keep when both conditions resolved the same token count
+                    if ca and cb and ca == cb:
+                        acc[st]["a"][0] += na
+                        acc[st]["a"][1] += ca
+                        acc[st]["b"][0] += nb
+                        acc[st]["b"][1] += cb
+            per_traj.append({"task_id": tid, "code": code, "acc": acc})
+            c = acc["copied"]
+            say(
+                f"[traj {tid}] copied_tok={c['a'][1]} "
+                f"NLL_a={_m(c['a']):.3f} NLL_b={_m(c['b']):.3f} "
+                f"d={_m(c['a']) - _m(c['b']):+.3f}"
+            )
+
+        report(per_traj, args, say)
 
 
 def _m(pair: list[float] | tuple[float, float]) -> float:
@@ -582,7 +587,8 @@ def report(
         out["verdict"] = "NO_DATA (no usable copied+control spans found)"
         say("NO usable copied+control spans -- check span extraction / transcript set")
 
-    json.dump(out, open(args.out, "w"), indent=2, default=lambda o: None)  # noqa: SIM115  # bare open() kept until #17
+    with open(args.out, "w") as f:
+        json.dump(out, f, indent=2, default=lambda o: None)
     say(f"[probe] wrote {args.out}")
 
 

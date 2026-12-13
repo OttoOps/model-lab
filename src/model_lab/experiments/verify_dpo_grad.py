@@ -108,7 +108,8 @@ def main() -> int:
     )
 
     # pick the SHORTEST valid pair (fast, low fp noise, fits easily)
-    raw = json.load(open(args.data))  # noqa: SIM115  # bare open() kept until #17
+    with open(args.data) as f:
+        raw = json.load(f)
     best: tuple[int, tuple[list[int], int], tuple[list[int], int]] | None = None
     for x in raw:
         p, c, r = _collapse(x)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it

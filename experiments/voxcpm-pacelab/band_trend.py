@@ -100,4 +100,5 @@ for r in rows:
         f"b0_1k mean={r['b0_1k_mean']:.3f} first={r['b0_1k_first']:.3f} "
         f"last={r['b0_1k_last']:.3f}{s}"
     )
-json.dump(rows, open("band_trend_last.json", "w"), indent=2)  # noqa: SIM115  # bare open() kept until #17
+with open("band_trend_last.json", "w") as f:
+    json.dump(rows, f, indent=2)

@@ -211,16 +211,17 @@ def main() -> None:
             )
         # persist after each snapshot so a kill keeps progress
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-        json.dump(
-            {
-                "base": args.base,
-                "adapters_dir": args.adapters_dir,
-                "prompts": [p["file"] for p in prompts],
-                "curve": results,
-            },
-            open(args.out, "w"),  # noqa: SIM115  # bare open() kept until #17
-            indent=2,
-        )
+        with open(args.out, "w") as f:
+            json.dump(
+                {
+                    "base": args.base,
+                    "adapters_dir": args.adapters_dir,
+                    "prompts": [p["file"] for p in prompts],
+                    "curve": results,
+                },
+                f,
+                indent=2,
+            )
 
     print(f"\nwrote degradation curve -> {args.out}")
 
