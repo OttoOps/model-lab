@@ -25,7 +25,10 @@ from pathlib import Path
 
 def _parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="Merge a VoxCPM LoRA checkpoint into base weights with optional scale control."
+        description=(
+            "Merge a VoxCPM LoRA checkpoint into base weights with optional scale "
+            "control."
+        )
     )
     ap.add_argument(
         "--lora",

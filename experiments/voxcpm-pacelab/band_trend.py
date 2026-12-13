@@ -83,6 +83,8 @@ for r in rows:
     slope = r.get("b0_1k_slope_per_min")
     s = f" slope={slope:+.4f}/min" if slope is not None else ""
     print(
-        f"{Path(r['wav']).name:50s} dur={r['dur_s']:6.1f}s b0_1k mean={r['b0_1k_mean']:.3f} first={r['b0_1k_first']:.3f} last={r['b0_1k_last']:.3f}{s}"
+        f"{Path(r['wav']).name:50s} dur={r['dur_s']:6.1f}s "
+        f"b0_1k mean={r['b0_1k_mean']:.3f} first={r['b0_1k_first']:.3f} "
+        f"last={r['b0_1k_last']:.3f}{s}"
     )
-json.dump(rows, open("band_trend_last.json", "w"), indent=2)
+json.dump(rows, open("band_trend_last.json", "w"), indent=2)  # noqa: SIM115  # bare open() kept until #17

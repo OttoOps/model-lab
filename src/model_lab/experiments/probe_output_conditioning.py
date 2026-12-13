@@ -159,10 +159,10 @@ REPL_PREFIX = "Code executed:"  # marks a REPL-output user msg
 def assert_heldout():
     """Re-verify train/eval code disjointness; refuse to run if violated."""
     train = set()
-    for line in open(KTO_DATA):
+    for line in open(KTO_DATA):  # noqa: SIM115  # bare open() kept until #17
         d = json.loads(line)
         train |= set(CODE_RE.findall(" ".join(m["content"] for m in d["prompt"])))
-    ev = json.load(open(EVAL_TASKS))
+    ev = json.load(open(EVAL_TASKS))  # noqa: SIM115  # bare open() kept until #17
     eval_codes = {t["needle"]["code"] for t in ev}
     overlap = train & eval_codes
     if overlap:
@@ -174,19 +174,20 @@ def assert_heldout():
         t["needle"]["code"]: (t["needle"]["part_id"], t["expected_answer"]) for t in ev
     }
     print(
-        f"[heldout] OK: {len(train)} train codes, {len(eval_codes)} eval codes, 0 overlap"
+        f"[heldout] OK: {len(train)} train codes, "
+        f"{len(eval_codes)} eval codes, 0 overlap"
     )
     return by_code
 
 
 def gc_task_ids(summary_path):
-    rows = json.load(open(summary_path))
+    rows = json.load(open(summary_path))  # noqa: SIM115  # bare open() kept until #17
     return {r["task_id"] for r in rows if r.get("outcome") == "grounded_correct"}
 
 
 def load_iterations(jsonl_path):
     its = []
-    for line in open(jsonl_path):
+    for line in open(jsonl_path):  # noqa: SIM115  # bare open() kept until #17
         line = line.strip()
         if not line:
             continue
@@ -204,7 +205,7 @@ def is_repl_output(msg):
 
 # ------------------------------------------------------------------------ span logic
 def find_char_spans(haystack, needle):
-    """All [start,end) char spans where `needle` occurs in `haystack` (non-overlapping)."""
+    """All [start,end) char spans of `needle` in `haystack` (non-overlapping)."""
     spans, i = [], 0
     if not needle:
         return spans
@@ -292,7 +293,8 @@ def build_scorer(tokenizer, model, lm_head_w, softcap, device):
         rendered = tokenizer.apply_chat_template(
             full, tokenize=False, add_generation_prompt=False
         )
-        # locate the target turn text (last occurrence) and map span chars -> rendered chars
+        # locate the target turn text (last occurrence) and map span chars ->
+        # rendered chars
         base = rendered.rfind(target_text)
         if base < 0:
             return 0.0, 0
@@ -352,7 +354,7 @@ def main():
     ap.add_argument("--bootstrap", type=int, default=2000)
     args = ap.parse_args()
 
-    log = open(args.log, "a")
+    log = open(args.log, "a")  # noqa: SIM115  # bare open() kept until #17
 
     def say(m):
         print(m, flush=True)
@@ -365,10 +367,11 @@ def main():
 
     # ---- model (loaded exactly as training does) ----
     import torch
+
     from model_lab.gemma4_unified.train_dpo import (
-        build_model,
-        _load_adapter_into,
         SOFTCAP,
+        _load_adapter_into,
+        build_model,
     )
 
     model, tokenizer = build_model(
@@ -385,7 +388,8 @@ def main():
     score = build_scorer(tokenizer, model, lm_head_w, SOFTCAP, device)
 
     # ---- per-trajectory accumulation ----
-    per_traj = []  # one record per trajectory: summed nll + token counts per (span,cond)
+    # one record per trajectory: summed nll + token counts per (span,cond)
+    per_traj = []
     files = sorted(
         glob.glob(str(ROOT / args.transcripts)) or glob.glob(args.transcripts)
     )
@@ -420,7 +424,8 @@ def main():
         c = acc["copied"]
         say(
             f"[traj {tid}] copied_tok={c['a'][1]} "
-            f"NLL_a={_m(c['a']):.3f} NLL_b={_m(c['b']):.3f} d={_m(c['a']) - _m(c['b']):+.3f}"
+            f"NLL_a={_m(c['a']):.3f} NLL_b={_m(c['b']):.3f} "
+            f"d={_m(c['a']) - _m(c['b']):+.3f}"
         )
 
     report(per_traj, args, say)
@@ -499,7 +504,10 @@ def report(per_traj, args, say):
         # pre-registered decision
         lo, hi = ci
         if DiD <= 0.10 and (hi is not None and hi < 0.50):
-            verdict = "B1_JUSTIFIED (model does not condition on outputs; build interleave+mask)"
+            verdict = (
+                "B1_JUSTIFIED (model does not condition on outputs; "
+                "build interleave+mask)"
+            )
         elif DiD >= 0.50 and d_copied >= 0.50 and (lo is not None and lo > 0.10):
             verdict = (
                 "SHELVE_B1 -> B2+A1 (model already conditions; confab is parametric)"
@@ -510,7 +518,8 @@ def report(per_traj, args, say):
         say("\n================ RESULT ================")
         say(
             f"n_traj={len(per_traj)}  copied_tokens={out['copied']['tokens']}  "
-            f"control_tokens={out['control']['tokens']}  confab_tokens={out['confab']['tokens']}"
+            f"control_tokens={out['control']['tokens']}  "
+            f"confab_tokens={out['confab']['tokens']}"
         )
         say(
             f"d_copied ={d_copied:+.3f}  d_control={d_control:+.3f}  "
@@ -526,7 +535,7 @@ def report(per_traj, args, say):
         out["verdict"] = "NO_DATA (no usable copied+control spans found)"
         say("NO usable copied+control spans -- check span extraction / transcript set")
 
-    json.dump(out, open(args.out, "w"), indent=2, default=lambda o: None)
+    json.dump(out, open(args.out, "w"), indent=2, default=lambda o: None)  # noqa: SIM115  # bare open() kept until #17
     say(f"[probe] wrote {args.out}")
 
 

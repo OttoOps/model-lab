@@ -103,7 +103,7 @@ def run_capture(args, pairs):
 
     Saves direction to args.out.npz + args.out.meta.json.
     """
-    import soundfile as sf  # noqa: PLC0415
+    import soundfile as sf  # noqa: F401, PLC0415  # import kept until #18
     import torch  # noqa: PLC0415
     from voxcpm import VoxCPM  # noqa: PLC0415
 
@@ -119,7 +119,6 @@ def run_capture(args, pairs):
     # ---- Load model exactly as voxcpm-batch.py does for the mode ----
     if args.model:
         model = VoxCPM.from_pretrained(hf_model_id=args.model, load_denoiser=False)
-        model_id = os.path.basename(args.model.rstrip("/"))
     else:
         from voxcpm.model.voxcpm2 import LoRAConfig  # noqa: PLC0415
 
@@ -131,7 +130,6 @@ def run_capture(args, pairs):
             lora_config=LoRAConfig(**lora_cfg["lora_config"]),
             lora_weights_path=args.lora,
         )
-        model_id = os.path.basename(args.lora.rstrip("/"))
 
     fast_flags = _build_fast_flags(args)
     tm = model.tts_model
@@ -237,7 +235,6 @@ def _acc_merge(dest, src):
     """Merge src MeanAccumulator into dest in-place (accesses internals)."""
     if src.count == 0:
         return
-    import numpy as np  # noqa: PLC0415
 
     if dest.count == 0:
         dest._sum = src._sum.copy()
@@ -267,7 +264,9 @@ def _build_fast_flags(args):
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Extract slow/fast mean-difference direction from fsq_layer activations.",
+        description=(
+            "Extract slow/fast mean-difference direction from fsq_layer activations."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 

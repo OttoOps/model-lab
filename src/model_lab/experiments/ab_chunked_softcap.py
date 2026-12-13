@@ -1,16 +1,20 @@
-"""A/B: prove trl 1.5.1's loss_type='chunked_nll' applies gemma's final_logit_softcapping=30 on
-our fused-MoE model, so the migration off the hand-rolled FLCE is loss-equivalent.
+"""A/B: prove trl 1.5.1's loss_type='chunked_nll' applies gemma's
+final_logit_softcapping=30 on our fused-MoE model, so the migration off the
+hand-rolled FLCE is loss-equivalent.
 
 Three numbers per example, over the completion tokens only (-100 mask):
-  C_soft  = explicit softcapped CE   (30*tanh(logits/30) -> log_softmax -> mean NLL)   [ground truth]
-  C_nosft = explicit CE, NO softcap                                                     [must differ]
-  patched = trl's REAL patched forward (loss_type=chunked_nll, is_vlm=False) .loss       [must match C_soft]
+  C_soft  = explicit softcapped CE
+            (30*tanh(logits/30) -> log_softmax -> mean NLL)          [ground truth]
+  C_nosft = explicit CE, NO softcap                                  [must differ]
+  patched = trl's REAL patched forward
+            (loss_type=chunked_nll, is_vlm=False) .loss              [must match C_soft]
 
-PASS iff  patched ~= C_soft  AND  |C_soft - C_nosft| is non-trivial (softcap actually bites).
-If the patch silently dropped the softcap, `patched` would equal C_nosft instead. Run on GPU.
+PASS iff  patched ~= C_soft  AND  |C_soft - C_nosft| is non-trivial (softcap
+actually bites). If the patch silently dropped the softcap, `patched` would equal
+C_nosft instead. Run on GPU.
 """
 
-import json
+import json  # noqa: I001  # import order kept until #18
 import sys
 
 import torch
@@ -30,7 +34,7 @@ _ROLE = {"system": "system", "human": "user", "gpt": "assistant"}
 
 
 def build_example(tokenizer, conv):
-    """ShareGPT [system,human,gpt] -> (input_ids, labels) with the prompt masked to -100."""
+    """ShareGPT [system,human,gpt] -> (input_ids, labels), prompt masked to -100."""
     msgs = [{"role": _ROLE[t["from"]], "content": t["value"]} for t in conv]
     p_text = tokenizer.apply_chat_template(
         msgs[:-1], tokenize=False, add_generation_prompt=True
@@ -39,7 +43,7 @@ def build_example(tokenizer, conv):
     p_ids = tokenizer(p_text, add_special_tokens=False)["input_ids"]
     f_ids = tokenizer(f_text, add_special_tokens=False)["input_ids"]
     n = 0
-    for a, b in zip(p_ids, f_ids):
+    for a, b in zip(p_ids, f_ids, strict=False):
         if a != b:
             break
         n += 1
@@ -50,7 +54,9 @@ def build_example(tokenizer, conv):
 
 
 def explicit_ce(hidden, lm_head_w, labels, softcap):
-    """Mean NLL over completion tokens via full logits (cheap one-off). softcap=None disables it."""
+    """Mean NLL over completion tokens via full logits (cheap one-off).
+
+    softcap=None disables it."""
     shift_h = hidden[0, :-1].float()  # (T-1, H)
     shift_l = torch.tensor(labels[1:], device=hidden.device)
     logits = shift_h @ lm_head_w.float().T  # (T-1, V)
@@ -79,7 +85,7 @@ def main():
     model.eval()
     dev = next(model.parameters()).device
 
-    data = json.load(open(DATA))
+    data = json.load(open(DATA))  # noqa: SIM115  # bare open() kept until #17
     # a few shortest examples (fast forwards), skipping degenerate tiny ones
     picks = sorted(
         range(len(data)),
@@ -89,12 +95,14 @@ def main():
     lm_head_w = model.get_output_embeddings().weight
     all_ok = True
 
-    # The REAL training path: patch the lm-head to chunked-CE (is_vlm=False) and run forward.
+    # The REAL training path: patch the lm-head to chunked-CE (is_vlm=False) and run
+    # forward.
     _patch_chunked_ce_lm_head(
         model, chunk_size=_CHUNKED_LM_HEAD_CHUNK_SIZE, is_vlm=False
     )
     print(
-        f"{'idx':>5} {'T':>6} {'comp':>5} | {'C_soft':>9} {'C_nosft':>9} {'patched':>9} | softcap_gap verdict"
+        f"{'idx':>5} {'T':>6} {'comp':>5} | "
+        f"{'C_soft':>9} {'C_nosft':>9} {'patched':>9} | softcap_gap verdict"
     )
     for idx in picks:
         ids, labels, plen = build_example(tok, data[idx]["conversations"])
@@ -115,9 +123,11 @@ def main():
         ok = match and bites
         all_ok &= ok
         print(
-            f"{idx:>5} {len(ids):>6} {n_comp:>5} | {c_soft:9.4f} {c_nosft:9.4f} {patched:9.4f} | "
+            f"{idx:>5} {len(ids):>6} {n_comp:>5} | "
+            f"{c_soft:9.4f} {c_nosft:9.4f} {patched:9.4f} | "
             f"{gap:8.4f} {'OK' if ok else 'FAIL'}"
-            f"{'' if match else ' [patched!=C_soft]'}{'' if bites else ' [softcap no-op?]'}"
+            f"{'' if match else ' [patched!=C_soft]'}"
+            f"{'' if bites else ' [softcap no-op?]'}"
         )
 
     print(

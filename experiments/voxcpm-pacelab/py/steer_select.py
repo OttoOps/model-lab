@@ -20,10 +20,9 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Dict, Tuple, Any
+from typing import Any
 
 import numpy as np
-
 
 # ---------------------------------------------------------------------------
 # Core math
@@ -35,7 +34,7 @@ def score_module(
     B: np.ndarray,
     s: float,
     v: np.ndarray,
-) -> Tuple[float, str]:
+) -> tuple[float, str]:
     """Score one LoRA module against a probe direction v.
 
     delta = B.float() @ A.float() * s   (mirrors merge-voxcpm-lora.py :95)
@@ -59,11 +58,11 @@ def score_module(
 
 
 def rank_modules(
-    lora_weights: Dict[str, np.ndarray],
+    lora_weights: dict[str, np.ndarray],
     v: np.ndarray,
     alpha: float,
     r: int,
-) -> Dict[str, Tuple[float, str]]:
+) -> dict[str, tuple[float, str]]:
     """Rank all adapter modules by score against v.
 
     lora_weights keys are like 'base_lm.layers.0.self_attn.q_proj.lora_A'.
@@ -73,7 +72,7 @@ def rank_modules(
     """
     a_keys = sorted(k[: -len(".lora_A")] for k in lora_weights if k.endswith(".lora_A"))
     s = alpha / r if r > 0 else 0.0
-    results: Dict[str, Tuple[float, str]] = {}
+    results: dict[str, tuple[float, str]] = {}
     for mod in a_keys:
         A = lora_weights[f"{mod}.lora_A"]
         B = lora_weights[f"{mod}.lora_B"]
@@ -82,10 +81,10 @@ def rank_modules(
 
 
 def build_scale_map(
-    scores: Dict[str, float],
+    scores: dict[str, float],
     top_k: int,
     amp: float,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Build a c9-scale-map/1 dict from a scored module dict.
 
     feat_decoder.* modules are excluded (timbre; not rate-mediating).
@@ -124,7 +123,6 @@ def build_scale_map(
 
 def _cli_main() -> None:
     import argparse
-    import sys
 
     ap = argparse.ArgumentParser(
         description="Score LoRA modules against a probe direction."
@@ -144,14 +142,11 @@ def _cli_main() -> None:
 
     probe = _load_dir(args.vector)
     v = probe["v"]
-    H = len(v)
 
     # Load LoRA weights
     try:
         from safetensors.numpy import load_file as st_load
     except ImportError:
-        import struct as _struct
-
         # Minimal fallback: not needed for tests, but keeps CLI functional.
         ap.error("safetensors not available; install it or run inside the venv")
 
