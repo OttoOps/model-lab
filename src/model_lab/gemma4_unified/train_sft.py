@@ -26,6 +26,8 @@ import os
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
 import argparse
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 from datasets import load_dataset
@@ -40,23 +42,40 @@ from trl import SFTConfig, SFTTrainer
 
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
 
+if TYPE_CHECKING:
+    from datasets import Dataset
+    from peft import PeftModel
+    from transformers import (
+        PreTrainedTokenizerBase,
+        TrainerControl,
+        TrainerState,
+        TrainingArguments,
+    )
+
 _ROLE = {"system": "system", "human": "user", "gpt": "assistant"}
 TRAINING_LOG = "/tmp/training.log"
 
 
-class _PrintMetricsCallback(TrainerCallback):
+class _PrintMetricsCallback(TrainerCallback):  # type: ignore[misc]  # transformers resolves as Any
     """Print structured metric lines for Promtail/Loki ingestion."""
 
-    def __init__(self, log_file=None):
+    def __init__(self, log_file: str | None = None) -> None:
         self._f = open(log_file, "a") if log_file else None  # noqa: SIM115  # closed at exit, see #22
 
-    def _emit(self, msg):
+    def _emit(self, msg: str) -> None:
         print(msg, flush=True)
         if self._f:
             self._f.write(msg + "\n")
             self._f.flush()
 
-    def on_log(self, args, state, control, logs=None, **kwargs):
+    def on_log(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        logs: dict[str, float] | None = None,
+        **kwargs: Any,
+    ) -> None:
         if logs is None:
             return
         loss = logs.get("loss")
@@ -75,7 +94,9 @@ class _PrintMetricsCallback(TrainerCallback):
         )
 
 
-def _to_prompt_completion(example):
+def _to_prompt_completion(
+    example: Mapping[str, Any],
+) -> dict[str, list[dict[str, str]]]:
     """ShareGPT conversation [system, human, gpt] ->
     {prompt:[system,user], completion:[assistant]}."""
     msgs = [
@@ -85,7 +106,9 @@ def _to_prompt_completion(example):
     return {"prompt": msgs[:-1], "completion": msgs[-1:]}
 
 
-def tokenized_length(tokenizer, example) -> int:
+def tokenized_length(
+    tokenizer: "PreTrainedTokenizerBase", example: Mapping[str, Any]
+) -> int:
     """Tokenized length of a {prompt, completion} example, matching the SFT length
     filter exactly."""
     if isinstance(example["prompt"], str):
@@ -139,7 +162,9 @@ def make_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def build_model(args):
+def build_model(
+    args: argparse.Namespace,
+) -> "tuple[PeftModel, PreTrainedTokenizerBase]":
     """Load the 4-bit dense model + attach the LoRA adapter exactly as training does."""
     tokenizer = AutoTokenizer.from_pretrained(args.model)
 
@@ -182,7 +207,9 @@ def build_model(args):
     return model, tokenizer
 
 
-def build_dataset(args, tokenizer):
+def build_dataset(
+    args: argparse.Namespace, tokenizer: "PreTrainedTokenizerBase"
+) -> "Dataset":
     """Load the SFT data, map to prompt/completion, and drop over-length examples.
 
     Two on-disk formats are supported:
@@ -210,8 +237,8 @@ def build_dataset(args, tokenizer):
         if extra:
             dataset = dataset.remove_columns(extra)
 
-    def _fits(example):
-        return tokenized_length(tokenizer, example) <= args.max_length
+    def _fits(example: Mapping[str, Any]) -> bool:
+        return tokenized_length(tokenizer, example) <= cast(int, args.max_length)
 
     n_before = len(dataset)
     dataset = dataset.filter(_fits, num_proc=4)
@@ -219,7 +246,7 @@ def build_dataset(args, tokenizer):
     return dataset
 
 
-def build_sft_config(args) -> SFTConfig:
+def build_sft_config(args: argparse.Namespace) -> SFTConfig:
     return SFTConfig(
         output_dir=args.output,
         num_train_epochs=args.epochs,
@@ -266,7 +293,7 @@ def main() -> None:
         args=sft_config,
         train_dataset=dataset,
         processing_class=tokenizer,
-        callbacks=[watchdog.as_trainer_callback(), metrics_cb],
+        callbacks=[watchdog.as_trainer_callback(), metrics_cb],  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
     )
     resume = args.resume_from_checkpoint
     if resume in ("auto", "latest", "true", "True"):

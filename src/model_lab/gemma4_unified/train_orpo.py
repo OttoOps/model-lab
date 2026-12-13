@@ -77,7 +77,7 @@ def main() -> None:
 
     _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
-    def _log(msg):
+    def _log(msg: str) -> None:
         print(msg, flush=True)
         _training_log.write(msg + "\n")
         _training_log.flush()
@@ -97,6 +97,7 @@ def main() -> None:
     _selfcheck_flce(model, lm_head_w, flce, device)
 
     raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #22
+    data: list[dict[str, tuple[list[int], int, int]]]
     data, dropped = [], 0
     for x in raw:
         ce = _encode_pair(tokenizer, x["prompt"], x["chosen"], args.max_length)

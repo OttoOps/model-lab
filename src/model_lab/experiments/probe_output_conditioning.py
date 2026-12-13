@@ -421,11 +421,11 @@ def main() -> None:
             build_model,
         )
 
-        model, tokenizer = build_model(  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
+        model, tokenizer = build_model(
             SimpleNamespace(model=args.base, rank=args.rank, alpha=args.alpha)
         )
         if args.adapter and args.adapter.lower() != "none":
-            _load_adapter_into(model, args.adapter)  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
+            _load_adapter_into(model, args.adapter)
             say(f"[probe] loaded adapter {args.adapter}")
         else:
             say("[probe] BASE model (no adapter) -- secondary localisation run")
