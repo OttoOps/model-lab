@@ -26,6 +26,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 from safetensors import safe_open
 from safetensors.torch import save_file
@@ -50,9 +51,9 @@ def _new_key(key: str, keep_mtp: bool = False) -> str | None:
     return key
 
 
-def _text_config(src: Path, keep_mtp: bool = False) -> dict:
+def _text_config(src: Path, keep_mtp: bool = False) -> dict[str, Any]:
     full = json.loads((src / "config.json").read_text())
-    cfg = full["text_config"]
+    cfg: dict[str, Any] = full["text_config"]
     cfg["architectures"] = ["Qwen3_5MoeForCausalLM"]
     cfg["model_type"] = "qwen3_5_moe_text"
     cfg["tie_word_embeddings"] = full.get("tie_word_embeddings", False)

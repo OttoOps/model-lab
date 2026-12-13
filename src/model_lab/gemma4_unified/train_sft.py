@@ -294,7 +294,7 @@ def main() -> None:
             args=sft_config,
             train_dataset=dataset,
             processing_class=tokenizer,
-            callbacks=[watchdog.as_trainer_callback(), metrics_cb],  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+            callbacks=[watchdog.as_trainer_callback(), metrics_cb],
         )
         resume = args.resume_from_checkpoint
         if resume in ("auto", "latest", "true", "True"):

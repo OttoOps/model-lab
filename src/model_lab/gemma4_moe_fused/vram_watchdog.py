@@ -41,8 +41,17 @@ pool including fragmented free blocks):
   3. stop   - post-cache reserved exceeds device_gb + spill_limit_gb (runaway)
 """
 
+from typing import TYPE_CHECKING, Any, Protocol
+
 import torch
 from transformers import TrainerCallback
+
+if TYPE_CHECKING:
+    from transformers import TrainerControl, TrainerState, TrainingArguments
+
+
+class _LogFn(Protocol):
+    def __call__(self, msg: str, /) -> None: ...
 
 
 class VRAMWatchdog:
@@ -69,13 +78,15 @@ class VRAMWatchdog:
         device_gb: float = 31.84,
         cache_frac: float = 0.90,
         spill_limit_gb: float = 8.0,
-        log_fn=None,
-    ):
+        log_fn: _LogFn | None = None,
+    ) -> None:
         self.device_gb = device_gb
         self.cache_gb = device_gb * cache_frac
         self.spill_limit_gb = spill_limit_gb
         self.stop_gb = device_gb + spill_limit_gb
-        self.log_fn = log_fn or (lambda msg: print(f"[watchdog] {msg}", flush=True))
+        self.log_fn: _LogFn = log_fn or (
+            lambda msg: print(f"[watchdog] {msg}", flush=True)
+        )
 
         self._cache_count = 0
         self._spill_high_water = 0.0
@@ -155,29 +166,48 @@ class VRAMWatchdog:
         ]
         return " ".join(parts)
 
-    def as_trainer_callback(self):
+    def as_trainer_callback(self) -> "_WatchdogTrainerCallback":
         """Return a TrainerCallback that calls check() on every step end."""
         return _WatchdogTrainerCallback(self)
 
 
-class _WatchdogTrainerCallback(TrainerCallback):
+class _WatchdogTrainerCallback(TrainerCallback):  # type: ignore[misc]  # transformers resolves as Any
     """HF Trainer integration for VRAMWatchdog. Calls check() on_step_end and on_log."""
 
-    def __init__(self, watchdog: VRAMWatchdog):
+    def __init__(self, watchdog: VRAMWatchdog) -> None:
         self.watchdog = watchdog
 
-    def on_step_end(self, args, state, control, **kwargs):
+    def on_step_end(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        **kwargs: Any,
+    ) -> None:
         action = self.watchdog.check(step=state.global_step)
         if action == "stop":
             control.should_save = True
             control.should_training_stop = True
 
-    def on_log(self, args, state, control, logs=None, **kwargs):
+    def on_log(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        logs: dict[str, float] | None = None,
+        **kwargs: Any,
+    ) -> None:
         if logs is None or not torch.cuda.is_available():
             return
         logs["vram/reserved_gb"] = round(torch.cuda.memory_reserved() / 1e9, 3)
         logs["vram/allocated_gb"] = round(torch.cuda.memory_allocated() / 1e9, 3)
         logs["vram/max_reserved_gb"] = round(torch.cuda.max_memory_reserved() / 1e9, 3)
 
-    def on_train_end(self, args, state, control, **kwargs):
+    def on_train_end(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        **kwargs: Any,
+    ) -> None:
         self.watchdog.log_fn(f"run complete. {self.watchdog.summary()}")

@@ -249,7 +249,7 @@ def main() -> int:
             expert_rank=args.expert_rank,
             resume_from_checkpoint=None,
         )
-        model, _ = build_model(targs)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+        model, _ = build_model(targs)
         cfg = build_sft_config(targs)
         cfg.save_strategy = "no"
         cfg.report_to = []
