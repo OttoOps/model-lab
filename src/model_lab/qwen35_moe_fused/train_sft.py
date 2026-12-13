@@ -23,7 +23,11 @@ from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from trl import SFTConfig, SFTTrainer
 
-from model_lab.gemma4_moe_fused.train_sft import _PrintMetricsCallback, _to_prompt_completion, tokenized_length
+from model_lab.gemma4_moe_fused.train_sft import (
+    _PrintMetricsCallback,
+    _to_prompt_completion,
+    tokenized_length,
+)
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
 from model_lab.qwen35_moe_fused import patch_qwen35_fused_moe
 from qwen3_moe_fused.lora import patch_lora_config
@@ -38,7 +42,9 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--data", default="trajectories/sft/training_data_sharegpt.json")
     ap.add_argument("--output", default=".models/qwen36-35b-a3b-sft-kb-v1")
     ap.add_argument("--epochs", type=float, default=1.0)
-    ap.add_argument("--max-steps", type=int, default=-1, help="override epochs for a smoke run")
+    ap.add_argument(
+        "--max-steps", type=int, default=-1, help="override epochs for a smoke run"
+    )
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-4)
@@ -46,15 +52,30 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--expert-rank", type=int, default=16)
-    ap.add_argument("--device-gb", type=float, default=31.84,
-                    help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)")
-    ap.add_argument("--watchdog-cache", type=float, default=0.90,
-                    help="watchdog empty_cache threshold as fraction of --device-gb")
-    ap.add_argument("--spill-limit-gb", type=float, default=8.0,
-                    help="max tolerated sysmem spill in GB AFTER empty_cache; exceeding this "
-                         "triggers emergency stop (saves checkpoint)")
-    ap.add_argument("--resume-from-checkpoint", default=None,
-                    help="checkpoint dir path, or 'auto' for the latest in --output")
+    ap.add_argument(
+        "--device-gb",
+        type=float,
+        default=31.84,
+        help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)",
+    )
+    ap.add_argument(
+        "--watchdog-cache",
+        type=float,
+        default=0.90,
+        help="watchdog empty_cache threshold as fraction of --device-gb",
+    )
+    ap.add_argument(
+        "--spill-limit-gb",
+        type=float,
+        default=8.0,
+        help="max tolerated sysmem spill in GB AFTER empty_cache; exceeding this "
+        "triggers emergency stop (saves checkpoint)",
+    )
+    ap.add_argument(
+        "--resume-from-checkpoint",
+        default=None,
+        help="checkpoint dir path, or 'auto' for the latest in --output",
+    )
     return ap
 
 
@@ -72,17 +93,23 @@ def build_model(args):
         bnb_4bit_compute_dtype=torch.bfloat16,
     )
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, quantization_config=bnb_config, device_map={"": 0}, dtype=torch.bfloat16
+        args.model,
+        quantization_config=bnb_config,
+        device_map={"": 0},
+        dtype=torch.bfloat16,
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
 
     # Tune grouped-GEMM configs NOW, while VRAM holds only weights. First-touch
     # autotune inside a training step benches ~400 configs/key at 10-100x slowdown
     # (up to ~56s/config observed at <3GB free) and reads as a hang; results
     # persist in triton's disk cache so this is a no-op after the first run.
     from qwen3_moe_fused.grouped_gemm.warmup import warmup_autotune
+
     warmup_autotune(
         hidden_size=model.config.hidden_size,
         moe_intermediate_size=model.config.moe_intermediate_size,
@@ -97,12 +124,30 @@ def build_model(args):
         lora_dropout=0.0,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                        "in_proj_qkv", "in_proj_z", "in_proj_a", "in_proj_b", "out_proj",
-                        "gate_proj", "up_proj", "down_proj", "gate_up_proj"],
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "in_proj_qkv",
+            "in_proj_z",
+            "in_proj_a",
+            "in_proj_b",
+            "out_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+            "gate_up_proj",
+        ],
         # Routed experts dominate params; give them a smaller rank (keep alpha/r = 2:1).
-        rank_pattern={"experts.gate_up_proj": args.expert_rank, "experts.down_proj": args.expert_rank},
-        alpha_pattern={"experts.gate_up_proj": 2 * args.expert_rank, "experts.down_proj": 2 * args.expert_rank},
+        rank_pattern={
+            "experts.gate_up_proj": args.expert_rank,
+            "experts.down_proj": args.expert_rank,
+        },
+        alpha_pattern={
+            "experts.gate_up_proj": 2 * args.expert_rank,
+            "experts.down_proj": 2 * args.expert_rank,
+        },
     )
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
@@ -164,14 +209,20 @@ def main() -> None:
         spill_limit_gb=args.spill_limit_gb,
     )
     metrics_cb = _PrintMetricsCallback(log_file=TRAINING_LOG)
-    trainer = SFTTrainer(model=model, args=sft_config, train_dataset=dataset,
-                         processing_class=tokenizer,
-                         callbacks=[watchdog.as_trainer_callback(), metrics_cb])
+    trainer = SFTTrainer(
+        model=model,
+        args=sft_config,
+        train_dataset=dataset,
+        processing_class=tokenizer,
+        callbacks=[watchdog.as_trainer_callback(), metrics_cb],
+    )
     resume = args.resume_from_checkpoint
     if resume in ("auto", "latest", "true", "True"):
         resume = True
     if resume:
-        print(f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}")
+        print(
+            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+        )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)
     print(f"Saved adapter to {args.output}")

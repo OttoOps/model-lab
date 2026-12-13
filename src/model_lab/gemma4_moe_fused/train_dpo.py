@@ -80,10 +80,15 @@ def _encode(tokenizer, prompt_text, completion_text, role, max_length):
     the completion begins (via longest common prefix, robust to boundary retokenisation). The
     completion keeps the template's turn-end tokens so DPO also shapes termination."""
     p_text = tokenizer.apply_chat_template(
-        [{"role": role, "content": prompt_text}], tokenize=False, add_generation_prompt=True
+        [{"role": role, "content": prompt_text}],
+        tokenize=False,
+        add_generation_prompt=True,
     )
     f_text = tokenizer.apply_chat_template(
-        [{"role": role, "content": prompt_text}, {"role": "assistant", "content": completion_text}],
+        [
+            {"role": role, "content": prompt_text},
+            {"role": "assistant", "content": completion_text},
+        ],
         tokenize=False,
     )
     p_ids = tokenizer(p_text, add_special_tokens=False)["input_ids"]
@@ -101,11 +106,15 @@ def _encode(tokenizer, prompt_text, completion_text, role, max_length):
 def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device):
     """Sum of log p(token_t | <t) over the completion tokens, via Liger fused-linear CE (no logits)."""
     input_ids = torch.tensor([ids], device=device)
-    hidden = model.get_decoder()(input_ids=input_ids, use_cache=False).last_hidden_state[0]  # (T, H)
-    shift_hidden = hidden[:-1]                       # (T-1, H): position i predicts token i+1
-    labels = input_ids[0, 1:].clone()                # (T-1,)
-    labels[: prompt_len - 1] = -100                  # mask positions that predict prompt tokens
-    loss_sum = flce(lm_head_w, shift_hidden, labels)  # reduction="sum" => -logp(completion)
+    hidden = model.get_decoder()(
+        input_ids=input_ids, use_cache=False
+    ).last_hidden_state[0]  # (T, H)
+    shift_hidden = hidden[:-1]  # (T-1, H): position i predicts token i+1
+    labels = input_ids[0, 1:].clone()  # (T-1,)
+    labels[: prompt_len - 1] = -100  # mask positions that predict prompt tokens
+    loss_sum = flce(
+        lm_head_w, shift_hidden, labels
+    )  # reduction="sum" => -logp(completion)
     return -loss_sum
 
 
@@ -119,15 +128,19 @@ def _selfcheck_flce(model, lm_head_w, flce, device):
             hidden = model.get_decoder()(
                 input_ids=torch.tensor([ids], device=device), use_cache=False
             ).last_hidden_state[0]
-            logits = (hidden[:-1].float() @ lm_head_w.float().T)
+            logits = hidden[:-1].float() @ lm_head_w.float().T
             logits = SOFTCAP * torch.tanh(logits / SOFTCAP)
             logp = torch.log_softmax(logits, dim=-1)
             tgt = torch.tensor(ids[1:], device=device)
             ref = logp[plen - 1 :].gather(1, tgt[plen - 1 :].unsqueeze(1)).sum().item()
     ok = abs(fused - ref) < 1e-2 * (abs(ref) + 1)
-    print(f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  {'OK' if ok else 'MISMATCH'}")
+    print(
+        f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  {'OK' if ok else 'MISMATCH'}"
+    )
     if not ok:
-        raise SystemExit("FLCE logp does not match explicit softcapped logp - fix before training")
+        raise SystemExit(
+            "FLCE logp does not match explicit softcapped logp - fix before training"
+        )
 
 
 def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps):
@@ -141,8 +154,13 @@ def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps)
     model.save_pretrained(tmp)
     tokenizer.save_pretrained(tmp)
     torch.save(
-        {"step": step, "micro": micro, "ref_logps": ref_logps,
-         "opt": opt.state_dict(), "sched": sched.state_dict()},
+        {
+            "step": step,
+            "micro": micro,
+            "ref_logps": ref_logps,
+            "opt": opt.state_dict(),
+            "sched": sched.state_dict(),
+        },
         os.path.join(tmp, "trainer_state.pt"),
     )
     shutil.rmtree(path, ignore_errors=True)
@@ -154,7 +172,11 @@ def _rotate_checkpoints(output, keep_last):
     """Keep only the keep_last most recent checkpoint-<step> dirs (0 = keep all)."""
     if keep_last <= 0:
         return
-    ckpts = [c for c in glob.glob(os.path.join(output, "checkpoint-*")) if c.rsplit("-", 1)[-1].isdigit()]
+    ckpts = [
+        c
+        for c in glob.glob(os.path.join(output, "checkpoint-*"))
+        if c.rsplit("-", 1)[-1].isdigit()
+    ]
     for old in sorted(ckpts, key=lambda p: int(p.rsplit("-", 1)[-1]))[:-keep_last]:
         shutil.rmtree(old, ignore_errors=True)
         print(f"  [checkpoint] pruned {old}", flush=True)
@@ -166,7 +188,11 @@ def _resolve_resume(resume, output):
     if not resume:
         return None
     if resume == "auto":
-        ckpts = [c for c in glob.glob(os.path.join(output, "checkpoint-*")) if c.rsplit("-", 1)[-1].isdigit()]
+        ckpts = [
+            c
+            for c in glob.glob(os.path.join(output, "checkpoint-*"))
+            if c.rsplit("-", 1)[-1].isdigit()
+        ]
         return max(ckpts, key=lambda p: int(p.rsplit("-", 1)[-1])) if ckpts else None
     return resume
 
@@ -174,8 +200,11 @@ def _resolve_resume(resume, output):
 def _load_adapter_into(model, ckpt_dir):
     """Load a saved LoRA adapter's weights into an already-built PeftModel (no adapter-name churn)."""
     sfile = os.path.join(ckpt_dir, "adapter_model.safetensors")
-    sd = _load_safetensors(sfile) if os.path.exists(sfile) else torch.load(
-        os.path.join(ckpt_dir, "adapter_model.bin"), map_location="cpu")
+    sd = (
+        _load_safetensors(sfile)
+        if os.path.exists(sfile)
+        else torch.load(os.path.join(ckpt_dir, "adapter_model.bin"), map_location="cpu")
+    )
     set_peft_model_state_dict(model, sd)
 
 
@@ -199,33 +228,60 @@ def main() -> None:
     ap.add_argument("--alpha", type=int, default=32)
     ap.add_argument("--expert-rank", type=int, default=8)
     ap.add_argument("--prompt-role", default="user", choices=["user", "system"])
-    ap.add_argument("--mem-fraction", type=float, default=0.90,
-                    help="hard cap on torch VRAM (fraction of total) so we OOM instead of spilling; "
-                         "set 0 (or >=1) to DISABLE the cap and allow the WSL sysmem spill - needed "
-                         "for long DPO pairs (chosen+rejected graphs both live -> >32GB peak). Do NOT "
-                         "combine with PYTORCH_CUDA_ALLOC_CONF=expandable_segments - it faults 'device "
-                         "not ready' the instant it spills; use --empty-cache-pairs to shrink the spill.")
-    ap.add_argument("--empty-cache-pairs", type=int, default=0,
-                    help="call torch.cuda.empty_cache() every N pairs in BOTH the ref-logp precompute "
-                         "and training loops, so the default allocator does not fragment up to the 32GB "
-                         "ceiling - then only pairs whose TRUE peak exceeds VRAM spill. 0=off, 1=every pair.")
-    ap.add_argument("--save-every", type=int, default=2,
-                    help="write a resumable checkpoint-<step> (adapter + optimizer + scheduler + "
-                         "ref-logps + counters) every N optimizer steps. The hand-rolled loop has NO "
-                         "Trainer, so this is the only intra-run save - without it a kill loses the whole "
-                         "run (only the final adapter is written at the end). 0 disables intra-run saves.")
-    ap.add_argument("--keep-last", type=int, default=3,
-                    help="keep only the K most recent checkpoint-<step> dirs (older pruned). 0 = keep all.")
-    ap.add_argument("--resume", default="",
-                    help="resume training: a checkpoint-<step> dir, or 'auto' to pick the latest under "
-                         "--output. Restores adapter/optimizer/scheduler/step and REUSES stored ref-logps "
-                         "(skips the precompute). Must use the SAME --data/--max-length/--max-pairs as the "
-                         "original run (a ref-logp count mismatch aborts).")
-    ap.add_argument("--device-gb", type=float, default=31.84,
-                    help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)")
-    ap.add_argument("--spill-limit-gb", type=float, default=8.0,
-                    help="max tolerated sysmem spill in GB AFTER empty_cache; exceeding this "
-                         "triggers emergency stop with checkpoint save")
+    ap.add_argument(
+        "--mem-fraction",
+        type=float,
+        default=0.90,
+        help="hard cap on torch VRAM (fraction of total) so we OOM instead of spilling; "
+        "set 0 (or >=1) to DISABLE the cap and allow the WSL sysmem spill - needed "
+        "for long DPO pairs (chosen+rejected graphs both live -> >32GB peak). Do NOT "
+        "combine with PYTORCH_CUDA_ALLOC_CONF=expandable_segments - it faults 'device "
+        "not ready' the instant it spills; use --empty-cache-pairs to shrink the spill.",
+    )
+    ap.add_argument(
+        "--empty-cache-pairs",
+        type=int,
+        default=0,
+        help="call torch.cuda.empty_cache() every N pairs in BOTH the ref-logp precompute "
+        "and training loops, so the default allocator does not fragment up to the 32GB "
+        "ceiling - then only pairs whose TRUE peak exceeds VRAM spill. 0=off, 1=every pair.",
+    )
+    ap.add_argument(
+        "--save-every",
+        type=int,
+        default=2,
+        help="write a resumable checkpoint-<step> (adapter + optimizer + scheduler + "
+        "ref-logps + counters) every N optimizer steps. The hand-rolled loop has NO "
+        "Trainer, so this is the only intra-run save - without it a kill loses the whole "
+        "run (only the final adapter is written at the end). 0 disables intra-run saves.",
+    )
+    ap.add_argument(
+        "--keep-last",
+        type=int,
+        default=3,
+        help="keep only the K most recent checkpoint-<step> dirs (older pruned). 0 = keep all.",
+    )
+    ap.add_argument(
+        "--resume",
+        default="",
+        help="resume training: a checkpoint-<step> dir, or 'auto' to pick the latest under "
+        "--output. Restores adapter/optimizer/scheduler/step and REUSES stored ref-logps "
+        "(skips the precompute). Must use the SAME --data/--max-length/--max-pairs as the "
+        "original run (a ref-logp count mismatch aborts).",
+    )
+    ap.add_argument(
+        "--device-gb",
+        type=float,
+        default=31.84,
+        help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)",
+    )
+    ap.add_argument(
+        "--spill-limit-gb",
+        type=float,
+        default=8.0,
+        help="max tolerated sysmem spill in GB AFTER empty_cache; exceeding this "
+        "triggers emergency stop with checkpoint save",
+    )
     args = ap.parse_args()
 
     if not torch.cuda.is_available():
@@ -238,15 +294,23 @@ def main() -> None:
         torch.cuda.set_per_process_memory_fraction(args.mem_fraction, 0)
         print(f"VRAM cap: {args.mem_fraction:.2f} of total (clean-OOM mode)")
     else:
-        print("VRAM cap DISABLED (--mem-fraction %.2f): allowing sysmem spill for long pairs" % args.mem_fraction)
+        print(
+            "VRAM cap DISABLED (--mem-fraction %.2f): allowing sysmem spill for long pairs"
+            % args.mem_fraction
+        )
     device = torch.device("cuda:0")
     _training_log = open(TRAINING_LOG, "a")
+
     def _log(msg):
         print(msg, flush=True)
         _training_log.write(msg + "\n")
         _training_log.flush()
-    watchdog = VRAMWatchdog(device_gb=args.device_gb, spill_limit_gb=args.spill_limit_gb,
-                            log_fn=lambda msg: _log(f"[watchdog] {msg}"))
+
+    watchdog = VRAMWatchdog(
+        device_gb=args.device_gb,
+        spill_limit_gb=args.spill_limit_gb,
+        log_fn=lambda msg: _log(f"[watchdog] {msg}"),
+    )
 
     patch_gemma4_fused_moe()
     patch_lora_config()
@@ -260,11 +324,16 @@ def main() -> None:
         bnb_4bit_compute_dtype=torch.bfloat16,
     )
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, quantization_config=bnb_config, device_map={"": 0}, dtype=torch.bfloat16
+        args.model,
+        quantization_config=bnb_config,
+        device_map={"": 0},
+        dtype=torch.bfloat16,
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
 
     lora_config = LoraConfig(
         r=args.rank,
@@ -272,16 +341,32 @@ def main() -> None:
         lora_dropout=0.0,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                        "gate_proj", "up_proj", "down_proj", "gate_up_proj"],
-        rank_pattern={"experts.gate_up_proj": args.expert_rank, "experts.down_proj": args.expert_rank},
-        alpha_pattern={"experts.gate_up_proj": 2 * args.expert_rank, "experts.down_proj": 2 * args.expert_rank},
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+            "gate_up_proj",
+        ],
+        rank_pattern={
+            "experts.gate_up_proj": args.expert_rank,
+            "experts.down_proj": args.expert_rank,
+        },
+        alpha_pattern={
+            "experts.gate_up_proj": 2 * args.expert_rank,
+            "experts.down_proj": 2 * args.expert_rank,
+        },
     )
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
 
     lm_head_w = model.get_output_embeddings().weight  # tied embedding, frozen bf16
-    flce = LigerFusedLinearCrossEntropyLoss(reduction="sum", ignore_index=-100, softcap=SOFTCAP)
+    flce = LigerFusedLinearCrossEntropyLoss(
+        reduction="sum", ignore_index=-100, softcap=SOFTCAP
+    )
 
     _selfcheck_flce(model, lm_head_w, flce, device)
 
@@ -296,7 +381,9 @@ def main() -> None:
             dropped += 1
             continue
         data.append({"chosen": ce, "rejected": re})
-    print(f"dataset: {len(data)} pairs kept, {dropped} dropped (>{args.max_length} tok)")
+    print(
+        f"dataset: {len(data)} pairs kept, {dropped} dropped (>{args.max_length} tok)"
+    )
     if args.max_pairs > 0:
         data = data[: args.max_pairs]
         print(f"smoke: capped to {len(data)} pairs")
@@ -305,16 +392,21 @@ def main() -> None:
     resume_dir = _resolve_resume(args.resume, args.output)
     resume_step, resume_micro, ckpt_state = 0, 0, None
     if resume_dir:
-        ckpt_state = torch.load(os.path.join(resume_dir, "trainer_state.pt"), map_location=device)
+        ckpt_state = torch.load(
+            os.path.join(resume_dir, "trainer_state.pt"), map_location=device
+        )
         ref_logps = ckpt_state["ref_logps"]
         if len(ref_logps) != len(data):
             raise SystemExit(
                 f"resume mismatch: {resume_dir} has {len(ref_logps)} ref-logps but the current dataset "
-                f"has {len(data)} pairs - use the SAME --data/--max-length/--max-pairs as the original run")
+                f"has {len(data)} pairs - use the SAME --data/--max-length/--max-pairs as the original run"
+            )
         resume_step, resume_micro = ckpt_state["step"], ckpt_state["micro"]
         _load_adapter_into(model, resume_dir)
-        print(f"resuming from {resume_dir}: step {resume_step}, {resume_micro} pairs done; "
-              f"{len(ref_logps)} ref-logps reused (precompute SKIPPED)")
+        print(
+            f"resuming from {resume_dir}: step {resume_step}, {resume_micro} pairs done; "
+            f"{len(ref_logps)} ref-logps reused (precompute SKIPPED)"
+        )
     else:
         # ---- Precompute reference logps (adapter disabled = frozen SFT base, no_grad, single forward) ----
         model.eval()
@@ -323,7 +415,9 @@ def main() -> None:
             for i, ex in enumerate(data):
                 with model.disable_adapter():
                     rc = _seq_logp(model, lm_head_w, flce, *ex["chosen"], device).item()
-                    rr = _seq_logp(model, lm_head_w, flce, *ex["rejected"], device).item()
+                    rr = _seq_logp(
+                        model, lm_head_w, flce, *ex["rejected"], device
+                    ).item()
                 ref_logps.append((rc, rr))
                 if args.empty_cache_pairs and (i + 1) % args.empty_cache_pairs == 0:
                     torch.cuda.empty_cache()  # keep the allocator from fragmenting to the ceiling
@@ -335,7 +429,9 @@ def main() -> None:
     params = [p for p in model.parameters() if p.requires_grad]
     opt = bnb.optim.AdamW8bit(params, lr=args.lr, weight_decay=0.0)
     steps_per_epoch = max(1, len(data) // args.grad_accum)
-    total_steps = args.max_steps if args.max_steps > 0 else int(steps_per_epoch * args.epochs)
+    total_steps = (
+        args.max_steps if args.max_steps > 0 else int(steps_per_epoch * args.epochs)
+    )
     sched = get_linear_schedule_with_warmup(opt, int(0.1 * total_steps), total_steps)
     if ckpt_state is not None:
         opt.load_state_dict(ckpt_state["opt"])
@@ -350,7 +446,9 @@ def main() -> None:
         if done:
             break
         for i, ex in enumerate(data):
-            if seen < resume_micro:   # replay deterministic order; skip pairs already trained pre-resume
+            if (
+                seen < resume_micro
+            ):  # replay deterministic order; skip pairs already trained pre-resume
                 seen += 1
                 continue
             seen += 1
@@ -364,7 +462,9 @@ def main() -> None:
                 pcv = _seq_logp(model, lm_head_w, flce, *ex["chosen"], device).item()
                 prv = _seq_logp(model, lm_head_w, flce, *ex["rejected"], device).item()
             margin = args.beta * ((pcv - rc) - (prv - rr))
-            g = (args.beta * (torch.sigmoid(torch.tensor(margin)).item() - 1.0)) / args.grad_accum
+            g = (
+                args.beta * (torch.sigmoid(torch.tensor(margin)).item() - 1.0)
+            ) / args.grad_accum
             pc = _seq_logp(model, lm_head_w, flce, *ex["chosen"], device)
             (pc * g).backward()
             pr = _seq_logp(model, lm_head_w, flce, *ex["rejected"], device)
@@ -374,11 +474,21 @@ def main() -> None:
             if args.empty_cache_pairs and micro % args.empty_cache_pairs == 0:
                 torch.cuda.empty_cache()  # defrag between pairs (cheap insurance; peak now ~one seq)
             if watchdog.check(step=micro) == "stop":
-                _save_checkpoint(os.path.join(args.output, f"checkpoint-{step}"),
-                                 model, tokenizer, opt, sched, step, micro, ref_logps)
+                _save_checkpoint(
+                    os.path.join(args.output, f"checkpoint-{step}"),
+                    model,
+                    tokenizer,
+                    opt,
+                    sched,
+                    step,
+                    micro,
+                    ref_logps,
+                )
                 _rotate_checkpoints(args.output, args.keep_last)
-                _log(f"[watchdog] emergency stop at micro {micro}, step {step}. "
-                     f"{watchdog.summary()}")
+                _log(
+                    f"[watchdog] emergency stop at micro {micro}, step {step}. "
+                    f"{watchdog.summary()}"
+                )
                 done = True
                 break
             if micro % args.grad_accum == 0:
@@ -389,13 +499,23 @@ def main() -> None:
                 acc = 1.0 if margin > 0 else 0.0
                 vram_res = torch.cuda.memory_reserved() / 1e9
                 vram_alloc = torch.cuda.memory_allocated() / 1e9
-                _log(f"dpo step {step}/{total_steps} loss {loss:.4f} "
-                     f"margin {margin:.3f} chosen>rejected {acc:.0f} "
-                     f"lr {sched.get_last_lr()[0]:.2e} "
-                     f"vram_reserved {vram_res:.2f} vram_allocated {vram_alloc:.2f}")
+                _log(
+                    f"dpo step {step}/{total_steps} loss {loss:.4f} "
+                    f"margin {margin:.3f} chosen>rejected {acc:.0f} "
+                    f"lr {sched.get_last_lr()[0]:.2e} "
+                    f"vram_reserved {vram_res:.2f} vram_allocated {vram_alloc:.2f}"
+                )
                 if args.save_every and step % args.save_every == 0:
-                    _save_checkpoint(os.path.join(args.output, f"checkpoint-{step}"),
-                                     model, tokenizer, opt, sched, step, micro, ref_logps)
+                    _save_checkpoint(
+                        os.path.join(args.output, f"checkpoint-{step}"),
+                        model,
+                        tokenizer,
+                        opt,
+                        sched,
+                        step,
+                        micro,
+                        ref_logps,
+                    )
                     _rotate_checkpoints(args.output, args.keep_last)
                 if args.max_steps > 0 and step >= args.max_steps:
                     done = True

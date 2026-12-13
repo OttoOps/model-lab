@@ -34,7 +34,9 @@ def main(path: str) -> None:
     # Gradient checkpointing is REQUIRED: without it the dequantized expert weights for all 30
     # layers (~34GB) are retained for backward -> OOM. Recompute per layer instead.
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
 
     cfg = LoraConfig(
         r=16,
@@ -44,7 +46,16 @@ def main(path: str) -> None:
         task_type="CAUSAL_LM",
         use_rslora=True,
         # attn + dense MLP (Linear4bit -> std PEFT) and experts gate_up/down (MoeFusedLinear4bit -> LoraMoeFusedLinear)
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj", "gate_up_proj"],
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+            "gate_up_proj",
+        ],
     )
     model = get_peft_model(model, cfg)
 
@@ -58,7 +69,12 @@ def main(path: str) -> None:
 
     grad_ok = False
     for name, p in model.named_parameters():
-        if p.requires_grad and "lora_A" in name and "experts" in name and p.grad is not None:
+        if (
+            p.requires_grad
+            and "lora_A" in name
+            and "experts" in name
+            and p.grad is not None
+        ):
             print(f"expert-LoRA grad OK : {name}  grad_norm={p.grad.norm().item():.4g}")
             grad_ok = True
             break
@@ -69,5 +85,7 @@ def main(path: str) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("usage: python -m model_lab.gemma4_moe_fused.verify_lora <fused_ckpt_dir>")
+        raise SystemExit(
+            "usage: python -m model_lab.gemma4_moe_fused.verify_lora <fused_ckpt_dir>"
+        )
     main(sys.argv[1])

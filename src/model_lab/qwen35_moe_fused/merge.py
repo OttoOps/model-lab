@@ -20,7 +20,7 @@ import argparse
 from pathlib import Path
 
 from model_lab.gemma4_moe_fused.merge import (
-    _EXPERT_SUFFIXES,   # noqa: F401  (same fused-key layout; re-exported for tests)
+    _EXPERT_SUFFIXES,  # noqa: F401  (same fused-key layout; re-exported for tests)
     _load_adapter,
     _delta,
     _module_of,
@@ -34,12 +34,16 @@ from safetensors import safe_open
 from safetensors.torch import save_file
 
 
-def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = False) -> None:
+def merge(
+    base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = False
+) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     cfg, A, B = _load_adapter(adapter_dir)
     print(f"adapter: {len(A)} LoRA targets")
 
-    shards = sorted(base_dir.glob("model-*.safetensors")) or sorted(base_dir.glob("*.safetensors"))
+    shards = sorted(base_dir.glob("model-*.safetensors")) or sorted(
+        base_dir.glob("*.safetensors")
+    )
     if not shards:
         raise SystemExit(f"no *.safetensors in {base_dir}")
 
@@ -56,7 +60,9 @@ def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = F
                     s = _scaling_for(_module_of(key), cfg)
                     d = _delta(A[key], B[key], s).to(w.dtype)
                     if d.shape != w.shape:
-                        raise SystemExit(f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(d.shape)}")
+                        raise SystemExit(
+                            f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(d.shape)}"
+                        )
                     w = w + d
                     merged_keys += 1
                 nk = key if keep_fused else _unfuse_key(key)
@@ -67,7 +73,9 @@ def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = F
         print(f"  {shard.name}: {len(tensors)} tensors")
 
     if merged_keys != len(A):
-        raise SystemExit(f"merged {merged_keys} keys but adapter had {len(A)} - base/adapter key mismatch")
+        raise SystemExit(
+            f"merged {merged_keys} keys but adapter had {len(A)} - base/adapter key mismatch"
+        )
 
     index_path = base_dir / "model.safetensors.index.json"
     if index_path.exists():
@@ -83,7 +91,9 @@ def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = F
             shutil.copy2(f, out_dir / f.name)
 
     what = "kept fused" if keep_fused else "unfused"
-    print(f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys -> {out_dir}")
+    print(
+        f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys -> {out_dir}"
+    )
 
 
 def main() -> None:
@@ -91,11 +101,19 @@ def main() -> None:
     ap.add_argument("--base", default=".models/qwen36-35b-a3b-text-fused")
     ap.add_argument("--adapter", default=".models/qwen36-35b-a3b-sft-kb-v1")
     ap.add_argument("--output", default=".models/qwen36-35b-a3b-sft-kb-v1-merged")
-    ap.add_argument("--keep-fused", action="store_true",
-                    help="keep the fused .weight expert layout (for further 4-bit training) "
-                         "instead of the unfused GGUF-converter layout")
+    ap.add_argument(
+        "--keep-fused",
+        action="store_true",
+        help="keep the fused .weight expert layout (for further 4-bit training) "
+        "instead of the unfused GGUF-converter layout",
+    )
     args = ap.parse_args()
-    merge(Path(args.base), Path(args.adapter), Path(args.output), keep_fused=args.keep_fused)
+    merge(
+        Path(args.base),
+        Path(args.adapter),
+        Path(args.output),
+        keep_fused=args.keep_fused,
+    )
 
 
 if __name__ == "__main__":

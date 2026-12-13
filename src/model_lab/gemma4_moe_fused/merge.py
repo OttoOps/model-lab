@@ -44,7 +44,11 @@ def _unfuse_key(key: str) -> str:
 
 def _base_key_of(lora_key: str) -> str:
     """`base_model.model.model.layers.0.self_attn.q_proj.lora_A.weight` -> `model.layers.0.self_attn.q_proj.weight`."""
-    k = lora_key[len(_ADAPTER_PREFIX):] if lora_key.startswith(_ADAPTER_PREFIX) else lora_key
+    k = (
+        lora_key[len(_ADAPTER_PREFIX) :]
+        if lora_key.startswith(_ADAPTER_PREFIX)
+        else lora_key
+    )
     return k.replace(".lora_A.weight", ".weight").replace(".lora_B.weight", ".weight")
 
 
@@ -52,7 +56,7 @@ def _module_of(base_key: str) -> str:
     """Strip leading `model.` and trailing `.weight` -> the PEFT module name used by rank/alpha patterns."""
     m = base_key
     if m.startswith("model."):
-        m = m[len("model."):]
+        m = m[len("model.") :]
     return m[: -len(".weight")] if m.endswith(".weight") else m
 
 
@@ -73,7 +77,9 @@ def _scaling_for(module: str, cfg: dict) -> float:
 def _load_adapter(adapter_dir: Path):
     cfg = json.loads((adapter_dir / "adapter_config.json").read_text())
     if cfg.get("use_rslora"):
-        raise SystemExit("use_rslora=True changes scaling to alpha/sqrt(r); not handled - extend _scaling_for")
+        raise SystemExit(
+            "use_rslora=True changes scaling to alpha/sqrt(r); not handled - extend _scaling_for"
+        )
     A, B = {}, {}
     with safe_open(adapter_dir / "adapter_model.safetensors", framework="pt") as f:
         for k in f.keys():
@@ -94,17 +100,21 @@ def _delta(a: torch.Tensor, b: torch.Tensor, scaling: float) -> torch.Tensor:
     b = b.float()
     if a.ndim == 3:  # fused experts: (E, r, in) x (E, out, r) -> (E, out, in)
         d = torch.bmm(b, a)
-    else:            # linear: (r, in) x (out, r) -> (out, in)
+    else:  # linear: (r, in) x (out, r) -> (out, in)
         d = b @ a
     return scaling * d
 
 
-def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = False) -> None:
+def merge(
+    base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = False
+) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     cfg, A, B = _load_adapter(adapter_dir)
     print(f"adapter: {len(A)} LoRA targets")
 
-    shards = sorted(base_dir.glob("model-*.safetensors")) or sorted(base_dir.glob("*.safetensors"))
+    shards = sorted(base_dir.glob("model-*.safetensors")) or sorted(
+        base_dir.glob("*.safetensors")
+    )
     if not shards:
         raise SystemExit(f"no *.safetensors in {base_dir}")
 
@@ -121,7 +131,9 @@ def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = F
                     s = _scaling_for(_module_of(key), cfg)
                     d = _delta(A[key], B[key], s).to(w.dtype)
                     if d.shape != w.shape:
-                        raise SystemExit(f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(d.shape)}")
+                        raise SystemExit(
+                            f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(d.shape)}"
+                        )
                     w = w + d
                     merged_keys += 1
                 # keep_fused: leave expert keys as `.weight` (the fused 4-bit training layout);
@@ -134,7 +146,9 @@ def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = F
         print(f"  {shard.name}: {len(tensors)} tensors")
 
     if merged_keys != len(A):
-        raise SystemExit(f"merged {merged_keys} keys but adapter had {len(A)} - base/adapter key mismatch")
+        raise SystemExit(
+            f"merged {merged_keys} keys but adapter had {len(A)} - base/adapter key mismatch"
+        )
 
     # Rewrite the shard index with the unfused keys.
     index_path = base_dir / "model.safetensors.index.json"
@@ -157,7 +171,9 @@ def merge(base_dir: Path, adapter_dir: Path, out_dir: Path, keep_fused: bool = F
             shutil.copy2(f, out_dir / f.name)
 
     what = "kept fused" if keep_fused else "unfused"
-    print(f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys -> {out_dir}")
+    print(
+        f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys -> {out_dir}"
+    )
 
 
 def main() -> None:
@@ -165,11 +181,19 @@ def main() -> None:
     ap.add_argument("--base", default=".models/gemma-4-19B-REAP-fused")
     ap.add_argument("--adapter", default=".models/gemma-4-19B-REAP-sft")
     ap.add_argument("--output", default=".models/gemma-4-19B-REAP-sft-merged")
-    ap.add_argument("--keep-fused", action="store_true",
-                    help="keep the fused .weight expert layout + CausalLM arch (for 4-bit DPO training) "
-                         "instead of the unfused GGUF-converter layout")
+    ap.add_argument(
+        "--keep-fused",
+        action="store_true",
+        help="keep the fused .weight expert layout + CausalLM arch (for 4-bit DPO training) "
+        "instead of the unfused GGUF-converter layout",
+    )
     args = ap.parse_args()
-    merge(Path(args.base), Path(args.adapter), Path(args.output), keep_fused=args.keep_fused)
+    merge(
+        Path(args.base),
+        Path(args.adapter),
+        Path(args.output),
+        keep_fused=args.keep_fused,
+    )
 
 
 if __name__ == "__main__":

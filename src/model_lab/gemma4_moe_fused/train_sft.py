@@ -85,7 +85,10 @@ class _PrintMetricsCallback(TrainerCallback):
 
 def _to_prompt_completion(example):
     """ShareGPT conversation [system, human, gpt] -> {prompt:[system,user], completion:[assistant]}."""
-    msgs = [{"role": _ROLE[t["from"]], "content": t["value"]} for t in example["conversations"]]
+    msgs = [
+        {"role": _ROLE[t["from"]], "content": t["value"]}
+        for t in example["conversations"]
+    ]
     return {"prompt": msgs[:-1], "completion": msgs[-1:]}
 
 
@@ -95,7 +98,9 @@ def tokenized_length(tokenizer, example) -> int:
     This is the SAME measurement used by build_dataset's drop filter, so callers (e.g. the VRAM
     probe) can rank examples by the length that actually determines per-step activation memory.
     """
-    text = tokenizer.apply_chat_template(example["prompt"] + example["completion"], tokenize=False)
+    text = tokenizer.apply_chat_template(
+        example["prompt"] + example["completion"], tokenize=False
+    )
     return len(tokenizer(text, add_special_tokens=False)["input_ids"])
 
 
@@ -105,7 +110,9 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--data", default="trajectories/sft/training_data_sharegpt.json")
     ap.add_argument("--output", default=".models/gemma-4-19B-REAP-sft")
     ap.add_argument("--epochs", type=float, default=3.0)
-    ap.add_argument("--max-steps", type=int, default=-1, help="override epochs for a smoke run")
+    ap.add_argument(
+        "--max-steps", type=int, default=-1, help="override epochs for a smoke run"
+    )
     # batch 1 + grad-accum 8 (effective batch 8). loss_type="chunked_nll" (SFTConfig below) keeps the
     # [seq x 262144] lm_head projection off-peak, so the old logit-memory ceiling no longer binds.
     ap.add_argument("--batch-size", type=int, default=1)
@@ -115,19 +122,34 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--expert-rank", type=int, default=16)
-    ap.add_argument("--device-gb", type=float, default=31.84,
-                    help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)")
-    ap.add_argument("--watchdog-cache", type=float, default=0.90,
-                    help="watchdog empty_cache threshold as fraction of --device-gb "
-                         "(defrag on every step above this)")
-    ap.add_argument("--spill-limit-gb", type=float, default=8.0,
-                    help="max tolerated sysmem spill in GB AFTER empty_cache; exceeding this "
-                         "triggers emergency stop (saves checkpoint). Spill itself is expected "
-                         "for long examples - the danger is runaway fragmentation that exhausts "
-                         "host RAM and deadlocks the system")
-    ap.add_argument("--resume-from-checkpoint", default=None,
-                    help="Resume training from a checkpoint: pass a checkpoint dir path, "
-                         "or 'auto' to use the latest checkpoint in --output. Omit for a fresh run.")
+    ap.add_argument(
+        "--device-gb",
+        type=float,
+        default=31.84,
+        help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)",
+    )
+    ap.add_argument(
+        "--watchdog-cache",
+        type=float,
+        default=0.90,
+        help="watchdog empty_cache threshold as fraction of --device-gb "
+        "(defrag on every step above this)",
+    )
+    ap.add_argument(
+        "--spill-limit-gb",
+        type=float,
+        default=8.0,
+        help="max tolerated sysmem spill in GB AFTER empty_cache; exceeding this "
+        "triggers emergency stop (saves checkpoint). Spill itself is expected "
+        "for long examples - the danger is runaway fragmentation that exhausts "
+        "host RAM and deadlocks the system",
+    )
+    ap.add_argument(
+        "--resume-from-checkpoint",
+        default=None,
+        help="Resume training from a checkpoint: pass a checkpoint dir path, "
+        "or 'auto' to use the latest checkpoint in --output. Omit for a fresh run.",
+    )
     return ap
 
 
@@ -148,12 +170,17 @@ def build_model(args):
         bnb_4bit_compute_dtype=torch.bfloat16,
     )
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, quantization_config=bnb_config, device_map={"": 0}, dtype=torch.bfloat16
+        args.model,
+        quantization_config=bnb_config,
+        device_map={"": 0},
+        dtype=torch.bfloat16,
     )
     model.config.use_cache = False
     # Mandatory: keep the dequantized experts from being retained across all 30 layers for backward.
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
 
     lora_config = LoraConfig(
         r=args.rank,
@@ -161,11 +188,25 @@ def build_model(args):
         lora_dropout=0.0,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                        "gate_proj", "up_proj", "down_proj", "gate_up_proj"],
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+            "gate_up_proj",
+        ],
         # Experts are 88% of params; give them a smaller rank (keep alpha/r = 2:1).
-        rank_pattern={"experts.gate_up_proj": args.expert_rank, "experts.down_proj": args.expert_rank},
-        alpha_pattern={"experts.gate_up_proj": 2 * args.expert_rank, "experts.down_proj": 2 * args.expert_rank},
+        rank_pattern={
+            "experts.gate_up_proj": args.expert_rank,
+            "experts.down_proj": args.expert_rank,
+        },
+        alpha_pattern={
+            "experts.gate_up_proj": 2 * args.expert_rank,
+            "experts.down_proj": 2 * args.expert_rank,
+        },
     )
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
@@ -212,7 +253,7 @@ def build_sft_config(args) -> SFTConfig:
         save_steps=30,
         save_total_limit=3,
         gradient_checkpointing=False,  # already enabled on the model above; don't double-toggle
-        torch_compile=False,           # eager only; see TORCHDYNAMO_DISABLE note at top
+        torch_compile=False,  # eager only; see TORCHDYNAMO_DISABLE note at top
         report_to=["tensorboard"],  # scalars to <output>/runs/
         dataset_num_proc=4,
     )
@@ -231,15 +272,21 @@ def main() -> None:
         spill_limit_gb=args.spill_limit_gb,
     )
     metrics_cb = _PrintMetricsCallback(log_file=TRAINING_LOG)
-    trainer = SFTTrainer(model=model, args=sft_config, train_dataset=dataset,
-                         processing_class=tokenizer,
-                         callbacks=[watchdog.as_trainer_callback(), metrics_cb])
+    trainer = SFTTrainer(
+        model=model,
+        args=sft_config,
+        train_dataset=dataset,
+        processing_class=tokenizer,
+        callbacks=[watchdog.as_trainer_callback(), metrics_cb],
+    )
     # resume_from_checkpoint: None=fresh, True=latest ckpt in output_dir, str=that ckpt dir
     resume = args.resume_from_checkpoint
     if resume in ("auto", "latest", "true", "True"):
         resume = True
     if resume:
-        print(f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}")
+        print(
+            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+        )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)
     print(f"Saved adapter to {args.output}")

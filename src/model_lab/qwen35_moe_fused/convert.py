@@ -43,7 +43,7 @@ def _new_key(key: str, keep_mtp: bool = False) -> str | None:
         if not keep_mtp:
             return None
     elif key.startswith(TEXT_PREFIX):
-        key = "model." + key[len(TEXT_PREFIX):]
+        key = "model." + key[len(TEXT_PREFIX) :]
     for suf in RENAME_SUFFIXES:
         if key.endswith(suf):
             return key + ".weight"
@@ -92,13 +92,19 @@ def convert(src: Path, dst: Path, keep_mtp: bool = False) -> None:
             save_file(tensors, dst / shard.name, metadata={"format": "pt", **metadata})
         print(f"  {shard.name}: {len(tensors)} tensors kept")
 
-    (dst / "model.safetensors.index.json").write_text(json.dumps(
-        {"metadata": {"total_size": total_size}, "weight_map": weight_map}, indent=2))
+    (dst / "model.safetensors.index.json").write_text(
+        json.dumps(
+            {"metadata": {"total_size": total_size}, "weight_map": weight_map}, indent=2
+        )
+    )
     (dst / "config.json").write_text(json.dumps(_text_config(src, keep_mtp), indent=2))
 
     # Copy tokenizer / generation config / everything non-weight, non-config.
     for f in src.iterdir():
-        if f.suffix == ".safetensors" or f.name in ("model.safetensors.index.json", "config.json"):
+        if f.suffix == ".safetensors" or f.name in (
+            "model.safetensors.index.json",
+            "config.json",
+        ):
             continue
         if f.is_file():
             shutil.copy2(f, dst / f.name)
@@ -112,5 +118,6 @@ if __name__ == "__main__":
     pos = [a for a in sys.argv[1:] if a != "--keep-mtp"]
     if len(pos) != 2:
         raise SystemExit(
-            "usage: python -m model_lab.qwen35_moe_fused.convert <src_hf_dir> <dst_fused_dir> [--keep-mtp]")
+            "usage: python -m model_lab.qwen35_moe_fused.convert <src_hf_dir> <dst_fused_dir> [--keep-mtp]"
+        )
     convert(Path(pos[0]), Path(pos[1]), keep_mtp)

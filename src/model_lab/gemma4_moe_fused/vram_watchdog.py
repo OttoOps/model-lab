@@ -145,7 +145,9 @@ class VRAMWatchdog:
 
     def summary(self) -> str:
         """One-line summary of watchdog activity for end-of-run reporting."""
-        max_gb = torch.cuda.max_memory_reserved() / 1e9 if torch.cuda.is_available() else 0
+        max_gb = (
+            torch.cuda.max_memory_reserved() / 1e9 if torch.cuda.is_available() else 0
+        )
         parts = [
             f"max_reserved={max_gb:.2f}GB",
             f"cache_calls={self._cache_count}",

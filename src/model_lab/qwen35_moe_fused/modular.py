@@ -32,16 +32,20 @@ class Qwen3_5MoeFusedExperts(Qwen3_5MoeExperts):
         self.intermediate_dim = config.moe_intermediate_size
         # qwen fuses gate+up into one tensor (out = 2*I); these names match the checkpoint
         # keys (after the rename in convert.py appends `.weight`).
-        self.gate_up_proj = MoeFusedLinear(self.hidden_dim, 2 * self.intermediate_dim, self.num_experts)
-        self.down_proj = MoeFusedLinear(self.intermediate_dim, self.hidden_dim, self.num_experts)
+        self.gate_up_proj = MoeFusedLinear(
+            self.hidden_dim, 2 * self.intermediate_dim, self.num_experts
+        )
+        self.down_proj = MoeFusedLinear(
+            self.intermediate_dim, self.hidden_dim, self.num_experts
+        )
         self.act_fn = ACT2FN[config.hidden_act]
 
     def forward(
         self,
-        hidden_states: torch.Tensor,   # (M, H)
-        top_k_index: torch.Tensor,     # (M, K)
-        top_k_weights: torch.Tensor,   # (M, K)
-    ) -> torch.Tensor:                 # (M, H)
+        hidden_states: torch.Tensor,  # (M, H)
+        top_k_index: torch.Tensor,  # (M, K)
+        top_k_weights: torch.Tensor,  # (M, K)
+    ) -> torch.Tensor:  # (M, H)
         M, H = hidden_states.shape
         K = top_k_index.shape[-1]
 
@@ -49,7 +53,9 @@ class Qwen3_5MoeFusedExperts(Qwen3_5MoeExperts):
         # weight access (same scheme as Qwen3MoeFusedSparseMoeBlock).
         x = hidden_states.unsqueeze(1).expand(M, K, H).reshape(M * K, H)
         selected = top_k_index.reshape(M * K)
-        m_offsets, sort_idx, inv_sort_idx = get_expert_offsets_and_idx(selected, self.num_experts)
+        m_offsets, sort_idx, inv_sort_idx = get_expert_offsets_and_idx(
+            selected, self.num_experts
+        )
         x = x[sort_idx]
 
         gate, up = self.gate_up_proj(x, m_offsets).chunk(2, dim=-1)

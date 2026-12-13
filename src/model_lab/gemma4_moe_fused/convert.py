@@ -64,5 +64,7 @@ def convert(src: Path, dst: Path) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        raise SystemExit("usage: python -m model_lab.gemma4_moe_fused.convert <src_hf_dir> <dst_fused_dir>")
+        raise SystemExit(
+            "usage: python -m model_lab.gemma4_moe_fused.convert <src_hf_dir> <dst_fused_dir>"
+        )
     convert(Path(sys.argv[1]), Path(sys.argv[2]))
