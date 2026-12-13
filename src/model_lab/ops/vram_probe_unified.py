@@ -102,7 +102,7 @@ def main() -> int:
             alpha=args.alpha,
             resume_from_checkpoint=None,
         )
-        model, _ = build_model(targs)  # type: ignore[no-untyped-call]  # train_sft stays in the mypy baseline until #3 clears it
+        model, _ = build_model(targs)
         ds = Dataset.from_list(
             [{"prompt": r["prompt"], "completion": r["completion"]} for r in worst]
         )

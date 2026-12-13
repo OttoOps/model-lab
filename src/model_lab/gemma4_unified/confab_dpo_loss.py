@@ -24,7 +24,13 @@ def diff_span(a: list[int], b: list[int]) -> tuple[int, int, int, int]:
     return (p, n - s, p, m - s)
 
 
-def pair_spans(c_ids, r_ids, source, span_mask, route_by_source):
+def pair_spans(
+    c_ids: list[int],
+    r_ids: list[int],
+    source: str,
+    span_mask: bool,
+    route_by_source: bool,
+) -> tuple[str, tuple[int, int] | None, tuple[int, int] | None]:
     """Route a pair to span-masked or full-response loss (v0.5 dual-population).
 
     route_by_source on: swap pairs are span-masked (drop when the diff is empty - not a
@@ -40,14 +46,23 @@ def pair_spans(c_ids, r_ids, source, span_mask, route_by_source):
     return "keep", (cs, ce), (rs, re)
 
 
-def dpop_loss(pcv, rc, prv, rr, beta, dpop_lambda):
+def dpop_loss(
+    pcv: "torch.Tensor",
+    rc: float,
+    prv: "torch.Tensor",
+    rr: float,
+    beta: float,
+    dpop_lambda: float,
+) -> "torch.Tensor":
     """DPOP loss on (span-restricted) logps. pcv,prv tensors; rc,rr floats."""
     margin = beta * ((pcv - rc) - (prv - rr))
     anchor = dpop_lambda * F.relu(torch.as_tensor(rc, dtype=pcv.dtype) - pcv)
     return -F.logsigmoid(margin) + anchor
 
 
-def dpop_coeffs(pcv, rc, prv, rr, beta, dpop_lambda):
+def dpop_coeffs(
+    pcv: float, rc: float, prv: float, rr: float, beta: float, dpop_lambda: float
+) -> tuple[float, float]:
     """Separate-backward coeffs (chosen, rejected) before grad_accum division.
     chosen = d L/d pcv, rejected = d L/d prv."""
     m = beta * ((pcv - rc) - (prv - rr))

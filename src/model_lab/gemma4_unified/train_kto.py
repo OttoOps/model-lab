@@ -36,6 +36,7 @@ import json
 import math
 import os
 import random
+from typing import Any, TypedDict, cast
 
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
@@ -61,9 +62,15 @@ from model_lab.gemma4_unified.train_dpo import (
 )
 
 
+class _Example(TypedDict):
+    enc: tuple[list[int], int]
+    label: bool
+    raw: dict[str, Any]
+
+
 def kto_loss_and_grad(
     h: float, kl: float, label: bool, beta: float, w_des: float, w_und: float
-):
+) -> tuple[float, float]:
     """Pure per-example KTO loss + the scalar g s.t. (policy_logp * g).backward()
     accumulates dL/dparam. KL is treated as a detached constant (reference point).
 
@@ -82,7 +89,7 @@ def kto_loss_and_grad(
     return loss, g
 
 
-def imbalance_warning(n_des, n_und, w_des, w_und):
+def imbalance_warning(n_des: int, n_und: int, w_des: float, w_und: float) -> str | None:
     """Ethayarajh 2402.01306 Eq 9: w_D*n_D / (w_U*n_U) must land in [1, 3/2]. The 1.0
     defaults silently violate this on imbalanced data (the v0.5 set is 1:9), so compute
     the check from the KEPT counts and return a loud message when outside the window."""
@@ -99,7 +106,7 @@ def imbalance_warning(n_des, n_und, w_des, w_und):
     )
 
 
-def shuffle_examples(data, seed):
+def shuffle_examples[T](data: list[T], seed: int) -> list[T]:
     """Deterministic shuffle of the kept examples; seed < 0 disables. MUST run before
     KL pairing and ref precompute: checkpointed ref_logps are index-aligned, and the
     same data + seed reproduces the same order on --resume. Why shuffle at all: at
@@ -162,7 +169,7 @@ def make_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def _read_jsonl(path):
+def _read_jsonl(path: str) -> list[dict[str, Any]]:
     with open(path) as f:
         return [json.loads(line) for line in f if line.strip()]
 
@@ -182,7 +189,7 @@ def main() -> None:
 
     _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
-    def _log(msg):
+    def _log(msg: str) -> None:
         print(msg, flush=True)
         _training_log.write(msg + "\n")
         _training_log.flush()
@@ -204,6 +211,7 @@ def main() -> None:
     _selfcheck_flce(model, lm_head_w, flce, device)
 
     raw = _read_jsonl(args.data)
+    data: list[_Example]
     data, dropped = [], 0
     for x in raw:
         enc = _encode_pair(tokenizer, x["prompt"], x["completion"], args.max_length)
@@ -231,7 +239,7 @@ def main() -> None:
     # KL pairing: prompt_i + completion_{i+1} (shifted), encoded once. Uses the KEPT
     # rows' raw (data[i]["raw"]), not global raw indices, so dropped rows can't
     # misalign.
-    kl_enc = []
+    kl_enc: list[tuple[list[int], int] | None] = []
     for i in range(len(data)):
         j = (i + 1) % len(data)
         enc = _encode_pair(
@@ -245,6 +253,9 @@ def main() -> None:
     # precompute reference logps (matched) + reference KL logps (mismatched),
     # adapter disabled
     resume_dir = _resolve_resume(args.resume, args.output)
+    ckpt_state: dict[str, Any] | None
+    ref_logps: list[float]
+    ref_kl_logps: list[float]
     resume_step, resume_micro, ckpt_state = 0, 0, None
     if resume_dir:
         ckpt_state = torch.load(
@@ -266,7 +277,13 @@ def main() -> None:
                 with model.disable_adapter():
                     rl = _seq_logp(model, lm_head_w, flce, *ex["enc"], device).item()
                     rk = (
-                        _seq_logp(model, lm_head_w, flce, *kl_enc[i], device).item()
+                        _seq_logp(
+                            model,
+                            lm_head_w,
+                            flce,
+                            *cast("tuple[list[int], int]", kl_enc[i]),
+                            device,
+                        ).item()
                         if kl_enc[i] is not None
                         else rl
                     )
@@ -303,7 +320,7 @@ def main() -> None:
     # running KL estimate (detached reference point); starts ~0 since adapter ~ identity
     kl_sum, kl_n = 0.0, 0
 
-    def _maybe_snapshot(step, reason):
+    def _maybe_snapshot(step: int, reason: str) -> None:
         ckpt_path = os.path.join(args.output, f"checkpoint-{step}")
         if not os.path.isdir(ckpt_path):
             _save_checkpoint(
@@ -326,7 +343,13 @@ def main() -> None:
             with torch.no_grad():
                 pol = _seq_logp(model, lm_head_w, flce, *ex["enc"], device).item()
                 pol_kl = (
-                    _seq_logp(model, lm_head_w, flce, *kl_enc[i], device).item()
+                    _seq_logp(
+                        model,
+                        lm_head_w,
+                        flce,
+                        *cast("tuple[list[int], int]", kl_enc[i]),
+                        device,
+                    ).item()
                     if kl_enc[i] is not None
                     else pol
                 )

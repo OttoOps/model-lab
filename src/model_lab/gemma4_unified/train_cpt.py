@@ -28,6 +28,8 @@ import argparse
 import collections
 import math
 import time
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 from datasets import load_dataset
@@ -42,10 +44,21 @@ from trl import SFTConfig, SFTTrainer
 
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
 
+if TYPE_CHECKING:
+    from datasets import Dataset
+    from peft import PeftModel
+    from torch.optim import Optimizer
+    from transformers import (
+        PreTrainedTokenizerBase,
+        TrainerControl,
+        TrainerState,
+        TrainingArguments,
+    )
+
 TRAINING_LOG = "logs/cpt_training.log"
 
 
-def _fmt_duration(seconds):
+def _fmt_duration(seconds: float) -> str:
     if seconds < 60:
         return f"{seconds:.0f}s"
     if seconds < 3600:
@@ -55,21 +68,28 @@ def _fmt_duration(seconds):
     return f"{h}h{m}m"
 
 
-class _PrintMetricsCallback(TrainerCallback):
+class _PrintMetricsCallback(TrainerCallback):  # type: ignore[misc]  # transformers resolves as Any
     """Print structured metric lines with perplexity and throughput."""
 
-    def __init__(self, log_file=None):
+    def __init__(self, log_file: str | None = None) -> None:
         self._f = open(log_file, "a") if log_file else None  # noqa: SIM115  # closed at exit, see #22
         self._t0 = time.monotonic()
-        self._losses = collections.deque(maxlen=20)
+        self._losses: collections.deque[float] = collections.deque(maxlen=20)
 
-    def _emit(self, msg):
+    def _emit(self, msg: str) -> None:
         print(msg, flush=True)
         if self._f:
             self._f.write(msg + "\n")
             self._f.flush()
 
-    def on_log(self, args, state, control, logs=None, **kwargs):
+    def on_log(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        logs: dict[str, float] | None = None,
+        **kwargs: Any,
+    ) -> None:
         if logs is None:
             return
         eval_loss = logs.get("eval_loss")
@@ -114,27 +134,33 @@ class _PrintMetricsCallback(TrainerCallback):
         )
 
 
-class CPTLossWatchdog(TrainerCallback):
+class CPTLossWatchdog(TrainerCallback):  # type: ignore[misc]  # transformers resolves as Any
     """Detect loss plateau and overfitting during CPT.
 
     Triggers checkpoint saves at inflection points so the best state
     survives even if training continues past the optimum.
     """
 
-    def __init__(self, window=20, cooldown=15, spike_factor=3.0, log_fn=print):
+    def __init__(
+        self,
+        window: int = 20,
+        cooldown: int = 15,
+        spike_factor: float = 3.0,
+        log_fn: Callable[[str], None] = print,
+    ) -> None:
         self.window = window
         self.cooldown = cooldown
         self.spike_factor = spike_factor
         self.log_fn = log_fn
-        self._losses = collections.deque(maxlen=window)
-        self._grad_norms = collections.deque(maxlen=window)
+        self._losses: collections.deque[float] = collections.deque(maxlen=window)
+        self._grad_norms: collections.deque[float] = collections.deque(maxlen=window)
         self._steps_since_signal = cooldown
-        self._prev_slope = None
+        self._prev_slope: float | None = None
         self._min_loss = float("inf")
-        self._signals = []
+        self._signals: list[tuple[int, tuple[str, str]]] = []
 
     @staticmethod
-    def _slope(vals):
+    def _slope(vals: list[float]) -> float:
         n = len(vals)
         if n < 3:
             return 0.0
@@ -146,7 +172,14 @@ class CPTLossWatchdog(TrainerCallback):
         den = sum((x - x_mean) ** 2 for x in range(n))
         return num / den if den > 0 else 0.0
 
-    def on_log(self, args, state, control, logs=None, **kwargs):
+    def on_log(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        logs: dict[str, float] | None = None,
+        **kwargs: Any,
+    ) -> None:
         if logs is None:
             return
         loss = logs.get("loss")
@@ -172,11 +205,13 @@ class CPTLossWatchdog(TrainerCallback):
             control.should_save = True
         self._update_baseline()
 
-    def _update_baseline(self):
+    def _update_baseline(self) -> None:
         if len(self._losses) >= 3:
             self._prev_slope = self._slope(list(self._losses))
 
-    def _check(self, step, loss, grad_norm):
+    def _check(
+        self, step: int, loss: float, grad_norm: float
+    ) -> tuple[str, str] | None:
         slope = self._slope(list(self._losses))
         if self._prev_slope is not None and self._prev_slope < -0.005 and slope > 0.005:
             msg = f"loss slope {self._prev_slope:+.4f} -> {slope:+.4f}"
@@ -201,7 +236,7 @@ class CPTLossWatchdog(TrainerCallback):
 
         return None
 
-    def summary(self):
+    def summary(self) -> str:
         parts = [f"min_loss={self._min_loss:.4f}"]
         if self._signals:
             parts.append(f"signals={len(self._signals)}")
@@ -247,7 +282,9 @@ def make_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def build_model(args):
+def build_model(
+    args: argparse.Namespace,
+) -> "tuple[PeftModel, PreTrainedTokenizerBase]":
     """Load 4-bit model + LoRA adapter with embed_tokens and lm_head for CPT."""
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     if tokenizer.pad_token is None:
@@ -295,10 +332,10 @@ def build_model(args):
     return model, tokenizer
 
 
-def _build_optimizer(model, args):
+def _build_optimizer(model: "PeftModel", args: argparse.Namespace) -> "Optimizer":
     """AdamW with a separate (lower) LR for embedding parameters."""
-    embed_params = []
-    other_params = []
+    embed_params: list[torch.nn.Parameter] = []
+    other_params: list[torch.nn.Parameter] = []
     for name, param in model.named_parameters():
         if not param.requires_grad:
             continue
@@ -323,14 +360,17 @@ def _build_optimizer(model, args):
     )
 
 
-def build_dataset(args, tokenizer, data_file=None):
+def build_dataset(
+    args: argparse.Namespace,
+    tokenizer: "PreTrainedTokenizerBase",
+    data_file: str | None = None,
+) -> "Dataset":
     """Load JSONL CPT data. Each row has a 'text' field with raw domain/replay text."""
     dataset = load_dataset("json", data_files=data_file or args.data, split="train")
 
-    def _fits(example):
-        return (
-            len(tokenizer.encode(example["text"], add_special_tokens=False))
-            <= args.max_length
+    def _fits(example: Mapping[str, Any]) -> bool:
+        return len(tokenizer.encode(example["text"], add_special_tokens=False)) <= cast(
+            int, args.max_length
         )
 
     n_before = len(dataset)
@@ -344,7 +384,7 @@ def build_dataset(args, tokenizer, data_file=None):
     else:
         print(f"All {len(dataset)} examples fit within {args.max_length} tokens")
 
-    sources = {}
+    sources: dict[str, int] = {}
     for ex in dataset:
         s = ex.get("source", "unknown")
         sources[s] = sources.get(s, 0) + 1
@@ -354,8 +394,8 @@ def build_dataset(args, tokenizer, data_file=None):
     return dataset
 
 
-def build_cpt_config(args) -> SFTConfig:
-    eval_kwargs = {}
+def build_cpt_config(args: argparse.Namespace) -> SFTConfig:
+    eval_kwargs: dict[str, str | int] = {}
     if args.eval_data:
         eval_kwargs = {
             "eval_strategy": "steps",
@@ -389,7 +429,7 @@ def build_cpt_config(args) -> SFTConfig:
     )
 
 
-def _log_run_config(args):
+def _log_run_config(args: argparse.Namespace) -> None:
     print(f"\n{'=' * 60}")
     print("CPT Training Configuration")
     print(f"{'=' * 60}")
@@ -398,7 +438,13 @@ def _log_run_config(args):
     print(f"{'=' * 60}\n")
 
 
-def _log_run_summary(trainer, watchdog, loss_wd, elapsed, args):
+def _log_run_summary(
+    trainer: SFTTrainer,
+    watchdog: VRAMWatchdog,
+    loss_wd: CPTLossWatchdog,
+    elapsed: float,
+    args: argparse.Namespace,
+) -> None:
     state = trainer.state
     final_loss = None
     for entry in reversed(state.log_history):
@@ -438,7 +484,7 @@ def main() -> None:
 
     training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
-    def _log(msg):
+    def _log(msg: str) -> None:
         print(msg, flush=True)
         training_log.write(msg + "\n")
         training_log.flush()
@@ -458,7 +504,7 @@ def main() -> None:
         eval_dataset=eval_dataset,
         processing_class=tokenizer,
         optimizers=(optimizer, None),
-        callbacks=[watchdog.as_trainer_callback(), metrics_cb, loss_wd],
+        callbacks=[watchdog.as_trainer_callback(), metrics_cb, loss_wd],  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
     )
     resume = args.resume_from_checkpoint
     if resume in ("auto", "latest", "true", "True"):

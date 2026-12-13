@@ -34,6 +34,8 @@ import collections
 import glob
 import json
 import shutil
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict, cast
 
 import bitsandbytes as bnb
 import torch
@@ -49,14 +51,38 @@ from transformers import (
     get_linear_schedule_with_warmup,
 )
 
-from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
+from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog as VRAMWatchdog
 from model_lab.gemma4_unified.confab_dpo_loss import diff_span, dpop_coeffs, pair_spans  # noqa: F401 (diff_span re-exported for tests)
+
+if TYPE_CHECKING:
+    from peft import PeftModel
+    from torch.optim import Optimizer
+    from torch.optim.lr_scheduler import LambdaLR
+    from transformers import PreTrainedTokenizerBase
 
 SOFTCAP = 30.0  # gemma-4 config.final_logit_softcapping
 TRAINING_LOG = "/tmp/training.log"
 
 
-def _encode_pair(tokenizer, prompt_msgs, completion_msgs, max_length):
+class _ModelArgs(Protocol):
+    model: str
+    rank: int
+    alpha: int
+
+
+class _Pair(TypedDict):
+    chosen: tuple[list[int], int]
+    rejected: tuple[list[int], int]
+    c_span: tuple[int, int] | None
+    r_span: tuple[int, int] | None
+
+
+def _encode_pair(
+    tokenizer: "PreTrainedTokenizerBase",
+    prompt_msgs: str | list[dict[str, str]],
+    completion_msgs: str | list[dict[str, str]],
+    max_length: int,
+) -> tuple[list[int], int] | None:
     """Encode a multi-turn DPO pair. Returns (input_ids, prompt_len) or None if
     over-length.
 
@@ -85,7 +111,7 @@ def _encode_pair(tokenizer, prompt_msgs, completion_msgs, max_length):
             prompt_msgs, tokenize=False, add_generation_prompt=True
         )
         f_text = tokenizer.apply_chat_template(
-            prompt_msgs + completion_msgs, tokenize=False
+            prompt_msgs + cast("list[dict[str, str]]", completion_msgs), tokenize=False
         )
     p_ids = tokenizer(p_text, add_special_tokens=False)["input_ids"]
     f_ids = tokenizer(f_text, add_special_tokens=False)["input_ids"]
@@ -99,7 +125,15 @@ def _encode_pair(tokenizer, prompt_msgs, completion_msgs, max_length):
     return f_ids, n
 
 
-def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device, span=None):
+def _seq_logp(
+    model: "PeftModel",
+    lm_head_w: "torch.Tensor",
+    flce: LigerFusedLinearCrossEntropyLoss,
+    ids: list[int],
+    prompt_len: int,
+    device: "torch.device",
+    span: tuple[int, int] | None = None,
+) -> "torch.Tensor":
     """Sum of log p(token_t | <t) over the completion tokens (or, if span given, only
     over predicted-token indices in [span[0], span[1])), via Liger fused-linear CE (no
     logits)."""
@@ -124,7 +158,12 @@ def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device, span=None):
     return -loss_sum
 
 
-def _selfcheck_flce(model, lm_head_w, flce, device):
+def _selfcheck_flce(
+    model: "PeftModel",
+    lm_head_w: "torch.Tensor",
+    flce: LigerFusedLinearCrossEntropyLoss,
+    device: "torch.device",
+) -> None:
     """FLCE logp must match an explicit softcapped-logits logp (short seq, so logits
     are cheap)."""
     ids = list(range(10, 26))
@@ -150,7 +189,16 @@ def _selfcheck_flce(model, lm_head_w, flce, device):
         )
 
 
-def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps):
+def _save_checkpoint(
+    path: str,
+    model: "PeftModel",
+    tokenizer: "PreTrainedTokenizerBase",
+    opt: "Optimizer",
+    sched: "LambdaLR",
+    step: int,
+    micro: int,
+    ref_logps: list[tuple[float, float]],
+) -> None:
     """Atomic resumable checkpoint: adapter + optimizer + scheduler + ref-logps +
     counters."""
     tmp = path + ".tmp"
@@ -173,7 +221,7 @@ def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps)
     print(f"  [checkpoint] saved step {step} ({micro} pairs) -> {path}", flush=True)
 
 
-def _rotate_checkpoints(output, keep_last):
+def _rotate_checkpoints(output: str, keep_last: int) -> None:
     if keep_last <= 0:
         return
     ckpts = [
@@ -186,7 +234,9 @@ def _rotate_checkpoints(output, keep_last):
         print(f"  [checkpoint] pruned {old}", flush=True)
 
 
-def _snapshot_checkpoint(ckpt_path, snapshot_dir, step, reason):
+def _snapshot_checkpoint(
+    ckpt_path: str, snapshot_dir: str, step: int, reason: str
+) -> str:
     """Copy a checkpoint to a named snapshot that survives --keep-last rotation."""
     name = f"snapshot-{step:04d}-{reason}"
     dest = os.path.join(snapshot_dir, name)
@@ -216,21 +266,21 @@ class MetricsWatchdog:
         window: int = 10,
         cooldown: int = 8,
         shift_threshold: float = 0.25,
-        log_fn=print,
-    ):
+        log_fn: Callable[[str], None] = print,
+    ) -> None:
         self.window = window
         self.cooldown = cooldown
         self.shift_threshold = shift_threshold
         self.log_fn = log_fn
-        self._losses = collections.deque(maxlen=window)
-        self._margins = collections.deque(maxlen=window)
-        self._accs = collections.deque(maxlen=window)
+        self._losses: collections.deque[float] = collections.deque(maxlen=window)
+        self._margins: collections.deque[float] = collections.deque(maxlen=window)
+        self._accs: collections.deque[float] = collections.deque(maxlen=window)
         self._steps_since_snapshot = cooldown
-        self._prev_margin_slope = None
-        self._prev_loss_slope = None
-        self._prev_acc_mean = None
+        self._prev_margin_slope: float | None = None
+        self._prev_loss_slope: float | None = None
+        self._prev_acc_mean: float | None = None
 
-    def _slope(self, vals):
+    def _slope(self, vals: list[float]) -> float:
         if len(vals) < 3:
             return 0.0
         n = len(vals)
@@ -241,7 +291,9 @@ class MetricsWatchdog:
         den = sum((x - x_mean) ** 2 for x in xs)
         return num / den if den > 0 else 0.0
 
-    def feed(self, step, loss, margin, acc):
+    def feed(
+        self, step: int, loss: float, margin: float, acc: float
+    ) -> tuple[str, str] | None:
         """Feed one optimizer step's metrics. Returns (reason, detail) or None."""
         self._losses.append(loss)
         self._margins.append(margin)
@@ -261,7 +313,7 @@ class MetricsWatchdog:
         self._update_baselines()
         return reason
 
-    def _update_baselines(self):
+    def _update_baselines(self) -> None:
         if len(self._margins) >= 3:
             self._prev_margin_slope = self._slope(list(self._margins))
         if len(self._losses) >= 3:
@@ -269,7 +321,7 @@ class MetricsWatchdog:
         if len(self._accs) >= 3:
             self._prev_acc_mean = sum(self._accs) / len(self._accs)
 
-    def _check_signals(self, step):
+    def _check_signals(self, step: int) -> tuple[str, str] | None:
         margin_slope = self._slope(list(self._margins))
         loss_slope = self._slope(list(self._losses))
         acc_mean = sum(self._accs) / len(self._accs)
@@ -305,7 +357,7 @@ class MetricsWatchdog:
         return None
 
 
-def _resolve_resume(resume, output):
+def _resolve_resume(resume: str, output: str) -> str | None:
     if not resume:
         return None
     if resume == "auto":
@@ -318,7 +370,7 @@ def _resolve_resume(resume, output):
     return resume
 
 
-def _load_adapter_into(model, ckpt_dir):
+def _load_adapter_into(model: "PeftModel", ckpt_dir: str) -> None:
     sfile = os.path.join(ckpt_dir, "adapter_model.safetensors")
     sd = (
         _load_safetensors(sfile)
@@ -413,7 +465,7 @@ def make_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def build_model(args):
+def build_model(args: _ModelArgs) -> "tuple[PeftModel, PreTrainedTokenizerBase]":
     """Load the 4-bit dense model + attach the LoRA adapter exactly as training does."""
     tokenizer = AutoTokenizer.from_pretrained(args.model)
 
@@ -465,7 +517,7 @@ def main() -> None:
 
     _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
 
-    def _log(msg):
+    def _log(msg: str) -> None:
         print(msg, flush=True)
         _training_log.write(msg + "\n")
         _training_log.flush()
@@ -477,7 +529,7 @@ def main() -> None:
     )
     metrics_wd = MetricsWatchdog(log_fn=_log)
     snap_dir = args.snapshot_dir or os.path.join(args.output, "snapshots")
-    snap_steps = set()
+    snap_steps: set[int] = set()
     if args.snapshot_at:
         snap_steps = {int(s.strip()) for s in args.snapshot_at.split(",") if s.strip()}
         _log(f"[snapshot] pre-planned at steps: {sorted(snap_steps)}")
@@ -490,6 +542,7 @@ def main() -> None:
     _selfcheck_flce(model, lm_head_w, flce, device)
 
     raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #22
+    data: list[_Pair]
     data, dropped, dropped_span = [], 0, 0
     for x in raw:
         ce = _encode_pair(tokenizer, x["prompt"], x["chosen"], args.max_length)
@@ -499,6 +552,8 @@ def main() -> None:
             continue
         c_ids, c_plen = ce
         r_ids, r_plen = re
+        c_span: tuple[int, int] | None
+        r_span: tuple[int, int] | None
         c_span = r_span = None
         if args.span_mask or args.route_by_source:
             act, c_span, r_span = pair_spans(
@@ -521,6 +576,8 @@ def main() -> None:
         print(f"smoke: capped to {len(data)} pairs")
 
     resume_dir = _resolve_resume(args.resume, args.output)
+    ckpt_state: dict[str, Any] | None
+    ref_logps: list[tuple[float, float]]
     resume_step, resume_micro, ckpt_state = 0, 0, None
     if resume_dir:
         ckpt_state = torch.load(
@@ -582,7 +639,7 @@ def main() -> None:
     opt.zero_grad()
     done = step >= total_steps
 
-    def _maybe_snapshot(step, reason):
+    def _maybe_snapshot(step: int, reason: str) -> None:
         ckpt_path = os.path.join(args.output, f"checkpoint-{step}")
         if not os.path.isdir(ckpt_path):
             _save_checkpoint(
@@ -668,7 +725,7 @@ def main() -> None:
                         ref_logps,
                     )
                     _rotate_checkpoints(args.output, args.keep_last)
-                snap_reason = None
+                snap_reason: str | None = None
                 if step in snap_steps:
                     snap_reason = "planned"
                 else:
