@@ -23,6 +23,7 @@ import glob
 import json
 import re
 import sys
+from typing import TypedDict
 
 _REPL = re.compile(r"```repl\n(.*?)```", re.S)
 _DELEGATE = re.compile(r"\b(?:llm_query_batched|llm_query|rlm_query)\s*\(")
@@ -34,12 +35,31 @@ _DIRECT = re.compile(
 _CTX_SLICE = re.compile(r"context\[\s*:?\s*(\d+)?\s*:?\s*(\d+)?\s*\]")
 
 
-def repl_blocks(resp: str):
+class _IterStats(TypedDict):
+    code_chars: int
+    delegate: int
+    direct: int
+    ctx_slices: list[tuple[str, str]]
+    resp_chars: int
+
+
+class FileSummary(TypedDict):
+    model: str
+    iters: int
+    delegate_calls: int
+    direct_ops: int
+    delegate_frac: float | None
+    max_code_block_chars: int
+    total_code_chars: int
+    max_ctx_slice: int
+
+
+def repl_blocks(resp: str) -> list[str]:
     return _REPL.findall(resp or "")
 
 
-def analyze_file(path: str) -> dict:
-    iters = []
+def analyze_file(path: str) -> FileSummary:
+    iters: list[_IterStats] = []
     root_model = "?"
     with open(path) as fh:
         for line in fh:
@@ -72,7 +92,7 @@ def analyze_file(path: str) -> dict:
     max_block = max((i["code_chars"] for i in iters), default=0)
     tot_code = sum(i["code_chars"] for i in iters)
     # largest single context slice span requested (proxy for context-load pressure)
-    spans = []
+    spans: list[int] = []
     for i in iters:
         for a, b in i["ctx_slices"]:
             for v in (a, b):
@@ -92,9 +112,9 @@ def analyze_file(path: str) -> dict:
     }
 
 
-def main():
+def main() -> None:
     args = sys.argv[1:]
-    files = []
+    files: list[str] = []
     for a in args:
         files.extend(sorted(glob.glob(a)) if any(c in a for c in "*?[") else [a])
     if not files:

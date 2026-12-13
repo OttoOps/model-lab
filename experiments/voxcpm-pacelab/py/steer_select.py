@@ -20,9 +20,16 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+from typing import Any, TypedDict
 
 import numpy as np
+
+
+class ReportRow(TypedDict):
+    module: str
+    score: float
+    label: str
+
 
 # ---------------------------------------------------------------------------
 # Core math
@@ -138,7 +145,7 @@ def _cli_main() -> None:
     args = ap.parse_args()
 
     # Load probe direction
-    from steer_probe import load_direction as _load_dir  # type: ignore[import-untyped]
+    from steer_probe import load_direction as _load_dir
 
     probe = _load_dir(args.vector)
     v = probe["v"]
@@ -164,7 +171,7 @@ def _cli_main() -> None:
     ranked = rank_modules(lora_weights, v, alpha, r)
 
     # Report: all modules sorted by score
-    report_rows = sorted(
+    report_rows: list[ReportRow] = sorted(
         [{"module": m, "score": sc, "label": lb} for m, (sc, lb) in ranked.items()],
         key=lambda x: x["score"],
         reverse=True,

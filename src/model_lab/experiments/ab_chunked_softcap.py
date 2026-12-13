@@ -16,6 +16,7 @@ C_nosft instead. Run on GPU.
 
 import json  # noqa: I001  # import order kept until #18
 import sys
+from typing import TYPE_CHECKING, cast
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
@@ -27,13 +28,18 @@ from trl.trainer.sft_trainer import (
     _CHUNKED_LM_HEAD_CHUNK_SIZE,
 )
 
+if TYPE_CHECKING:
+    from transformers import PreTrainedTokenizerBase
+
 MODEL = ".models/gemma-4-19B-REAP-fused"
 DATA = "trajectories/sft/training_data_sharegpt.json"
 SOFTCAP = 30.0
 _ROLE = {"system": "system", "human": "user", "gpt": "assistant"}
 
 
-def build_example(tokenizer, conv):
+def build_example(
+    tokenizer: "PreTrainedTokenizerBase", conv: list[dict[str, str]]
+) -> tuple[list[int], list[int], int]:
     """ShareGPT [system,human,gpt] -> (input_ids, labels), prompt masked to -100."""
     msgs = [{"role": _ROLE[t["from"]], "content": t["value"]} for t in conv]
     p_text = tokenizer.apply_chat_template(
@@ -53,7 +59,12 @@ def build_example(tokenizer, conv):
     return f_ids, labels, n
 
 
-def explicit_ce(hidden, lm_head_w, labels, softcap):
+def explicit_ce(
+    hidden: torch.Tensor,
+    lm_head_w: torch.Tensor,
+    labels: list[int],
+    softcap: float | None,
+) -> float:
     """Mean NLL over completion tokens via full logits (cheap one-off).
 
     softcap=None disables it."""
@@ -65,10 +76,10 @@ def explicit_ce(hidden, lm_head_w, labels, softcap):
     logp = torch.log_softmax(logits, dim=-1)
     mask = shift_l != -100
     nll = -logp[mask].gather(1, shift_l[mask].unsqueeze(1)).squeeze(1)
-    return nll.mean().item()
+    return cast(float, nll.mean().item())
 
 
-def main():
+def main() -> None:
     patch_gemma4_fused_moe()
     patch_lora_config()
     tok = AutoTokenizer.from_pretrained(MODEL)

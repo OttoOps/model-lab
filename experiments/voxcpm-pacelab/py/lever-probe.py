@@ -48,6 +48,12 @@ import os
 import re
 import sys
 import time
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, TypedDict
+
+if TYPE_CHECKING:
+    import torch
+    from torch.utils.hooks import RemovableHandle
 
 # ---------------------------------------------------------------------------
 # Gate texts (pre-registered in WP3 pre-registration.md)
@@ -67,12 +73,19 @@ GATE_TEXTS = {
 
 LAB_ROOT = "/srv/src/tts-pacelab/phase6"
 
+
+class AlignedWord(TypedDict):
+    word: str
+    start: float
+    end: float
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="WP3 pacing lever causal gate harness")
     ap.add_argument(
         "--lever",
@@ -132,7 +145,7 @@ def parse_args():
 # ---------------------------------------------------------------------------
 
 
-def _normalize_text(text: str):
+def _normalize_text(text: str) -> list[str]:
     words = []
     for w in re.sub(r"-|/|&", " ", text.lower()).split():
         part = re.sub(r"[^a-z']", "", w)
@@ -141,7 +154,9 @@ def _normalize_text(text: str):
     return words
 
 
-def forced_align(wav_path: str, text: str, device_str: str = "cuda"):
+def forced_align(
+    wav_path: str, text: str, device_str: str = "cuda"
+) -> list[AlignedWord]:
     """Run MMS forced alignment. Returns list of {word, start, end} dicts."""
     import torch  # noqa: I001  # import order kept until #18
     import torchaudio
@@ -170,7 +185,7 @@ def forced_align(wav_path: str, text: str, device_str: str = "cuda"):
         token_spans = aligner(emission[0], tokenizer(words))
         ratio = waveform.size(1) / emission.size(1) / bundle_sr
 
-        result = []
+        result: list[AlignedWord] = []
         for i, spans in enumerate(token_spans):
             start = spans[0].start * ratio
             end = spans[-1].end * ratio
@@ -190,7 +205,9 @@ def forced_align(wav_path: str, text: str, device_str: str = "cuda"):
 PAUSE_THRESHOLD = 0.15  # 150 ms - frozen, matches c9-decomp.mts
 
 
-def decompose(n_words: int, wav_sec: float, words: list) -> dict:
+def decompose(
+    n_words: int, wav_sec: float, words: list[AlignedWord]
+) -> dict[str, float]:
     """Compute wpm, articWpm, pauseTot, pauseShare."""
     if wav_sec <= 0 or n_words == 0:
         return {"wpm": 0.0, "articWpm": 0.0, "pauseTot": 0.0, "pauseShare": 0.0}
@@ -221,7 +238,7 @@ def decompose(n_words: int, wav_sec: float, words: list) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def apply_stop_bias(tts_model, dose: float):
+def apply_stop_bias(tts_model: "torch.nn.Module", dose: float) -> "RemovableHandle":
     """Hook on stop_head output: add dose to logit[0] (continue-class bias).
 
     Injection point: voxcpm2.py:1090
@@ -231,7 +248,9 @@ def apply_stop_bias(tts_model, dose: float):
     dose < 0: bias toward class 1 (stop)     -> fewer AR steps -> faster.
     """
 
-    def hook(module, inp, out):
+    def hook(
+        module: "torch.nn.Module", inp: tuple["torch.Tensor", ...], out: "torch.Tensor"
+    ) -> "torch.Tensor":
         # out: [B, 2] logits
         out = out.clone()
         out[:, 0] = out[:, 0] + dose
@@ -242,7 +261,9 @@ def apply_stop_bias(tts_model, dose: float):
     return handle
 
 
-def apply_attn_window(tts_model, window_size: int, lm_name: str = "base_lm"):
+def apply_attn_window(
+    tts_model: "torch.nn.Module", window_size: int, lm_name: str = "base_lm"
+) -> list[tuple[int, "torch.nn.Module", Callable[..., Any]]]:
     """Monkey-patch MiniCPMAttention.forward_step to use a sliding window mask.
 
     Injection point: model.py:201
@@ -257,7 +278,13 @@ def apply_attn_window(tts_model, window_size: int, lm_name: str = "base_lm"):
     """
     import torch
 
-    def patched_forward_step(self, hidden_states, position_emb, position_id, kv_cache):
+    def patched_forward_step(
+        self: "torch.nn.Module",
+        hidden_states: "torch.Tensor",
+        position_emb: tuple["torch.Tensor", "torch.Tensor"] | None,
+        position_id: "torch.Tensor | int",
+        kv_cache: tuple["torch.Tensor", "torch.Tensor"],
+    ) -> "torch.Tensor":
         from voxcpm.modules.minicpm4.model import apply_rotary_pos_emb
 
         bsz = hidden_states.size(0)
@@ -298,7 +325,7 @@ def apply_attn_window(tts_model, window_size: int, lm_name: str = "base_lm"):
         attn_out = attn_out.reshape(bsz, self.num_heads * self.head_dim)
         return self.o_proj(attn_out)
 
-    saved = []
+    saved: list[tuple[int, torch.nn.Module, Callable[..., Any]]] = []
     targets = []
     if lm_name in ("base_lm", "both"):
         targets.append(tts_model.base_lm)
@@ -321,7 +348,9 @@ def apply_attn_window(tts_model, window_size: int, lm_name: str = "base_lm"):
     return saved
 
 
-def restore_attn_window(saved: list):
+def restore_attn_window(
+    saved: list[tuple[int, "torch.nn.Module", Callable[..., Any]]],
+) -> None:
     for _i, attn, orig in saved:
         attn.forward_step = orig
 
@@ -331,7 +360,7 @@ def restore_attn_window(saved: list):
 # ---------------------------------------------------------------------------
 
 
-def main():
+def main() -> None:
     args = parse_args()
 
     # Resolve text

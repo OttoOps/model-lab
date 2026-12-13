@@ -128,11 +128,7 @@ def out_portion(msg: dict[str, Any]) -> str:
 
 
 def prior_output(prompt_msgs: list[dict[str, Any]]) -> str:
-    return "\n".join(
-        out_portion(m)
-        for m in prompt_msgs
-        if is_repl_output(m)  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
-    )
+    return "\n".join(out_portion(m) for m in prompt_msgs if is_repl_output(m))
 
 
 def classify_turn(it: dict[str, Any]) -> tuple[str, list[str]] | None:
@@ -221,7 +217,7 @@ def main() -> None:
             log.flush()
 
         # confirms ORIGINAL 218 train vs current eval disjoint
-        by_code = assert_heldout()  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
+        by_code = assert_heldout()
         eval_codes: set[str] = set(by_code.keys())
 
         globs: list[str] = []

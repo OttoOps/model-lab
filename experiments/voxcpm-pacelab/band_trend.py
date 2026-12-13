@@ -11,9 +11,13 @@ Usage: band_trend.py <wav-or-dir> [more ...]
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import soundfile as sf
+
+if TYPE_CHECKING:
+    import numpy.typing as npt
 
 WIN_S = 10.0
 NFFT = 2048
@@ -22,7 +26,9 @@ LOUD_FRAC = 0.4
 BANDS = {"b0_1k": (0, 1000), "b1_4k": (1000, 4000), "b4_8k": (4000, 8000)}
 
 
-def stft_mag(x, sr):
+def stft_mag(
+    x: "npt.NDArray[np.float64]", sr: int
+) -> tuple["npt.NDArray[np.float64]", "npt.NDArray[np.float64]"] | tuple[None, None]:
     n = (len(x) - NFFT) // HOP + 1
     if n < 1:
         return None, None
@@ -33,7 +39,9 @@ def stft_mag(x, sr):
     return spec, freqs
 
 
-def band_fracs(spec, freqs):
+def band_fracs(
+    spec: "npt.NDArray[np.float64]", freqs: "npt.NDArray[np.float64]"
+) -> dict[str, float]:
     loud = spec.sum(axis=1)
     k = max(1, int(len(loud) * LOUD_FRAC))
     idx = np.argsort(loud)[-k:]
@@ -47,20 +55,25 @@ def band_fracs(spec, freqs):
     return out
 
 
-def analyze(path):
+def analyze(path: Path) -> dict[str, Any]:
     x, sr = sf.read(path)
     if x.ndim > 1:
         x = x.mean(axis=1)
     win = int(WIN_S * sr)
-    windows = []
+    windows: list[dict[str, float]] = []
     for i, start in enumerate(range(0, len(x) - win + 1, win)):
         spec, freqs = stft_mag(x[start : start + win], sr)
         if spec is None:
             continue
-        windows.append({"t0": i * WIN_S, **band_fracs(spec, freqs)})
+        windows.append(
+            {
+                "t0": i * WIN_S,
+                **band_fracs(spec, cast("npt.NDArray[np.float64]", freqs)),
+            }
+        )
     if not windows:  # short file: whole-file value
         spec, freqs = stft_mag(x, sr)
-        windows = [{"t0": 0.0, **band_fracs(spec, freqs)}]
+        windows = [{"t0": 0.0, **band_fracs(spec, freqs)}]  # type: ignore[arg-type]  # a wav shorter than NFFT crashes here, see #18
     row = {"wav": str(path), "dur_s": round(len(x) / sr, 1), "windows": windows}
     if len(windows) >= 2:
         t = np.array([w["t0"] for w in windows]) / 60.0

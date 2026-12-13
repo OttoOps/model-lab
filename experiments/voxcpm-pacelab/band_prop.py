@@ -7,9 +7,13 @@ Usage: band_prop.py <wav-or-dir> [...]
 
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import soundfile as sf
+
+if TYPE_CHECKING:
+    import numpy.typing as npt
 
 NBINS = 10
 NFFT = 2048
@@ -17,7 +21,7 @@ HOP = 512
 LOUD_FRAC = 0.4
 
 
-def bin_frac(x, sr):
+def bin_frac(x: "npt.NDArray[np.float64]", sr: int) -> float | None:
     n = (len(x) - NFFT) // HOP + 1
     if n < 3:
         return None
@@ -32,7 +36,7 @@ def bin_frac(x, sr):
     return float(s[:, freqs < 1000].sum() / tot) if tot > 0 else 0.0
 
 
-def analyze(path):
+def analyze(path: Path) -> list[float]:
     x, sr = sf.read(path)
     if x.ndim > 1:
         x = x.mean(axis=1)
@@ -41,7 +45,7 @@ def analyze(path):
     return [v for v in vals if v is not None]
 
 
-groups = {}
+groups: dict[str, list[float]] = {}
 for a in sys.argv[1:]:
     p = Path(a)
     for wav in sorted(p.glob("*.wav")) if p.is_dir() else [p]:

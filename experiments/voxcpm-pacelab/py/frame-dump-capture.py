@@ -25,6 +25,16 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import numpy as np
+    import numpy.typing as npt
+    import torch
+    from steer_probe import MeanAccumulator
+
+    Hook = Callable[[torch.nn.Module, tuple[Any, ...], torch.Tensor], None]
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(os.path.dirname(_HERE))
@@ -53,7 +63,9 @@ _SHARD_NAMING = "{text_id:04d}_seed{seed}.npz"
 # ---------------------------------------------------------------------------
 
 
-def make_shard_hook(audio_positions=None):
+def make_shard_hook(
+    audio_positions: Sequence[int] | None = None,
+) -> tuple[Hook, list[npt.NDArray[np.float32]]]:
     """Create a forward hook that collects individual frames into a list.
 
     Dispatches on output tensor dimensionality:
@@ -70,9 +82,11 @@ def make_shard_hook(audio_positions=None):
         hook_fn:   callable for register_forward_hook
         shard_buf: list that accumulates numpy float32 frames in call order
     """
-    shard_buf = []
+    shard_buf: list[npt.NDArray[np.float32]] = []
 
-    def hook_fn(module, input, output):
+    def hook_fn(
+        module: torch.nn.Module, input: tuple[Any, ...], output: torch.Tensor
+    ) -> None:
         if output.dim() == 2:
             # Per-step AR generation: [B, H] - collect batch row 0
             frame = output[0].detach().cpu().float().numpy()
@@ -92,7 +106,9 @@ def make_shard_hook(audio_positions=None):
 # ---------------------------------------------------------------------------
 
 
-def write_shard(path, frames_f32, meta):
+def write_shard(
+    path: str, frames_f32: npt.NDArray[np.float32], meta: dict[str, Any]
+) -> None:
     """Save [T, H] float32 frames as fp16 plus a meta dict to a .npz file.
 
     Args:
@@ -107,7 +123,7 @@ def write_shard(path, frames_f32, meta):
     np.savez(path, frames=frames_f16, meta_json=meta_json)
 
 
-def read_shard(path):
+def read_shard(path: str) -> tuple[npt.NDArray[Any], dict[str, Any]]:
     """Load frames and meta dict from a .npz shard written by write_shard.
 
     Returns:
@@ -128,7 +144,9 @@ def read_shard(path):
 # ---------------------------------------------------------------------------
 
 
-def make_capture_hook(audio_positions):
+def make_capture_hook(
+    audio_positions: Sequence[int],
+) -> tuple[Hook, MeanAccumulator, MeanAccumulator]:
     """Create a forward hook for model.tts_model.fsq_layer.
 
     Dispatches on output tensor dimensionality:
@@ -150,7 +168,9 @@ def make_capture_hook(audio_positions):
     fast_acc = MeanAccumulator()
     slow_acc = MeanAccumulator()
 
-    def hook_fn(module, input, output):
+    def hook_fn(
+        module: torch.nn.Module, input: tuple[Any, ...], output: torch.Tensor
+    ) -> None:
         if output.dim() == 2:
             fast_acc.add(output.detach().cpu().float().numpy())
         else:
@@ -166,7 +186,7 @@ def make_capture_hook(audio_positions):
 # ---------------------------------------------------------------------------
 
 
-def run_capture(args, pairs):
+def run_capture(args: argparse.Namespace, pairs: list[dict[str, Any]]) -> None:
     """Load model, run slow + fast captures, save probe direction.
 
     GPU required. Imports torch/voxcpm/soundfile inside this function so
@@ -290,7 +310,9 @@ def run_capture(args, pairs):
 # ---------------------------------------------------------------------------
 
 
-def run_render_capture(args, manifest):
+def run_render_capture(
+    args: argparse.Namespace, manifest: list[dict[str, Any]]
+) -> None:
     """Run K seeded AR renders per manifest item, dumping frames per shard.
 
     GPU required. Imports torch/voxcpm/soundfile inside this function.
@@ -375,7 +397,7 @@ def run_render_capture(args, manifest):
 # ---------------------------------------------------------------------------
 
 
-def _acc_merge(dest, src):
+def _acc_merge(dest: MeanAccumulator, src: MeanAccumulator) -> None:
     """Merge src MeanAccumulator into dest in-place."""
     if src.count == 0:
         return
@@ -389,7 +411,7 @@ def _acc_merge(dest, src):
         dest._count += src.count
 
 
-def _build_fast_flags(args):
+def _build_fast_flags(args: argparse.Namespace) -> dict[str, float | str]:
     """Return the generate() kwargs for the FAST pass."""
     if getattr(args, "fast_cfg", False):
         return {"cfg_value": _CFG_FAST_ONLY}
@@ -399,7 +421,9 @@ def _build_fast_flags(args):
     return {"cfg_value": _CFG_PACE_REF, "reference_wav_path": pace_ref}
 
 
-def _print_render_plan(args, manifest):
+def _print_render_plan(
+    args: argparse.Namespace, manifest: list[dict[str, Any]]
+) -> None:
     """Print --print-plan JSON for manifest+dump-frames mode and return."""
     K = min(args.takes, len(TAKE_SEEDS))
     seeds = TAKE_SEEDS[:K]

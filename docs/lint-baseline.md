@@ -11,14 +11,16 @@ it already passed.
 | --- | --- | --- |
 | `ruff format --check` | 66 Python files | `[tool.ruff.format] exclude` |
 | `ruff check` | 62 files with per-file rule exemptions | `[tool.ruff.lint.per-file-ignores]` |
-| `mypy --strict` | 86 modules with `ignore_errors` | one `[[tool.mypy.overrides]]` block |
+| `mypy --strict` | 72 modules with `ignore_errors` | one `[[tool.mypy.overrides]]` block |
 
 Every other module is type-checked under `strict = true`. The lint rules are
 `E`, `F`, `I`, `UP`, `B` and `SIM` at 88 columns.
 
 A second mypy override sets `ignore_missing_imports` for the packages CI does
 not install: the GPU and training stack (`torch`, `transformers`, `trl`,
-`peft`, `bitsandbytes`, `safetensors` and the rest) and the optional extras.
+`peft`, `bitsandbytes`, `safetensors` and the rest), the optional extras, and
+the two helpers the `experiments/voxcpm-pacelab` scripts import from their own
+directory, `lora_scale` and `steer_probe`, which this repository does not carry.
 It is not part of the baseline, because the code that imports those packages is
 still checked, and the imports type as `Any`.
 
