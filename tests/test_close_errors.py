@@ -4,6 +4,7 @@ import importlib.util
 import json
 import runpy
 import sys
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -777,9 +778,15 @@ def output_conditioning(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path
         eval=lambda: None,
         get_output_embeddings=lambda: SimpleNamespace(weight=None),
     )
+
+    def build_model(args: Any) -> tuple[SimpleNamespace, None]:
+        log = (tmp_path / "run.log").read_text()
+        (tmp_path / "log_at_model_load").write_text(log)
+        return model, None
+
     for name, value in (
         ("SOFTCAP", 30.0),
-        ("build_model", lambda args: (model, None)),
+        ("build_model", build_model),
         ("_load_adapter_into", lambda model, adapter: None),
     ):
         monkeypatch.setattr(train_dpo, name, value, raising=False)
@@ -833,6 +840,8 @@ def test_probe_output_conditioning_raises_close_error(
 
 def test_probe_output_conditioning_logs_the_run(output_conditioning: Path) -> None:
     probe_output_conditioning.main()
+    log_at_model_load = (output_conditioning / "log_at_model_load").read_text()
+    assert log_at_model_load == "[probe] adapter=none GC tasks=1\n"
     log = (output_conditioning / "run.log").read_text().splitlines()
     assert log[0] == "[probe] adapter=none GC tasks=1"
     assert log[-1] == f"[probe] wrote {output_conditioning / 'out.json'}"
@@ -955,12 +964,14 @@ def test_probe_snapshot_degradation_writes_the_curve(
 
 
 class _FakeSampler:
+    started: list["_FakeSampler"] = []
+
     def __init__(self, hz: float) -> None:
-        self.stop = SimpleNamespace(set=lambda: None)
+        self.stop = threading.Event()
         self.rows: list[tuple[float, float, float]] = []
 
     def start(self) -> None:
-        pass
+        _FakeSampler.started.append(self)
 
 
 class _FakePopen:
@@ -969,16 +980,19 @@ class _FakePopen:
     def __init__(self, cmd: list[str], stdout: IO[str], stderr: int) -> None:
         self.stdout = stdout
         self.open_at_spawn = not stdout.closed
+        self.terminated = False
         _FakePopen.spawned.append(self)
 
     def terminate(self) -> None:
-        pass
+        self.terminated = True
 
     def wait(self, timeout: float) -> int:
         return 0
 
 
 class _FakeTrainer:
+    rows_during_run: list[str] = []
+
     def __init__(self, **kwargs: Any) -> None:
         self.callbacks = kwargs["callbacks"]
 
@@ -987,6 +1001,8 @@ class _FakeTrainer:
         for cb in self.callbacks:
             cb.on_step_begin(None, state, None)
             cb.on_step_end(None, state, None)
+            rows = Path(cb._fh.name).read_text().splitlines()
+            _FakeTrainer.rows_during_run.extend(rows)
         raise RuntimeError("CUDA out of memory")
 
 
@@ -1043,6 +1059,8 @@ def spill_experiment(
     monkeypatch.setattr(m, "MemSampler", _FakeSampler)
     monkeypatch.setattr(m.subprocess, "Popen", _FakePopen)
     monkeypatch.setattr(_FakePopen, "spawned", [])
+    monkeypatch.setattr(_FakeSampler, "started", [])
+    monkeypatch.setattr(_FakeTrainer, "rows_during_run", [])
     prefix = tmp_path / "trace"
     monkeypatch.setattr(
         sys,
@@ -1064,11 +1082,26 @@ def test_spill_experiment_raises_close_error(
         m.main()
 
 
+def test_spill_experiment_stops_samplers_when_smi_close_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    spill_experiment: tuple[ModuleType, Path],
+) -> None:
+    m, tmp_path = spill_experiment
+    _fail_close_on(monkeypatch, m, tmp_path / "trace_smi.csv", "w")
+    with pytest.raises(OSError):
+        m.main()
+    (proc,) = _FakePopen.spawned
+    assert proc.terminated
+    (sampler,) = _FakeSampler.started
+    assert sampler.stop.is_set()
+
+
 def test_spill_experiment_keeps_rows_after_training_crash(
     spill_experiment: tuple[ModuleType, Path],
 ) -> None:
     m, tmp_path = spill_experiment
     assert m.main() == 0
+    assert _FakeTrainer.rows_during_run[1].startswith("1,10,")
     rows = (tmp_path / "trace_steps.csv").read_text().splitlines()
     assert rows[0].startswith("step,phase_len,time_s,")
     assert rows[1].startswith("1,10,")

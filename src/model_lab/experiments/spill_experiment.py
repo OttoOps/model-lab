@@ -266,38 +266,42 @@ def main() -> int:
             # start the two background samplers right before training
             mem = MemSampler(args.mem_hz)
             mem.start()
-            with open(ext_csv, "w") as ext_out:
-                ext = subprocess.Popen(
-                    [
-                        "nvidia-smi",
-                        "--query-gpu=timestamp,power.draw,utilization.gpu,memory.used,temperature.gpu,clocks.sm",
-                        "--format=csv,noheader,nounits",
-                        "-lms",
-                        str(args.ext_ms),
-                    ],
-                    stdout=ext_out,
-                    stderr=subprocess.DEVNULL,
-                )
-            t_start = time.time()
-            print(
-                f"\nphases: warmup[1..{W}] A[{A[0] + 1}..{A[1]}] B[{B[0] + 1}..{B[1]}] "
-                f"C[{C[0] + 1}..{C[1]}] empty_cache@{empty_at} D[{D[0] + 1}..{D[1]}]\n"
-            )
+            ext: subprocess.Popen[bytes] | None = None
             try:
-                trainer.train()
-            except (
-                Exception
-            ) as e:  # incl. torch CUDA OOM: keep the collected trace + still analyze
+                with open(ext_csv, "w") as ext_out:
+                    ext = subprocess.Popen(
+                        [
+                            "nvidia-smi",
+                            "--query-gpu=timestamp,power.draw,utilization.gpu,memory.used,temperature.gpu,clocks.sm",
+                            "--format=csv,noheader,nounits",
+                            "-lms",
+                            str(args.ext_ms),
+                        ],
+                        stdout=ext_out,
+                        stderr=subprocess.DEVNULL,
+                    )
+                t_start = time.time()
                 print(
-                    f"\n!! training stopped early: {type(e).__name__}: {str(e)[:200]}"
+                    f"\nphases: warmup[1..{W}] A[{A[0] + 1}..{A[1]}] "
+                    f"B[{B[0] + 1}..{B[1]}] C[{C[0] + 1}..{C[1]}] "
+                    f"empty_cache@{empty_at} D[{D[0] + 1}..{D[1]}]\n"
                 )
+                try:
+                    trainer.train()
+                except Exception as e:
+                    # incl. torch CUDA OOM: keep the collected trace + still analyze
+                    print(
+                        "\n!! training stopped early: "
+                        f"{type(e).__name__}: {str(e)[:200]}"
+                    )
             finally:
                 mem.stop.set()
-                ext.terminate()
-                try:
-                    ext.wait(timeout=3)
-                except Exception:
-                    ext.kill()
+                if ext is not None:
+                    ext.terminate()
+                    try:
+                        ext.wait(timeout=3)
+                    except Exception:
+                        ext.kill()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
