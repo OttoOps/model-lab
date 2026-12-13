@@ -6,7 +6,9 @@ Usage (call patches BEFORE from_pretrained):
 
     from qwen35_moe_fused import patch_qwen35_fused_moe
     patch_qwen35_fused_moe()
-    model = AutoModelForCausalLM.from_pretrained(fused_ckpt, quantization_config=bnb_4bit, device_map={"": 0})
+    model = AutoModelForCausalLM.from_pretrained(
+        fused_ckpt, quantization_config=bnb_4bit, device_map={"": 0}
+    )
 """
 
 from .modular import Qwen3_5MoeFusedExperts, patch_qwen35_experts

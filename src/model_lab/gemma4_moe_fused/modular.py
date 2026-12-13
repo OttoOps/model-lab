@@ -1,17 +1,18 @@
 """Drop-in fused replacement for transformers' Gemma4TextExperts.
 
-transformers' Gemma4TextExperts stores experts as bare 3D nn.Parameters
-(gate_up_proj (E, 2I, H), down_proj (E, H, I)) and loops over experts. bitsandbytes
-4-bit only quantizes nn.Linear, so those Parameters stay bf16 (~34GB) and overflow a
-32GB GPU. We swap them for two MoeFusedLinear modules (grouped-GEMM, nf4-quantizable),
-keeping gemma's exact math: fused gate+up -> chunk -> act(gate)*up -> down, weighted by
-the router's top-k weights. Router and dense MLP are untouched. See docs/blog/moe-4bit-port.md.
+transformers' Gemma4TextExperts stores experts as bare 3D nn.Parameters (gate_up_proj
+(E, 2I, H), down_proj (E, H, I)) and loops over experts. bitsandbytes 4-bit only
+quantizes nn.Linear, so those Parameters stay bf16 (~34GB) and overflow a 32GB GPU. We
+swap them for two MoeFusedLinear modules (grouped-GEMM, nf4-quantizable), keeping
+gemma's exact math: fused gate+up -> chunk -> act(gate)*up -> down, weighted by the
+router's top-k weights. Router and dense MLP are untouched. See
+docs/blog/moe-4bit-port.md.
 """
 
 import torch
+import transformers.models.gemma4.modeling_gemma4 as g4
 from torch import nn
 from transformers.activations import ACT2FN
-import transformers.models.gemma4.modeling_gemma4 as g4
 from transformers.models.gemma4.modeling_gemma4 import Gemma4TextExperts
 
 from ._kernels import MoeFusedLinear, get_expert_offsets_and_idx
@@ -21,16 +22,18 @@ class Gemma4MoeFusedExperts(Gemma4TextExperts):
     """Same interface as Gemma4TextExperts, but quantizable and grouped-GEMM driven."""
 
     def __init__(self, config):
-        # Skip Gemma4TextExperts.__init__ (it allocates the bare 3D Parameters we are replacing).
+        # Skip Gemma4TextExperts.__init__ (it allocates the bare 3D Parameters we are
+        # replacing).
         nn.Module.__init__(self)
-        # The v5 @use_experts_implementation wrapper normally stashes config on the module; we
-        # bypass that wrapper (our own forward), so set it here in case anything reads experts.config.
+        # The v5 @use_experts_implementation wrapper normally stashes config on the
+        # module; we bypass that wrapper (our own forward), so set it here in case
+        # anything reads experts.config.
         self.config = config
         self.num_experts = config.num_experts
         self.hidden_dim = config.hidden_size
         self.intermediate_dim = config.moe_intermediate_size
-        # gemma fuses gate+up into one tensor (out = 2*I); these names match the checkpoint
-        # keys (after the rename in convert.py appends `.weight`).
+        # gemma fuses gate+up into one tensor (out = 2*I); these names match the
+        # checkpoint keys (after the rename in convert.py appends `.weight`).
         self.gate_up_proj = MoeFusedLinear(
             self.hidden_dim, 2 * self.intermediate_dim, self.num_experts
         )

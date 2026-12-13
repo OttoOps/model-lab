@@ -2,22 +2,22 @@
 
 Monitors torch CUDA allocator state each step and takes escalating action to prevent the
 three-way deadlock that freezes the entire system: GPU spills into Windows shared memory
-(WDDM), exhausting host RAM, triggering both Windows pagefile and WSL2 swap simultaneously
-while the GPU stalls on PCIe page migration. The Windows compositor starves and the UI
-(including mouse) freezes completely.
+(WDDM), exhausting host RAM, triggering both Windows pagefile and WSL2 swap
+simultaneously while the GPU stalls on PCIe page migration. The Windows compositor
+starves and the UI (including mouse) freezes completely.
 
-IMPORTANT: spill into sysmem is EXPECTED for some workloads (long SFT examples, DPO pairs).
-The danger is not the spill itself but the RUNAWAY STAIRCASE: the default allocator fragments,
-reserved ratchets monotonically (e.g. 15->24->37->55 GB), and the spill grows until host RAM
-is exhausted. empty_cache() between steps is the primary defense (resets the fragmentation so
-the next step starts fresh). The watchdog's job is to detect when empty_cache is no longer
-enough - when reserved stays dangerously high even AFTER a cache clear - and stop training
-before the system locks up.
+IMPORTANT: spill into sysmem is EXPECTED for some workloads (long SFT examples, DPO
+pairs). The danger is not the spill itself but the RUNAWAY STAIRCASE: the default
+allocator fragments, reserved ratchets monotonically (e.g. 15->24->37->55 GB), and the
+spill grows until host RAM is exhausted. empty_cache() between steps is the primary
+defense (resets the fragmentation so the next step starts fresh). The watchdog's job is
+to detect when empty_cache is no longer enough - when reserved stays dangerously high
+even AFTER a cache clear - and stop training before the system locks up.
 
-The alternative regime (expandable_segments + mem_fraction cap) avoids fragmentation entirely
-but CRASHES the NVIDIA driver with "device not ready" the instant it spills, so it only works
-when the workload fits 100% in dedicated VRAM. The watchdog operates in the spill-tolerant
-regime (default allocator, no expandable_segments).
+The alternative regime (expandable_segments + mem_fraction cap) avoids fragmentation
+entirely but CRASHES the NVIDIA driver with "device not ready" the instant it spills, so
+it only works when the workload fits 100% in dedicated VRAM. The watchdog operates in
+the spill-tolerant regime (default allocator, no expandable_segments).
 
 Two interfaces so both HF Trainer (SFT) and hand-rolled loops (DPO) can use it:
 

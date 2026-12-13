@@ -1,4 +1,5 @@
-"""Smoke test: load the fused Qwen3.5-MoE text checkpoint in 4-bit and verify it fits + runs.
+"""Smoke test: load the fused Qwen3.5-MoE text checkpoint in 4-bit and verify it fits +
+runs.
 
     python -m model_lab.qwen35_moe_fused.verify_load <fused_ckpt_dir>
 

@@ -1,10 +1,12 @@
 """QLoRA SFT for Qwen3.6-35B-A3B (arch qwen3_5_moe_text) over the fused 4-bit experts.
 
-Port of src/model_lab/gemma4_moe_fused/train_sft.py; see its comments for the why of every knob. Deltas:
+Port of src/model_lab/gemma4_moe_fused/train_sft.py; see its comments for the why of
+every knob. Deltas:
   * patches: qwen35_moe_fused (experts swap + bnb quantizer) instead of gemma4.
   * LoRA targets add the Gated DeltaNet projections (in_proj_qkv/z/a/b, out_proj) - half
     the layers are linear_attention and would otherwise train nothing there.
-  * defaults: the text-fused Qwen checkpoint, 1 epoch (the v13 line showed ep2 overfits).
+  * defaults: the text-fused Qwen checkpoint, 1 epoch (the v13 line showed ep2
+    overfits).
 
 Loss uses TRL's loss_type="chunked_nll": the lm_head projection is computed only on the
 completion tokens, chunk by chunk, so the [seq x 151k-vocab] logits tensor never
@@ -15,7 +17,7 @@ import os
 
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
-import argparse
+import argparse  # noqa: I001  # _kernels puts the kernel repo on sys.path, see #26
 
 import torch
 from datasets import load_dataset
@@ -155,7 +157,8 @@ def build_model(args):
 
 
 def build_dataset(args, tokenizer):
-    """ShareGPT -> prompt/completion; DROP over-length examples (never truncate them)."""
+    """ShareGPT -> prompt/completion; DROP over-length examples (never truncate
+    them)."""
     dataset = load_dataset("json", data_files=args.data, split="train")
     dataset = dataset.map(_to_prompt_completion, remove_columns=dataset.column_names)
 
@@ -189,7 +192,8 @@ def build_sft_config(args) -> SFTConfig:
         save_strategy="steps",
         save_steps=30,
         save_total_limit=3,
-        gradient_checkpointing=False,  # already enabled on the model above; don't double-toggle
+        # already enabled on the model above; don't double-toggle
+        gradient_checkpointing=False,
         torch_compile=False,
         report_to=["tensorboard"],
         dataset_num_proc=4,
@@ -221,7 +225,8 @@ def main() -> None:
         resume = True
     if resume:
         print(
-            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+            "Resuming from checkpoint: "
+            f"{resume if resume is not True else 'latest in ' + args.output}"
         )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)

@@ -33,7 +33,8 @@ from transformers import TrainerCallback
 
 
 def _pack_fp8(tensor):
-    """Quantize a floating-point tensor to float8_e4m3fn with per-tensor absmax scaling."""
+    """Quantize a floating-point tensor to float8_e4m3fn with per-tensor absmax
+    scaling."""
     if not tensor.is_floating_point():
         return tensor
     if tensor.dtype not in (torch.bfloat16, torch.float16, torch.float32):

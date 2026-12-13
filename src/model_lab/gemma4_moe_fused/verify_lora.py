@@ -1,12 +1,14 @@
-"""Smoke test: apply QLoRA (incl. fused experts) to the 4-bit model and run a backward pass.
+"""Smoke test: apply QLoRA (incl. fused experts) to the 4-bit model and run a backward
+pass.
 
     python -m model_lab.gemma4_moe_fused.verify_lora <fused_ckpt_dir>
 
-Confirms experts get wrapped by LoraMoeFusedLinear, trainable params are sane, and gradients
-flow through the expert-LoRA grouped-GEMM (the part the whole port exists to enable).
+Confirms experts get wrapped by LoraMoeFusedLinear, trainable params are sane, and
+gradients flow through the expert-LoRA grouped-GEMM (the part the whole port exists to
+enable).
 """
 
-import sys
+import sys  # noqa: I001  # _kernels puts the kernel repo on sys.path, see #26
 
 import torch
 from transformers import AutoModelForCausalLM, BitsAndBytesConfig
@@ -31,8 +33,9 @@ def main(path: str) -> None:
         path, quantization_config=bnb_config, device_map={"": 0}, dtype=torch.bfloat16
     )
     model.config.use_cache = False
-    # Gradient checkpointing is REQUIRED: without it the dequantized expert weights for all 30
-    # layers (~34GB) are retained for backward -> OOM. Recompute per layer instead.
+    # Gradient checkpointing is REQUIRED: without it the dequantized expert weights for
+    # all 30 layers (~34GB) are retained for backward -> OOM. Recompute per layer
+    # instead.
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
     model.gradient_checkpointing_enable(
         gradient_checkpointing_kwargs={"use_reentrant": False}
@@ -45,7 +48,8 @@ def main(path: str) -> None:
         bias="none",
         task_type="CAUSAL_LM",
         use_rslora=True,
-        # attn + dense MLP (Linear4bit -> std PEFT) and experts gate_up/down (MoeFusedLinear4bit -> LoraMoeFusedLinear)
+        # attn + dense MLP (Linear4bit -> std PEFT) and experts gate_up/down
+        # (MoeFusedLinear4bit -> LoraMoeFusedLinear)
         target_modules=[
             "q_proj",
             "k_proj",

@@ -1,7 +1,7 @@
 """Merge a fused-MoE QLoRA adapter into the Qwen3.6 text base; emit a GGUF-ready HF dir.
 
-Port of src/model_lab/gemma4_moe_fused/merge.py (see its docstring for the state-dict merge math and
-why: LoraMoeFusedLinear.merge() is NotImplementedError upstream). Deltas:
+Port of src/model_lab/gemma4_moe_fused/merge.py (see its docstring for the state-dict
+merge math and why: LoraMoeFusedLinear.merge() is NotImplementedError upstream). Deltas:
 
   * default paths are the qwen36 text-fused lineage.
   * config.json needs NO architecture rewrite: our text extract already says
@@ -17,21 +17,21 @@ Output is a standard HF dir ready for: convert_hf_to_gguf.py <output> --outtype 
 """
 
 import argparse
+import json
+import shutil
 from pathlib import Path
+
+from safetensors import safe_open
+from safetensors.torch import save_file
 
 from model_lab.gemma4_moe_fused.merge import (
     _EXPERT_SUFFIXES,  # noqa: F401  (same fused-key layout; re-exported for tests)
-    _load_adapter,
     _delta,
+    _load_adapter,
     _module_of,
     _scaling_for,
     _unfuse_key,
 )
-import json
-import shutil
-
-from safetensors import safe_open
-from safetensors.torch import save_file
 
 
 def merge(
@@ -54,14 +54,15 @@ def merge(
         tensors = {}
         with safe_open(shard, framework="pt") as f:
             meta = f.metadata() or {}
-            for key in f.keys():
+            for key in f.keys():  # noqa: SIM118  # safe_open has keys() but no __iter__
                 w = f.get_tensor(key)
                 if key in A:
                     s = _scaling_for(_module_of(key), cfg)
                     d = _delta(A[key], B[key], s).to(w.dtype)
                     if d.shape != w.shape:
                         raise SystemExit(
-                            f"shape mismatch {key}: base {tuple(w.shape)} vs delta {tuple(d.shape)}"
+                            f"shape mismatch {key}: base {tuple(w.shape)} "
+                            f"vs delta {tuple(d.shape)}"
                         )
                     w = w + d
                     merged_keys += 1
@@ -74,7 +75,8 @@ def merge(
 
     if merged_keys != len(A):
         raise SystemExit(
-            f"merged {merged_keys} keys but adapter had {len(A)} - base/adapter key mismatch"
+            f"merged {merged_keys} keys but adapter had {len(A)} - "
+            "base/adapter key mismatch"
         )
 
     index_path = base_dir / "model.safetensors.index.json"
@@ -92,7 +94,8 @@ def merge(
 
     what = "kept fused" if keep_fused else "unfused"
     print(
-        f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys -> {out_dir}"
+        f"merged {merged_keys} LoRA targets, {what} {renamed_keys} expert keys "
+        f"-> {out_dir}"
     )
 
 

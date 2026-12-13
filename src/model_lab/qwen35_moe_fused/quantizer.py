@@ -1,11 +1,11 @@
 """Teach transformers' Bnb4BitHfQuantizer to 4-bit-quantize the fused MoE experts.
 
-Verbatim port of src/model_lab/gemma4_moe_fused/quantizer.py (see its docstring for the why); only the
-_kernels import source differs. Two overrides:
+Verbatim port of src/model_lab/gemma4_moe_fused/quantizer.py (see its docstring for the
+why); only the _kernels import source differs. Two overrides:
 
-  * `param_needs_quantization` treats MoeFusedLinear4bit params as quantizable, which also
-    makes `param_element_size` report 0.5 bytes so the device-map planner counts experts
-    as nf4 (~17GB) instead of bf16 (~64GB) and keeps them on the GPU.
+  * `param_needs_quantization` treats MoeFusedLinear4bit params as quantizable, which
+    also makes `param_element_size` report 0.5 bytes so the device-map planner counts
+    experts as nf4 (~17GB) instead of bf16 (~64GB) and keeps them on the GPU.
   * `_process_model_before_weight_loading` runs the stock nn.Linear walk, then swaps
     MoeFusedLinear -> MoeFusedLinear4bit (stock replace only handles nn.Linear).
 """
@@ -16,7 +16,6 @@ from transformers.quantizers.quantizer_bnb_4bit import Bnb4BitHfQuantizer
 from transformers.quantizers.quantizers_utils import get_module_from_name
 
 from ._kernels import MoeFusedLinear, MoeFusedLinear4bit
-
 
 _orig_process_before = Bnb4BitHfQuantizer._process_model_before_weight_loading
 
@@ -31,7 +30,8 @@ def _param_needs_quantization(self, model, param_name, **kwargs) -> bool:
 def _replace_moe_fused_with_4bit(
     model, modules_to_not_convert, quantization_config
 ) -> None:
-    """Recursively swap MoeFusedLinear -> MoeFusedLinear4bit (mirrors bnb's replace walk)."""
+    """Recursively swap MoeFusedLinear -> MoeFusedLinear4bit (mirrors bnb's replace
+    walk)."""
     for name, module in model.named_children():
         if (
             isinstance(module, MoeFusedLinear)
@@ -47,7 +47,8 @@ def _replace_moe_fused_with_4bit(
                 quant_type=quantization_config.bnb_4bit_quant_type,
                 quant_storage=quantization_config.bnb_4bit_quant_storage,
             )
-            # source_cls is read by Bnb4bitQuantize.convert (Conv1D transpose check); set it.
+            # source_cls is read by Bnb4bitQuantize.convert (Conv1D transpose check);
+            # set it.
             new_module.source_cls = MoeFusedLinear
             new_module.requires_grad_(False)
             model._modules[name] = new_module
