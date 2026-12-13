@@ -186,9 +186,10 @@ uv run python -m model_lab.rlm.main generate --help
 actionlint                          # when you change a workflow
 ```
 
-New code passes `mypy` under `strict = true`. Files listed in the baseline are
-held only to the rules they already pass; take a file out of the baseline when
-you change it, as [docs/lint-baseline.md](../docs/lint-baseline.md) describes.
+Code in `src/`, `tests/` and `experiments/` passes `mypy` under
+`strict = true`, and no file there is exempt from the format, lint or type
+checks. When one line can't meet a rule, exempt that line
+with a reason, as [docs/lint-baseline.md](../docs/lint-baseline.md) describes.
 
 For documentation-only changes, check the examples and links, and say that no
 code tests were needed.

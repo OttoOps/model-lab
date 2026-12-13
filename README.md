@@ -13,7 +13,8 @@ fits mixture-of-experts (MoE) models into that budget: 4-bit QLoRA over fused
 expert weights, low-memory LoRA merges, and VRAM guards.
 
 Status: pre-1.0 research code. Module layout, CLI flags and data formats may
-still change. Older modules carry a lint and type-check baseline, described in
+still change. Every module in `src/`, `tests/` and `experiments/` passes the
+format, lint and strict type checks; see
 [docs/lint-baseline.md](docs/lint-baseline.md).
 
 ## What is in it

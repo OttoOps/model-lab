@@ -10,9 +10,10 @@ repeat.
 - Run the checks CI runs before you commit: `uv run ruff format --check`,
   `uv run ruff check`, `uv run mypy` and `uv run pytest`. They run on a CPU;
   never make a test need a GPU, a network, or a model download.
-- New code passes `mypy` under `strict = true`. Do not add files to the
-  baseline in `pyproject.toml`; [docs/lint-baseline.md](docs/lint-baseline.md)
-  says how to take one out.
+- Code in `src/`, `tests/` and `experiments/` passes `mypy` under
+  `strict = true`, with no file exempt from any check. Exempt a single line
+  at most, with a written reason, as
+  [docs/lint-baseline.md](docs/lint-baseline.md) shows.
 - Training, merge and benchmark runs need a GPU and minutes to hours. Do not
   start one unless the task asks for it, and size it to the free VRAM first.
 - Model weights, datasets and run outputs stay out of git. The `models/`
