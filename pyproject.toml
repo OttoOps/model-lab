@@ -82,17 +82,10 @@ select = [
     "SIM",
 ]
 
-# Baseline of pre-existing violations; see docs/lint-baseline.md.
-[tool.ruff.lint.per-file-ignores]
-
 [tool.ruff.lint.isort]
 known-first-party = [
     "model_lab",
 ]
-
-# Baseline of pre-existing violations; see docs/lint-baseline.md.
-[tool.ruff.format]
-exclude = []
 
 [tool.mypy]
 python_version = "3.12"
@@ -109,12 +102,6 @@ exclude = [
     "^docs/research/[^/]+/(scripts|snapshots)/",
 ]
 exclude_gitignore = true
-
-# Baseline of pre-existing violations; see docs/lint-baseline.md.
-[[tool.mypy.overrides]]
-module = [
-]
-ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = [
