@@ -2,9 +2,10 @@
 
 Per wav: STFT, keep loudest 40% of frames per 10s window, compute energy
 fractions in 0-1k / 1-4k / 4-8k bands per window, then per-render linear
-trend (per minute) across windows. For short files (< 2 windows) reports the
-single whole-file value. A file shorter than one STFT frame (NFFT samples) is
-skipped with a message on stderr.
+trend (per minute) across windows. Only complete 10s windows count, and the
+trend needs at least two. A file with no complete window reports a single
+whole-file value instead, and a file shorter than one STFT frame (NFFT
+samples) is skipped with a message on stderr.
 
 Usage: band_trend.py <wav-or-dir> [more ...]
 """
