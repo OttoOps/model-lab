@@ -3,7 +3,7 @@
 from model_lab.eval.eval_report import librarian_section
 
 
-def test_degenerate_metric_and_taxonomy_rendered():
+def test_degenerate_metric_and_taxonomy_rendered() -> None:
     # a degeneration row must show as its own DEGEN outcome and be
     # counted in the failure taxonomy, not silently dropped.
     data = {

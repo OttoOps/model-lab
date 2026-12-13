@@ -1,16 +1,19 @@
+from pathlib import Path
+from typing import Any
+
 from model_lab.rlm import grading
 
 
-def test_normalize_match_number_and_unit():
+def test_normalize_match_number_and_unit() -> None:
     assert grading.normalize_match("90 days", "90") is True
     assert grading.normalize_match("3 units", "3") is True
 
 
-def test_normalize_match_number_word():
+def test_normalize_match_number_word() -> None:
     assert grading.normalize_match("Nine visits", "nine") is True
 
 
-def test_normalize_match_trailing_punct_and_case():
+def test_normalize_match_trailing_punct_and_case() -> None:
     assert (
         grading.normalize_match(
             "A one-week (rolling 7-day) window.",
@@ -20,7 +23,7 @@ def test_normalize_match_trailing_punct_and_case():
     )
 
 
-def test_normalize_match_rejects_wrong():
+def test_normalize_match_rejects_wrong() -> None:
     assert (
         grading.normalize_match(
             "Under the FQHC section.", "https://www.cchpca.org/topic/pps-rate/"
@@ -30,7 +33,7 @@ def test_normalize_match_rejects_wrong():
     assert grading.normalize_match("38-52 minutes", '{"box_2d": [696, 39]}') is False
 
 
-def test_normalize_match_rejects_substring_word():
+def test_normalize_match_rejects_substring_word() -> None:
     assert grading.normalize_match("Within a 25-mile drive.", "drive") is False
     assert (
         grading.normalize_match(
@@ -40,12 +43,12 @@ def test_normalize_match_rejects_substring_word():
     )
 
 
-def test_extract_answer_unwraps_json():
+def test_extract_answer_unwraps_json() -> None:
     assert grading._extract_answer('```json\n{"answer": "90"}\n```') == "90"
     assert grading._extract_answer("25-mile") == "25-mile"
 
 
-def test_extract_answer_stops_at_value_boundary():
+def test_extract_answer_stops_at_value_boundary() -> None:
     assert (
         grading._extract_answer('{"answer": "compliant", "confidence": 0.9}')
         == "compliant"
@@ -53,7 +56,7 @@ def test_extract_answer_stops_at_value_boundary():
     assert grading._extract_answer('```json\n{"answer": 352}\n```') == "352"
 
 
-def test_cache_roundtrip(tmp_path):
+def test_cache_roundtrip(tmp_path: Path) -> None:
     p = tmp_path / "judge_cache.json"
     assert grading._load_cache(p) == {}
     k = grading._cache_key("realism_demo_062", "ref text", "ans text")
@@ -62,14 +65,14 @@ def test_cache_roundtrip(tmp_path):
     assert grading._load_cache(p) == {k: True}
 
 
-def test_cache_key_stable_and_distinct():
+def test_cache_key_stable_and_distinct() -> None:
     a = grading._cache_key("realism_demo_001", "90 days", "ninety")
     b = grading._cache_key("realism_demo_001", "90 days", "ninety")
     c = grading._cache_key("realism_demo_001", "90 days", "different")
     assert a == b and a != c
 
 
-def test_grade_answer_nonrealism_delegates_to_grade():
+def test_grade_answer_nonrealism_delegates_to_grade() -> None:
     assert grading.grade_answer("niah_kb_001", "q", "353", "The answer is 353.") is True
     assert (
         grading.grade_answer("policy_kb_001", "q", "compliant", "This is non-compliant")
@@ -77,8 +80,8 @@ def test_grade_answer_nonrealism_delegates_to_grade():
     )
 
 
-def test_grade_answer_realism_normalize_hit_skips_judge(tmp_path):
-    def boom(*a):
+def test_grade_answer_realism_normalize_hit_skips_judge(tmp_path: Path) -> None:
+    def boom(*a: str) -> bool | None:
         raise AssertionError("judge must not be called on a normalize hit")
 
     out = grading.grade_answer(
@@ -92,10 +95,10 @@ def test_grade_answer_realism_normalize_hit_skips_judge(tmp_path):
     assert out is True
 
 
-def test_grade_answer_realism_paraphrase_routes_to_judge(tmp_path):
-    calls = []
+def test_grade_answer_realism_paraphrase_routes_to_judge(tmp_path: Path) -> None:
+    calls: list[Any] = []
 
-    def fake(query, expected, answer):
+    def fake(query: str, expected: str, answer: str) -> bool:
         calls.append((query, expected, answer))
         return True
 
@@ -111,10 +114,10 @@ def test_grade_answer_realism_paraphrase_routes_to_judge(tmp_path):
     assert out is True and len(calls) == 1
 
 
-def test_grade_answer_cache_prevents_second_judge_call(tmp_path):
-    calls = []
+def test_grade_answer_cache_prevents_second_judge_call(tmp_path: Path) -> None:
+    calls: list[Any] = []
 
-    def fake(query, expected, answer):
+    def fake(query: str, expected: str, answer: str) -> bool:
         calls.append(1)
         return True
 
@@ -130,7 +133,7 @@ def test_grade_answer_cache_prevents_second_judge_call(tmp_path):
     assert a is True and b is True and len(calls) == 1
 
 
-def test_grade_answer_offline_degrades_to_deterministic(tmp_path):
+def test_grade_answer_offline_degrades_to_deterministic(tmp_path: Path) -> None:
     out = grading.grade_answer(
         "realism_demo_062",
         "q",
@@ -142,8 +145,8 @@ def test_grade_answer_offline_degrades_to_deterministic(tmp_path):
     assert out is False
 
 
-def test_grade_answer_judge_error_degrades(tmp_path):
-    def boom(*a):
+def test_grade_answer_judge_error_degrades(tmp_path: Path) -> None:
+    def boom(*a: str) -> bool | None:
         raise RuntimeError("endpoint down")
 
     out = grading.grade_answer(
@@ -157,10 +160,10 @@ def test_grade_answer_judge_error_degrades(tmp_path):
     assert out is False
 
 
-def test_grade_answer_judge_none_not_cached(tmp_path):
-    calls = []
+def test_grade_answer_judge_none_not_cached(tmp_path: Path) -> None:
+    calls: list[Any] = []
 
-    def fake(*a):
+    def fake(*a: str) -> bool | None:
         calls.append(1)
         return None
 
@@ -171,11 +174,11 @@ def test_grade_answer_judge_none_not_cached(tmp_path):
     assert len(calls) == 2
 
 
-def test_grade_answer_accepts_str_cache_path(tmp_path):
+def test_grade_answer_accepts_str_cache_path(tmp_path: Path) -> None:
     # a string cache_path (not a Path) must not crash _save_cache
-    calls = []
+    calls: list[Any] = []
 
-    def fake(query, expected, answer):
+    def fake(query: str, expected: str, answer: str) -> bool:
         calls.append(1)
         return True
 
@@ -186,6 +189,6 @@ def test_grade_answer_accepts_str_cache_path(tmp_path):
         "long reference phrase here",
         "totally different wording that needs the judge",
         judge_fn=fake,
-        cache_path=p,
+        cache_path=p,  # type: ignore[arg-type]  # str cache_path is the case under test
     )
     assert out is True and len(calls) == 1

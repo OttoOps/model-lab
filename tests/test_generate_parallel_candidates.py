@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any, cast
 
 from model_lab.rlm import generate
 
@@ -26,7 +27,7 @@ FORK = multiprocessing.get_context("fork")
 
 
 @pytest.fixture
-def iso(tmp_path, monkeypatch):
+def iso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Isolate run_all's filesystem side effects (SCRATCH_DIR is rmtree'd)."""
     monkeypatch.setattr(generate, "TRAJECTORIES_DIR", tmp_path / "trajectories")
     monkeypatch.setattr(generate, "TASKS_DIR", tmp_path / "tasks")
@@ -35,7 +36,7 @@ def iso(tmp_path, monkeypatch):
     return tmp_path
 
 
-def write_tasks(tmp_path, n_tasks=1):
+def write_tasks(tmp_path: Path, n_tasks: int = 1) -> None:
     tasks = [
         {
             "id": f"corpus_niah_t{i}",
@@ -50,7 +51,7 @@ def write_tasks(tmp_path, n_tasks=1):
     (tmp_path / "tasks" / "corpus_niah_test.json").write_text(json.dumps(tasks))
 
 
-def stub_result(candidate_name):
+def stub_result(candidate_name: str) -> dict[str, Any]:
     return {
         "task_id": candidate_name,
         "base_task_id": candidate_name.rsplit("_c", 1)[0],
@@ -66,12 +67,12 @@ def stub_result(candidate_name):
     }
 
 
-def read_results(tmp_path):
+def read_results(tmp_path: Path) -> list[dict[str, Any]]:
     with open(tmp_path / "trajectories" / "results" / "run_results.json") as f:
-        return json.load(f)
+        return cast(list[dict[str, Any]], json.load(f))
 
 
-def test_cli_flag_exists():
+def test_cli_flag_exists() -> None:
     out = subprocess.run(
         [sys.executable, "-m", "model_lab.rlm.generate", "--help"],
         capture_output=True,
@@ -82,16 +83,20 @@ def test_cli_flag_exists():
     assert "--parallel-candidates" in out.stdout
 
 
-def test_run_all_parallel_candidates_defaults_to_1():
+def test_run_all_parallel_candidates_defaults_to_1() -> None:
     param = inspect.signature(generate.run_all).parameters["parallel_candidates"]
     assert param.default == 1
 
 
-def test_serial_path_runs_in_parent_process(iso, monkeypatch):
+def test_serial_path_runs_in_parent_process(
+    iso: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """parallel_candidates=1 keeps the existing in-process loop (no pool)."""
-    calls = []
+    calls: list[str] = []
 
-    def stub(task, candidate_name, *, timeout):
+    def stub(
+        task: dict[str, Any], candidate_name: str, *, timeout: int
+    ) -> dict[str, Any]:
         calls.append(candidate_name)  # only visible if called in THIS process
         return stub_result(candidate_name)
 
@@ -106,11 +111,15 @@ def test_serial_path_runs_in_parent_process(iso, monkeypatch):
     assert [r["candidate"] for r in results] == [0, 1]
 
 
-def test_parallel_candidates_run_concurrently(iso, monkeypatch):
+def test_parallel_candidates_run_concurrently(
+    iso: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Both candidates must be in flight at once to pass the barrier."""
     barrier = FORK.Barrier(2, timeout=30)
 
-    def stub(task, candidate_name, *, timeout):
+    def stub(
+        task: dict[str, Any], candidate_name: str, *, timeout: int
+    ) -> dict[str, Any]:
         barrier.wait()  # BrokenBarrierError -> error entry if run serially
         return stub_result(candidate_name)
 
@@ -125,10 +134,14 @@ def test_parallel_candidates_run_concurrently(iso, monkeypatch):
     assert all(r.get("outcome") == "grounded_correct" for r in results), results
 
 
-def test_results_deterministic_order_despite_finish_order(iso, monkeypatch):
+def test_results_deterministic_order_despite_finish_order(
+    iso: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """c0 finishes last; run_results.json is still ordered c0, c1."""
 
-    def stub(task, candidate_name, *, timeout):
+    def stub(
+        task: dict[str, Any], candidate_name: str, *, timeout: int
+    ) -> dict[str, Any]:
         if candidate_name.endswith("_c0"):
             time.sleep(0.6)
         return stub_result(candidate_name)
@@ -144,8 +157,12 @@ def test_results_deterministic_order_despite_finish_order(iso, monkeypatch):
     assert [r["task_id"] for r in results] == ["corpus_niah_t0_c0", "corpus_niah_t0_c1"]
 
 
-def test_error_in_one_candidate_does_not_lose_sibling(iso, monkeypatch):
-    def stub(task, candidate_name, *, timeout):
+def test_error_in_one_candidate_does_not_lose_sibling(
+    iso: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def stub(
+        task: dict[str, Any], candidate_name: str, *, timeout: int
+    ) -> dict[str, Any]:
         if candidate_name.endswith("_c1"):
             raise ValueError("boom")
         return stub_result(candidate_name)
@@ -164,11 +181,15 @@ def test_error_in_one_candidate_does_not_lose_sibling(iso, monkeypatch):
     assert results[1]["task_id"] == "corpus_niah_t0"  # serial error-entry shape
 
 
-def test_candidate_worker_enforces_wall_clock_timeout(monkeypatch):
+def test_candidate_worker_enforces_wall_clock_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Worker wrapper installs its own SIGALRM (timeout+60); called in-process
     with timeout=-59 so the alarm fires after 1s over a sleeping stub."""
 
-    def stub(task, candidate_name, *, timeout):
+    def stub(
+        task: dict[str, Any], candidate_name: str, *, timeout: int
+    ) -> dict[str, Any]:
         time.sleep(5)
         return stub_result(candidate_name)
 
@@ -186,7 +207,7 @@ def test_candidate_worker_enforces_wall_clock_timeout(monkeypatch):
     assert signal.alarm(0) == 0  # wrapper cleared its alarm
 
 
-def test_terminate_pool_children_kills_live_workers():
+def test_terminate_pool_children_kills_live_workers() -> None:
     proc = FORK.Process(target=time.sleep, args=(30,))
     proc.start()
     try:

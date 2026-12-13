@@ -1,5 +1,7 @@
 """Tests for the before/after comparison report (src/model_lab/eval/eval_compare.py)."""
 
+from typing import Any
+
 from model_lab.eval.eval_compare import (
     _delta_html,
     _latencies,
@@ -9,15 +11,15 @@ from model_lab.eval.eval_compare import (
 )
 
 
-def test_pctile_basic():
-    xs = [10, 20, 30, 40, 50]
+def test_pctile_basic() -> None:
+    xs: list[float] = [10, 20, 30, 40, 50]
     assert _pctile(xs, 0.5) == 30
     assert _pctile(xs, 0.0) == 10
     assert _pctile(xs, 1.0) == 50
     assert _pctile([], 0.5) is None
 
 
-def test_delta_direction_colours():
+def test_delta_direction_colours() -> None:
     # 'up' metric improved -> green (up)
     assert 'class="delta up"' in _delta_html(40.0, 70.0, "up")
     # 'up' metric regressed -> red (down)
@@ -28,7 +30,7 @@ def test_delta_direction_colours():
     assert 'class="delta flat"' in _delta_html(50.0, 50.0, "up")
 
 
-def test_latencies_sorted_and_filtered():
+def test_latencies_sorted_and_filtered() -> None:
     data = {
         "rows": [
             {"raw": {"elapsed_s": 90}},
@@ -40,7 +42,7 @@ def test_latencies_sorted_and_filtered():
     assert _latencies(data) == [30, 60, 90]
 
 
-def test_librarian_section_shows_before_after_and_delta():
+def test_librarian_section_shows_before_after_and_delta() -> None:
     before = {
         "n": 50,
         "completion_pct": 82.0,
@@ -65,9 +67,9 @@ def test_librarian_section_shows_before_after_and_delta():
     assert "median" in h
 
 
-def test_librarian_section_surfaces_degenerate_metric():
+def test_librarian_section_surfaces_degenerate_metric() -> None:
     # degeneration is a tracked bucket; the before/after must show it
-    before = {
+    before: dict[str, Any] = {
         "n": 50,
         "completion_pct": 78.0,
         "refusal_correct_pct": 86.7,
@@ -86,12 +88,12 @@ def test_librarian_section_surfaces_degenerate_metric():
     assert "6.0" in h
 
 
-def test_benchmark_section_counts_timeout_delta():
-    before = [
+def test_benchmark_section_counts_timeout_delta() -> None:
+    before: list[dict[str, Any]] = [
         {"type": "kb_multihop", "correct": False, "error": "timeout"},
         {"type": "kb_multihop", "correct": True},
     ]
-    after = [
+    after: list[dict[str, Any]] = [
         {"type": "kb_multihop", "correct": True},
         {"type": "kb_multihop", "correct": True},
     ]
