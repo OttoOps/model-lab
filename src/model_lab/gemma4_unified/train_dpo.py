@@ -68,7 +68,11 @@ def _encode_pair(tokenizer, prompt_msgs, completion_msgs, max_length):
         for citation pairs sourced from the already-rendered SFT data, avoiding a fragile
         think-marker round-trip. f_text is plain concatenation, exactly as SFT trains."""
     if isinstance(prompt_msgs, str):
-        comp_text = completion_msgs if isinstance(completion_msgs, str) else completion_msgs[0]["content"]
+        comp_text = (
+            completion_msgs
+            if isinstance(completion_msgs, str)
+            else completion_msgs[0]["content"]
+        )
         p_text = prompt_msgs
         f_text = prompt_msgs + comp_text
     else:
@@ -94,7 +98,9 @@ def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device, span=None):
     """Sum of log p(token_t | <t) over the completion tokens (or, if span given, only over
     predicted-token indices in [span[0], span[1])), via Liger fused-linear CE (no logits)."""
     input_ids = torch.tensor([ids], device=device)
-    hidden = model.get_decoder()(input_ids=input_ids, use_cache=False).last_hidden_state[0]
+    hidden = model.get_decoder()(
+        input_ids=input_ids, use_cache=False
+    ).last_hidden_state[0]
     shift_hidden = hidden[:-1]
     labels = input_ids[0, 1:].clone()
     labels[: prompt_len - 1] = -100
@@ -121,15 +127,19 @@ def _selfcheck_flce(model, lm_head_w, flce, device):
             hidden = model.get_decoder()(
                 input_ids=torch.tensor([ids], device=device), use_cache=False
             ).last_hidden_state[0]
-            logits = (hidden[:-1].float() @ lm_head_w.float().T)
+            logits = hidden[:-1].float() @ lm_head_w.float().T
             logits = SOFTCAP * torch.tanh(logits / SOFTCAP)
             logp = torch.log_softmax(logits, dim=-1)
             tgt = torch.tensor(ids[1:], device=device)
             ref = logp[plen - 1 :].gather(1, tgt[plen - 1 :].unsqueeze(1)).sum().item()
     ok = abs(fused - ref) < 1e-2 * (abs(ref) + 1)
-    print(f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  {'OK' if ok else 'MISMATCH'}")
+    print(
+        f"selfcheck FLCE logp={fused:.4f} vs explicit={ref:.4f}  {'OK' if ok else 'MISMATCH'}"
+    )
     if not ok:
-        raise SystemExit("FLCE logp does not match explicit softcapped logp - fix before training")
+        raise SystemExit(
+            "FLCE logp does not match explicit softcapped logp - fix before training"
+        )
 
 
 def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps):
@@ -140,8 +150,13 @@ def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps)
     model.save_pretrained(tmp)
     tokenizer.save_pretrained(tmp)
     torch.save(
-        {"step": step, "micro": micro, "ref_logps": ref_logps,
-         "opt": opt.state_dict(), "sched": sched.state_dict()},
+        {
+            "step": step,
+            "micro": micro,
+            "ref_logps": ref_logps,
+            "opt": opt.state_dict(),
+            "sched": sched.state_dict(),
+        },
         os.path.join(tmp, "trainer_state.pt"),
     )
     shutil.rmtree(path, ignore_errors=True)
@@ -152,7 +167,11 @@ def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps)
 def _rotate_checkpoints(output, keep_last):
     if keep_last <= 0:
         return
-    ckpts = [c for c in glob.glob(os.path.join(output, "checkpoint-*")) if c.rsplit("-", 1)[-1].isdigit()]
+    ckpts = [
+        c
+        for c in glob.glob(os.path.join(output, "checkpoint-*"))
+        if c.rsplit("-", 1)[-1].isdigit()
+    ]
     for old in sorted(ckpts, key=lambda p: int(p.rsplit("-", 1)[-1]))[:-keep_last]:
         shutil.rmtree(old, ignore_errors=True)
         print(f"  [checkpoint] pruned {old}", flush=True)
@@ -183,8 +202,13 @@ class MetricsWatchdog:
       - loss_inflection: smoothed loss stops decreasing (derivative crosses zero)
     """
 
-    def __init__(self, window: int = 10, cooldown: int = 8, shift_threshold: float = 0.25,
-                 log_fn=print):
+    def __init__(
+        self,
+        window: int = 10,
+        cooldown: int = 8,
+        shift_threshold: float = 0.25,
+        log_fn=print,
+    ):
         self.window = window
         self.cooldown = cooldown
         self.shift_threshold = shift_threshold
@@ -215,7 +239,10 @@ class MetricsWatchdog:
         self._accs.append(acc)
         self._steps_since_snapshot += 1
 
-        if len(self._losses) < self.window or self._steps_since_snapshot < self.cooldown:
+        if (
+            len(self._losses) < self.window
+            or self._steps_since_snapshot < self.cooldown
+        ):
             self._update_baselines()
             return None
 
@@ -270,15 +297,22 @@ def _resolve_resume(resume, output):
     if not resume:
         return None
     if resume == "auto":
-        ckpts = [c for c in glob.glob(os.path.join(output, "checkpoint-*")) if c.rsplit("-", 1)[-1].isdigit()]
+        ckpts = [
+            c
+            for c in glob.glob(os.path.join(output, "checkpoint-*"))
+            if c.rsplit("-", 1)[-1].isdigit()
+        ]
         return max(ckpts, key=lambda p: int(p.rsplit("-", 1)[-1])) if ckpts else None
     return resume
 
 
 def _load_adapter_into(model, ckpt_dir):
     sfile = os.path.join(ckpt_dir, "adapter_model.safetensors")
-    sd = _load_safetensors(sfile) if os.path.exists(sfile) else torch.load(
-        os.path.join(ckpt_dir, "adapter_model.bin"), map_location="cpu")
+    sd = (
+        _load_safetensors(sfile)
+        if os.path.exists(sfile)
+        else torch.load(os.path.join(ckpt_dir, "adapter_model.bin"), map_location="cpu")
+    )
     set_peft_model_state_dict(model, sd)
 
 
@@ -296,35 +330,73 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--max-length", type=int, default=8192)
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=64)
-    ap.add_argument("--empty-cache-pairs", type=int, default=0,
-                    help="call empty_cache() every N pairs to limit allocator fragmentation. 0=off.")
-    ap.add_argument("--save-every", type=int, default=4,
-                    help="checkpoint every N optimizer steps. 0 disables intra-run saves.")
-    ap.add_argument("--keep-last", type=int, default=5,
-                    help="keep only the K most recent checkpoints. 0 = keep all.")
-    ap.add_argument("--resume", default="",
-                    help="checkpoint dir, or 'auto' for latest under --output.")
-    ap.add_argument("--snapshot-at", type=str, default="",
-                    help="comma-separated step numbers to snapshot (e.g. '20,40,80')")
-    ap.add_argument("--snapshot-epochs", action="store_true",
-                    help="auto-snapshot at each epoch boundary")
-    ap.add_argument("--snapshot-dir", default="",
-                    help="snapshot directory (default: <output>/snapshots)")
+    ap.add_argument(
+        "--empty-cache-pairs",
+        type=int,
+        default=0,
+        help="call empty_cache() every N pairs to limit allocator fragmentation. 0=off.",
+    )
+    ap.add_argument(
+        "--save-every",
+        type=int,
+        default=4,
+        help="checkpoint every N optimizer steps. 0 disables intra-run saves.",
+    )
+    ap.add_argument(
+        "--keep-last",
+        type=int,
+        default=5,
+        help="keep only the K most recent checkpoints. 0 = keep all.",
+    )
+    ap.add_argument(
+        "--resume",
+        default="",
+        help="checkpoint dir, or 'auto' for latest under --output.",
+    )
+    ap.add_argument(
+        "--snapshot-at",
+        type=str,
+        default="",
+        help="comma-separated step numbers to snapshot (e.g. '20,40,80')",
+    )
+    ap.add_argument(
+        "--snapshot-epochs",
+        action="store_true",
+        help="auto-snapshot at each epoch boundary",
+    )
+    ap.add_argument(
+        "--snapshot-dir",
+        default="",
+        help="snapshot directory (default: <output>/snapshots)",
+    )
     ap.add_argument("--device-gb", type=float, default=31.84)
     ap.add_argument("--spill-limit-gb", type=float, default=8.0)
-    ap.add_argument("--span-mask", action="store_true",
-                    help="mask the DPO loss to the token-diff span between chosen and rejected "
-                         "(Mask-DPO). Requires minimal pairs. Default off = whole-completion DPO.")
-    ap.add_argument("--dpop-lambda", type=float, default=0.0,
-                    help="DPOP anchor strength: penalize log P(chosen) dropping below reference. "
-                         "0 = vanilla DPO. Neutralizes likelihood displacement on minimal pairs.")
-    ap.add_argument("--fdpo-margin", action="store_true",
-                    help="(reserved, ablation fallback) response-level F-DPO factuality margin; "
-                         "not wired into the loss in the first 0.4 cut.")
-    ap.add_argument("--route-by-source", action="store_true",
-                    help="per-pair loss routing by pair['source'] (v0.5 dual-population): "
-                         "'swap' -> span-masked, anything else -> full-response. Legacy "
-                         "runs leave this off (span-mask then governs all pairs uniformly).")
+    ap.add_argument(
+        "--span-mask",
+        action="store_true",
+        help="mask the DPO loss to the token-diff span between chosen and rejected "
+        "(Mask-DPO). Requires minimal pairs. Default off = whole-completion DPO.",
+    )
+    ap.add_argument(
+        "--dpop-lambda",
+        type=float,
+        default=0.0,
+        help="DPOP anchor strength: penalize log P(chosen) dropping below reference. "
+        "0 = vanilla DPO. Neutralizes likelihood displacement on minimal pairs.",
+    )
+    ap.add_argument(
+        "--fdpo-margin",
+        action="store_true",
+        help="(reserved, ablation fallback) response-level F-DPO factuality margin; "
+        "not wired into the loss in the first 0.4 cut.",
+    )
+    ap.add_argument(
+        "--route-by-source",
+        action="store_true",
+        help="per-pair loss routing by pair['source'] (v0.5 dual-population): "
+        "'swap' -> span-masked, anything else -> full-response. Legacy "
+        "runs leave this off (span-mask then governs all pairs uniformly).",
+    )
     return ap
 
 
@@ -339,11 +411,16 @@ def build_model(args):
         bnb_4bit_compute_dtype=torch.bfloat16,
     )
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, quantization_config=bnb_config, device_map={"": 0}, dtype=torch.bfloat16
+        args.model,
+        quantization_config=bnb_config,
+        device_map={"": 0},
+        dtype=torch.bfloat16,
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
 
     lora_config = LoraConfig(
         r=args.rank,
@@ -351,8 +428,15 @@ def build_model(args):
         lora_dropout=0.0,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                        "gate_proj", "up_proj", "down_proj"],
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+        ],
     )
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
@@ -367,13 +451,17 @@ def main() -> None:
     device = torch.device("cuda:0")
 
     _training_log = open(TRAINING_LOG, "a")
+
     def _log(msg):
         print(msg, flush=True)
         _training_log.write(msg + "\n")
         _training_log.flush()
 
-    watchdog = VRAMWatchdog(device_gb=args.device_gb, spill_limit_gb=args.spill_limit_gb,
-                            log_fn=lambda msg: _log(f"[watchdog] {msg}"))
+    watchdog = VRAMWatchdog(
+        device_gb=args.device_gb,
+        spill_limit_gb=args.spill_limit_gb,
+        log_fn=lambda msg: _log(f"[watchdog] {msg}"),
+    )
     metrics_wd = MetricsWatchdog(log_fn=_log)
     snap_dir = args.snapshot_dir or os.path.join(args.output, "snapshots")
     snap_steps = set()
@@ -383,7 +471,9 @@ def main() -> None:
 
     model, tokenizer = build_model(args)
     lm_head_w = model.get_output_embeddings().weight
-    flce = LigerFusedLinearCrossEntropyLoss(reduction="sum", ignore_index=-100, softcap=SOFTCAP)
+    flce = LigerFusedLinearCrossEntropyLoss(
+        reduction="sum", ignore_index=-100, softcap=SOFTCAP
+    )
     _selfcheck_flce(model, lm_head_w, flce, device)
 
     raw = json.load(open(args.data))
@@ -398,14 +488,21 @@ def main() -> None:
         r_ids, r_plen = re
         c_span = r_span = None
         if args.span_mask or args.route_by_source:
-            act, c_span, r_span = pair_spans(c_ids, r_ids, x.get("source", "swap"),
-                                             args.span_mask, args.route_by_source)
-            if act == "drop":               # empty diff -> not a usable minimal pair
+            act, c_span, r_span = pair_spans(
+                c_ids,
+                r_ids,
+                x.get("source", "swap"),
+                args.span_mask,
+                args.route_by_source,
+            )
+            if act == "drop":  # empty diff -> not a usable minimal pair
                 dropped_span += 1
                 continue
         data.append({"chosen": ce, "rejected": re, "c_span": c_span, "r_span": r_span})
-    print(f"dataset: {len(data)} pairs kept, {dropped} dropped (>{args.max_length} tok), "
-          f"{dropped_span} dropped (empty diff span)")
+    print(
+        f"dataset: {len(data)} pairs kept, {dropped} dropped (>{args.max_length} tok), "
+        f"{dropped_span} dropped (empty diff span)"
+    )
     if args.max_pairs > 0:
         data = data[: args.max_pairs]
         print(f"smoke: capped to {len(data)} pairs")
@@ -413,24 +510,38 @@ def main() -> None:
     resume_dir = _resolve_resume(args.resume, args.output)
     resume_step, resume_micro, ckpt_state = 0, 0, None
     if resume_dir:
-        ckpt_state = torch.load(os.path.join(resume_dir, "trainer_state.pt"), map_location=device)
+        ckpt_state = torch.load(
+            os.path.join(resume_dir, "trainer_state.pt"), map_location=device
+        )
         ref_logps = ckpt_state["ref_logps"]
         if len(ref_logps) != len(data):
             raise SystemExit(
                 f"resume mismatch: {resume_dir} has {len(ref_logps)} ref-logps but the current dataset "
-                f"has {len(data)} pairs - use the SAME --data/--max-length/--max-pairs as the original run")
+                f"has {len(data)} pairs - use the SAME --data/--max-length/--max-pairs as the original run"
+            )
         resume_step, resume_micro = ckpt_state["step"], ckpt_state["micro"]
         _load_adapter_into(model, resume_dir)
-        print(f"resuming from {resume_dir}: step {resume_step}, {resume_micro} pairs done; "
-              f"{len(ref_logps)} ref-logps reused (precompute SKIPPED)")
+        print(
+            f"resuming from {resume_dir}: step {resume_step}, {resume_micro} pairs done; "
+            f"{len(ref_logps)} ref-logps reused (precompute SKIPPED)"
+        )
     else:
         model.eval()
         ref_logps = []
         with torch.no_grad():
             for i, ex in enumerate(data):
                 with model.disable_adapter():
-                    rc = _seq_logp(model, lm_head_w, flce, *ex["chosen"], device, span=ex["c_span"]).item()
-                    rr = _seq_logp(model, lm_head_w, flce, *ex["rejected"], device, span=ex["r_span"]).item()
+                    rc = _seq_logp(
+                        model, lm_head_w, flce, *ex["chosen"], device, span=ex["c_span"]
+                    ).item()
+                    rr = _seq_logp(
+                        model,
+                        lm_head_w,
+                        flce,
+                        *ex["rejected"],
+                        device,
+                        span=ex["r_span"],
+                    ).item()
                 ref_logps.append((rc, rr))
                 if args.empty_cache_pairs and (i + 1) % args.empty_cache_pairs == 0:
                     torch.cuda.empty_cache()
@@ -441,7 +552,9 @@ def main() -> None:
     params = [p for p in model.parameters() if p.requires_grad]
     opt = bnb.optim.AdamW8bit(params, lr=args.lr, weight_decay=0.0)
     steps_per_epoch = max(1, len(data) // args.grad_accum)
-    total_steps = args.max_steps if args.max_steps > 0 else int(steps_per_epoch * args.epochs)
+    total_steps = (
+        args.max_steps if args.max_steps > 0 else int(steps_per_epoch * args.epochs)
+    )
     sched = get_linear_schedule_with_warmup(opt, int(0.1 * total_steps), total_steps)
     if ckpt_state is not None:
         opt.load_state_dict(ckpt_state["opt"])
@@ -457,7 +570,9 @@ def main() -> None:
     def _maybe_snapshot(step, reason):
         ckpt_path = os.path.join(args.output, f"checkpoint-{step}")
         if not os.path.isdir(ckpt_path):
-            _save_checkpoint(ckpt_path, model, tokenizer, opt, sched, step, micro, ref_logps)
+            _save_checkpoint(
+                ckpt_path, model, tokenizer, opt, sched, step, micro, ref_logps
+            )
         _snapshot_checkpoint(ckpt_path, snap_dir, step, reason)
 
     for epoch in range(int(args.epochs) + 1 if args.max_steps <= 0 else 10**9):
@@ -473,25 +588,43 @@ def main() -> None:
             seen += 1
             rc, rr = ref_logps[i]
             with torch.no_grad():
-                pcv = _seq_logp(model, lm_head_w, flce, *ex["chosen"], device, span=ex["c_span"]).item()
-                prv = _seq_logp(model, lm_head_w, flce, *ex["rejected"], device, span=ex["r_span"]).item()
+                pcv = _seq_logp(
+                    model, lm_head_w, flce, *ex["chosen"], device, span=ex["c_span"]
+                ).item()
+                prv = _seq_logp(
+                    model, lm_head_w, flce, *ex["rejected"], device, span=ex["r_span"]
+                ).item()
             margin = args.beta * ((pcv - rc) - (prv - rr))
             g_c, g_r = dpop_coeffs(pcv, rc, prv, rr, args.beta, args.dpop_lambda)
-            pc = _seq_logp(model, lm_head_w, flce, *ex["chosen"], device, span=ex["c_span"])
+            pc = _seq_logp(
+                model, lm_head_w, flce, *ex["chosen"], device, span=ex["c_span"]
+            )
             (pc * (g_c / args.grad_accum)).backward()
-            pr = _seq_logp(model, lm_head_w, flce, *ex["rejected"], device, span=ex["r_span"])
+            pr = _seq_logp(
+                model, lm_head_w, flce, *ex["rejected"], device, span=ex["r_span"]
+            )
             (pr * (g_r / args.grad_accum)).backward()
             loss = (-F.logsigmoid(torch.tensor(margin))).item()
             micro += 1
             if args.empty_cache_pairs and micro % args.empty_cache_pairs == 0:
                 torch.cuda.empty_cache()
             if watchdog.check(step=micro) == "stop":
-                _save_checkpoint(os.path.join(args.output, f"checkpoint-{step}"),
-                                 model, tokenizer, opt, sched, step, micro, ref_logps)
+                _save_checkpoint(
+                    os.path.join(args.output, f"checkpoint-{step}"),
+                    model,
+                    tokenizer,
+                    opt,
+                    sched,
+                    step,
+                    micro,
+                    ref_logps,
+                )
                 _rotate_checkpoints(args.output, args.keep_last)
                 _maybe_snapshot(step, "vram-stop")
-                _log(f"[watchdog] emergency stop at micro {micro}, step {step}. "
-                     f"{watchdog.summary()}")
+                _log(
+                    f"[watchdog] emergency stop at micro {micro}, step {step}. "
+                    f"{watchdog.summary()}"
+                )
                 done = True
                 break
             if micro % args.grad_accum == 0:
@@ -502,13 +635,23 @@ def main() -> None:
                 acc = 1.0 if margin > 0 else 0.0
                 vram_res = torch.cuda.memory_reserved() / 1e9
                 vram_alloc = torch.cuda.memory_allocated() / 1e9
-                _log(f"dpo step {step}/{total_steps} loss {loss:.4f} "
-                     f"margin {margin:.3f} chosen>rejected {acc:.0f} "
-                     f"lr {sched.get_last_lr()[0]:.2e} "
-                     f"vram_reserved {vram_res:.2f} vram_allocated {vram_alloc:.2f}")
+                _log(
+                    f"dpo step {step}/{total_steps} loss {loss:.4f} "
+                    f"margin {margin:.3f} chosen>rejected {acc:.0f} "
+                    f"lr {sched.get_last_lr()[0]:.2e} "
+                    f"vram_reserved {vram_res:.2f} vram_allocated {vram_alloc:.2f}"
+                )
                 if args.save_every and step % args.save_every == 0:
-                    _save_checkpoint(os.path.join(args.output, f"checkpoint-{step}"),
-                                     model, tokenizer, opt, sched, step, micro, ref_logps)
+                    _save_checkpoint(
+                        os.path.join(args.output, f"checkpoint-{step}"),
+                        model,
+                        tokenizer,
+                        opt,
+                        sched,
+                        step,
+                        micro,
+                        ref_logps,
+                    )
                     _rotate_checkpoints(args.output, args.keep_last)
                 snap_reason = None
                 if step in snap_steps:

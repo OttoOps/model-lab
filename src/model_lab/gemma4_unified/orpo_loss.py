@@ -5,6 +5,7 @@ length-normalized log-probs of the chosen and rejected completions. Keeping it
 pure (scalars in, scalar out) lets it be unit-tested without loading a model,
 and lets train_orpo.py reuse the DPO separate-backward trick via orpo_coeffs.
 """
+
 import torch
 import torch.nn.functional as F
 
