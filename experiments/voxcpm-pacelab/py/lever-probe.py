@@ -56,7 +56,8 @@ import time
 GATE_TEXTS = {
     "mtA": (
         "Let's begin by looking closely at the route in front. "
-        "As we follow this route from start, we are going to reach five key checkpoints."
+        "As we follow this route from start, we are going to reach five key "
+        "checkpoints."
     ),
     "mtB": (
         "That is the big picture. "
@@ -142,7 +143,7 @@ def _normalize_text(text: str):
 
 def forced_align(wav_path: str, text: str, device_str: str = "cuda"):
     """Run MMS forced alignment. Returns list of {word, start, end} dicts."""
-    import torch
+    import torch  # noqa: I001  # import order kept until #18
     import torchaudio
     import soundfile as sf
     from torchaudio.pipelines import MMS_FA as bundle

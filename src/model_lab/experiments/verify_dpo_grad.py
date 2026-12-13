@@ -1,22 +1,27 @@
-"""Prove the separate-backward DPO gradient is identical to the current combined-backward.
+"""Prove the separate-backward DPO gradient is identical to the current
+combined-backward.
 
-The current train_dpo holds BOTH the chosen and rejected forward graphs live, then does one
-backward on loss = -logsigmoid(beta*((pc-rc)-(pr-rr))). That 2x peak OOMs on long pairs.
+The current train_dpo holds BOTH the chosen and rejected forward graphs live, then
+does one backward on loss = -logsigmoid(beta*((pc-rc)-(pr-rr))). That 2x peak OOMs on
+long pairs.
 
-Separate-backward decomposition (exact): dL/dpc = beta*(sigmoid(z)-1) =: g (scalar), dL/dpr = -g.
-So dL/dtheta = g*dpc/dtheta - g*dpr/dtheta, which is reproduced by computing g from cheap no_grad
-logp values, then (pc*g).backward() + (pr*(-g)).backward() - one graph live at a time.
+Separate-backward decomposition (exact): dL/dpc = beta*(sigmoid(z)-1) =: g (scalar),
+dL/dpr = -g. So dL/dtheta = g*dpc/dtheta - g*dpr/dtheta, which is reproduced by
+computing g from cheap no_grad logp values, then (pc*g).backward() +
+(pr*(-g)).backward() - one graph live at a time.
 
-PROOF METHOD (noise-floor): bf16 + gradient-checkpoint recompute is non-deterministic, so even the
-SAME method run twice differs slightly. We run combined-backward TWICE (A1,A2) to measure that floor,
-and separate-backward once (B). If |A1-B| is within |A1-A2|, the decomposition adds no systematic
-error => identical up to fp noise. If the decomposition were wrong, B would diverge far beyond it.
+PROOF METHOD (noise-floor): bf16 + gradient-checkpoint recompute is non-deterministic,
+so even the SAME method run twice differs slightly. We run combined-backward TWICE
+(A1,A2) to measure that floor, and separate-backward once (B). If |A1-B| is within
+|A1-A2|, the decomposition adds no systematic error => identical up to fp noise. If
+the decomposition were wrong, B would diverge far beyond it.
 
-    LD_LIBRARY_PATH=/usr/local/cuda-13/lib64 .venv/bin/python -m model_lab.experiments.verify_dpo_grad \
+    LD_LIBRARY_PATH=/usr/local/cuda-13/lib64 .venv/bin/python \
+        -m model_lab.experiments.verify_dpo_grad \
         --model .models/gemma-4-19B-REAP-sft-kb-fused
 """
 
-import argparse
+import argparse  # noqa: I001  # import order kept until #18
 import json
 
 import torch
@@ -31,7 +36,7 @@ from model_lab.gemma4_moe_fused.train_dpo import _collapse, _encode, _seq_logp, 
 
 
 def _grad_vec(model):
-    """Flatten all trainable grads into one float32 CPU vector, in stable named order."""
+    """Flatten all trainable grads into one float32 CPU vector, in stable name order."""
     parts = []
     for _, p in sorted(model.named_parameters(), key=lambda kv: kv[0]):
         if p.requires_grad and p.grad is not None:
@@ -102,7 +107,7 @@ def main() -> int:
     )
 
     # pick the SHORTEST valid pair (fast, low fp noise, fits easily)
-    raw = json.load(open(args.data))
+    raw = json.load(open(args.data))  # noqa: SIM115  # bare open() kept until #17
     best = None
     for x in raw:
         p, c, r = _collapse(x)
@@ -116,7 +121,8 @@ def main() -> int:
     assert best, "no valid pair"
     _, ce, re = best
     print(
-        f"pair: chosen {len(ce[0])} tok (plen {ce[1]}), rejected {len(re[0])} tok (plen {re[1]})"
+        f"pair: chosen {len(ce[0])} tok (plen {ce[1]}), "
+        f"rejected {len(re[0])} tok (plen {re[1]})"
     )
 
     beta = args.beta
@@ -166,16 +172,22 @@ def main() -> int:
     print(f"params compared: {gA1.numel():,}   grad-norm |A1|={gA1.norm():.4e}")
     print(f"loss: combined {lA1:.6f}/{lA2:.6f}  separate {lB:.6f}")
     print(
-        f"NOISE FLOOR  |A1-A2|/|A1| = {noise:.3e}   max|A1-A2| = {(gA1 - gA2).abs().max():.3e}"
+        f"NOISE FLOOR  |A1-A2|/|A1| = {noise:.3e}   "
+        f"max|A1-A2| = {(gA1 - gA2).abs().max():.3e}"
     )
     print(
-        f"TEST         |A1-B |/|A1| = {test:.3e}   max|A1-B | = {(gA1 - gB).abs().max():.3e}"
+        f"TEST         |A1-B |/|A1| = {test:.3e}   "
+        f"max|A1-B | = {(gA1 - gB).abs().max():.3e}"
     )
     print(f"cosine(A1,B) = {cos(gA1, gB):.8f}   cosine(A1,A2) = {cos(gA1, gA2):.8f}")
     ok = test <= max(3 * noise, noise + 1e-6) and cos(gA1, gB) > 0.999
     print("-" * 68)
     print(
-        f"VERDICT: {'IDENTICAL (within noise floor) - separate-backward proven' if ok else 'DIVERGENT - do NOT use separate-backward'}"
+        f"VERDICT: {
+            'IDENTICAL (within noise floor) - separate-backward proven'
+            if ok
+            else 'DIVERGENT - do NOT use separate-backward'
+        }"
     )
     print("=" * 68)
     return 0 if ok else 1

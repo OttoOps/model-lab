@@ -22,7 +22,7 @@ power collapses (450W->150W) as the GPU stalls on PCIe page migration, and the b
 taxes subsequent short steps until empty_cache() (or a restart) frees it.
 
     LD_LIBRARY_PATH=/usr/local/cuda-13/lib64 .venv/bin/python -m model_lab.experiments.spill_experiment
-"""
+"""  # noqa: E501  # printed as the CLI --help text until #18
 
 import argparse
 import shutil
@@ -49,7 +49,9 @@ GiB = 1024**3
 
 
 class MemSampler(threading.Thread):
-    """High-rate in-process sampler of torch allocator counters (cheap host-side reads, no GPU sync)."""
+    """High-rate in-process sampler of torch allocator counters.
+
+    Cheap host-side reads, no GPU sync."""
 
     def __init__(self, hz):
         super().__init__(daemon=True)
@@ -78,8 +80,9 @@ class StepTrace(TrainerCallback):
         self._t0 = None
         self._retries0 = 0
         self._ooms0 = 0
-        # persist incrementally so a hard OOM mid-run never loses the trace (learned the hard way)
-        self._fh = open(csv_path, "w") if csv_path else None
+        # persist incrementally so a hard OOM mid-run never loses the trace (learned the
+        # hard way)
+        self._fh = open(csv_path, "w") if csv_path else None  # noqa: SIM115  # bare open() kept until #17
         if self._fh:
             self._fh.write(
                 "step,phase_len,time_s,peak_alloc_GiB,reserved_GiB,retries,ooms,wall0,wall1\n"
@@ -162,15 +165,16 @@ def main() -> int:
     scored = sorted(
         ((tokenized_length(tokenizer, ex), ex) for ex in ds), key=lambda x: x[0]
     )
-    shorts = [ex for (l, ex) in scored if l <= args.short_max_tok][: args.n_short]
-    longs = [ex for (l, ex) in scored][-args.n_long :]
+    shorts = [ex for (n, ex) in scored if n <= args.short_max_tok][: args.n_short]
+    longs = [ex for (_n, ex) in scored][-args.n_long :]
     if len(shorts) < args.n_short:
         print(f"only {len(shorts)} short examples <= {args.short_max_tok} tok")
         return 1
     short_lens = [tokenized_length(tokenizer, e) for e in shorts]
     long_lens = [tokenized_length(tokenizer, e) for e in longs]
     print(
-        f"short set ({args.n_short}) lens={short_lens}\nlong set ({args.n_long}) lens={long_lens}"
+        f"short set ({args.n_short}) lens={short_lens}\n"
+        f"long set ({args.n_long}) lens={long_lens}"
     )
 
     def rows(seq):
@@ -237,7 +241,7 @@ def main() -> int:
                 "-lms",
                 str(args.ext_ms),
             ],
-            stdout=open(ext_csv, "w"),
+            stdout=open(ext_csv, "w"),  # noqa: SIM115  # bare open() kept until #17
             stderr=subprocess.DEVNULL,
         )
         t_start = time.time()
@@ -267,7 +271,8 @@ def main() -> int:
     # per-step table
     print("\n" + "=" * 92)
     print(
-        f"{'step':>4} {'phase':<22} {'len':>5} {'time_s':>8} {'peak_alloc':>11} {'reserved':>9} {'retries':>8} {'ooms':>5}"
+        f"{'step':>4} {'phase':<22} {'len':>5} {'time_s':>8} {'peak_alloc':>11} "
+        f"{'reserved':>9} {'retries':>8} {'ooms':>5}"
     )
     print("-" * 92)
 
@@ -279,22 +284,26 @@ def main() -> int:
 
     for r in rec:
         print(
-            f"{r['step']:>4} {phase_of(r['step']):<22} {r['length']:>5} {r['dt']:>8.2f} "
-            f"{r['peak_alloc']:>10.2f}G {r['reserved']:>8.2f}G {r['retries']:>8} {r['ooms']:>5}"
+            f"{r['step']:>4} {phase_of(r['step']):<22} {r['length']:>5} "
+            f"{r['dt']:>8.2f} {r['peak_alloc']:>10.2f}G {r['reserved']:>8.2f}G "
+            f"{r['retries']:>8} {r['ooms']:>5}"
         )
     print("=" * 92)
     print(
-        f"device total VRAM: {dev_total:.2f} GiB   (reserved ABOVE this == sysmem spill)"
+        f"device total VRAM: {dev_total:.2f} GiB   "
+        "(reserved ABOVE this == sysmem spill)"
     )
     if trace.empty_cache_secs is not None:
         print(f"empty_cache() took {trace.empty_cache_secs:.2f}s")
 
-    # find spill onset: first step whose reserved exceeds device total, and whether retries fired
+    # find spill onset: first step whose reserved exceeds device total, and whether
+    # retries fired
     spill = next((r for r in rec if r["reserved"] > dev_total), None)
     if spill:
         print(
-            f"\nSPILL ONSET: step {spill['step']} (len {spill['length']} tok) - reserved jumped to "
-            f"{spill['reserved']:.2f}G (> {dev_total:.2f}G device), peak_alloc {spill['peak_alloc']:.2f}G, "
+            f"\nSPILL ONSET: step {spill['step']} (len {spill['length']} tok) - "
+            f"reserved jumped to {spill['reserved']:.2f}G (> {dev_total:.2f}G device), "
+            f"peak_alloc {spill['peak_alloc']:.2f}G, "
             f"alloc_retries={spill['retries']}, time {spill['dt']:.1f}s"
         )
     # phase medians
@@ -324,7 +333,7 @@ def main() -> int:
 
         # external smi
         et, ep, emem = [], [], []
-        for line in open(ext_csv):
+        for line in open(ext_csv):  # noqa: SIM115  # bare open() kept until #17
             p = [x.strip() for x in line.split(",")]
             if len(p) < 6:
                 continue
@@ -393,7 +402,8 @@ def main() -> int:
         l2, lab2 = ax2.get_legend_handles_labels()
         ax1.legend(l1 + l2, lab1 + lab2, loc="upper left", fontsize=8)
         ax1.set_title(
-            "Spill mechanism: torch reserved crosses the ceiling -> power collapses (time-aligned)"
+            "Spill mechanism: torch reserved crosses the ceiling -> "
+            "power collapses (time-aligned)"
         )
         fig.tight_layout()
         png = args.out_prefix + ".png"

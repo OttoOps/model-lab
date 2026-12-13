@@ -194,7 +194,7 @@ def main():
                 "prompts": [p["file"] for p in prompts],
                 "curve": results,
             },
-            open(args.out, "w"),
+            open(args.out, "w"),  # noqa: SIM115  # bare open() kept until #17
             indent=2,
         )
 

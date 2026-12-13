@@ -37,7 +37,7 @@ def analyze(path):
     if x.ndim > 1:
         x = x.mean(axis=1)
     edges = np.linspace(0, len(x), NBINS + 1, dtype=int)
-    vals = [bin_frac(x[a:b], sr) for a, b in zip(edges[:-1], edges[1:])]
+    vals = [bin_frac(x[a:b], sr) for a, b in zip(edges[:-1], edges[1:], strict=False)]
     return [v for v in vals if v is not None]
 
 

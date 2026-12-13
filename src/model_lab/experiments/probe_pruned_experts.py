@@ -9,11 +9,13 @@ vs the original calibration data - specifically, whether any of the 32 pruned ex
 were disproportionately important for the tool-call pathway.
 
 Usage:
-    cd /srv/src/reap && python /srv/src/model-lab/src/model_lab/experiments/probe_pruned_experts.py
+    cd /srv/src/reap && \
+        python /srv/src/model-lab/src/model_lab/experiments/probe_pruned_experts.py
 
-Requires: the reap package installed (editable from /srv/src/reap), the unpruned 26B model
-at /srv/src/reap/artifacts/models/gemma-4-26B-A4B-text, and the original REAP observations
-at /srv/src/reap/artifacts/gemma-4-26B-A4B-text/evol-codealpaca-v1/layerwise/.
+Requires: the reap package installed (editable from /srv/src/reap), the unpruned 26B
+model at /srv/src/reap/artifacts/models/gemma-4-26B-A4B-text, and the original REAP
+observations at
+/srv/src/reap/artifacts/gemma-4-26B-A4B-text/evol-codealpaca-v1/layerwise/.
 """
 
 import json
@@ -47,7 +49,8 @@ TOOL_CALL_PROMPTS = [
             "role": "user",
             "content": "Your context is a str with 12286 total characters.\n\n"
             "Think step-by-step on what to do using the REPL environment to answer: "
-            "\"How many lines beginning with 'TIMELY-FILING-ENTRY' appear? Give the exact count.\"",
+            "\"How many lines beginning with 'TIMELY-FILING-ENTRY' appear? "
+            'Give the exact count."',
         },
     ],
     [
@@ -55,7 +58,8 @@ TOOL_CALL_PROMPTS = [
         {
             "role": "user",
             "content": "Your context is a str with 8421 total characters.\n\n"
-            'Use the REPL to find: "What is the total dollar amount across all billing entries?"',
+            'Use the REPL to find: "What is the total dollar amount across all '
+            'billing entries?"',
         },
     ],
     [
@@ -63,7 +67,8 @@ TOOL_CALL_PROMPTS = [
         {
             "role": "user",
             "content": "Your context is a str with 15302 total characters.\n\n"
-            "Start by examining the context variable to understand its structure, then answer: "
+            "Start by examining the context variable to understand its structure, "
+            "then answer: "
             '"List all unique department names mentioned."',
         },
     ],
@@ -72,8 +77,10 @@ TOOL_CALL_PROMPTS = [
         {
             "role": "user",
             "content": "Your context is a str with 6891 total characters.\n\n"
-            "You have not interacted with the REPL environment yet. Your next action should be "
-            'to look through the context. Answer: "How many records have status APPROVED?"',
+            "You have not interacted with the REPL environment yet. Your next action "
+            "should be "
+            'to look through the context. Answer: "How many records have status '
+            'APPROVED?"',
         },
     ],
     # With explicit-repl hint (the variant that passes)
@@ -163,7 +170,8 @@ def main():
         print(f"  prompt {i}: {b['input_ids'].shape[1]} tokens")
 
     print(
-        f"\nLoading 26B model (low_cpu_mem_usage=True, no quantization - layerwise observer)"
+        "\nLoading 26B model "
+        "(low_cpu_mem_usage=True, no quantization - layerwise observer)"
     )
     model = AutoModelForCausalLM.from_pretrained(
         str(model_path),
@@ -254,18 +262,21 @@ def main():
     if flagged_experts:
         print(f"\n{'PRUNED experts MORE important for tool-call prompts':}")
         print(
-            f"{'Layer':>5} {'Expert':>6} {'Freq(orig)':>10} {'Freq(tc)':>10} {'Freq ratio':>10} "
+            f"{'Layer':>5} {'Expert':>6} {'Freq(orig)':>10} {'Freq(tc)':>10} "
+            f"{'Freq ratio':>10} "
             f"{'REAP(orig)':>10} {'REAP(tc)':>10} {'REAP ratio':>10}"
         )
         print("-" * 82)
         for e in sorted(flagged_experts, key=lambda x: -x["reap_ratio"]):
             print(
-                f"{e['layer']:5d} {e['expert']:6d} {e['orig_freq']:10.5f} {e['tc_freq']:10.5f} "
+                f"{e['layer']:5d} {e['expert']:6d} {e['orig_freq']:10.5f} "
+                f"{e['tc_freq']:10.5f} "
                 f"{e['freq_ratio']:10.2f} {e['orig_reap']:10.4f} {e['tc_reap']:10.4f} "
                 f"{e['reap_ratio']:10.2f}"
             )
         print(
-            f"\nTotal: {len(flagged_experts)} pruned experts flagged across {len(set(e['layer'] for e in flagged_experts))} layers"
+            f"\nTotal: {len(flagged_experts)} pruned experts flagged across "
+            f"{len(set(e['layer'] for e in flagged_experts))} layers"
         )
     else:
         print("\nNo pruned experts show differential importance for tool-call prompts.")
