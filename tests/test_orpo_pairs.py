@@ -3,6 +3,8 @@ that guarantee the pair encodes ONLY the decode token sequence (not strategy).""
 
 import json
 import re
+from pathlib import Path
+from typing import Any
 
 from model_lab.data.mine_stutter_pairs import (
     collapse_stutter,
@@ -15,18 +17,18 @@ from model_lab.data.mine_stutter_pairs import (
 STUTTER_RE = re.compile(r"\(\)\(\)|\.\w+\(\)\(\)")
 
 
-def test_collapse_repairs_lower_stutter():
+def test_collapse_repairs_lower_stutter() -> None:
     assert collapse_stutter("x = text.lower()()") == "x = text.lower()"
     assert collapse_stutter("y = s.strip()()()") == "y = s.strip()"
     assert collapse_stutter("clean = a.lower()") == "clean = a.lower()"  # no-op
 
 
-def test_has_stutter():
+def test_has_stutter() -> None:
     assert has_stutter("text.lower()()")
     assert not has_stutter("text.lower()")
 
 
-def test_mine_file_emits_minimal_pairs(tmp_path):
+def test_mine_file_emits_minimal_pairs(tmp_path: Path) -> None:
     traj = tmp_path / "q_test.jsonl"
     traj.write_text(
         "\n".join(
@@ -70,7 +72,7 @@ def test_mine_file_emits_minimal_pairs(tmp_path):
     assert cho == collapse_stutter(rej)
 
 
-def test_pairs_differ_only_in_stutter_span():
+def test_pairs_differ_only_in_stutter_span() -> None:
     """chosen and rejected must differ ONLY where the stutter was.
 
     That keeps the signal decode-only.
@@ -82,21 +84,21 @@ def test_pairs_differ_only_in_stutter_span():
     assert rej.replace("()()", "()") == cho
 
 
-def test_synthesize_round_trips():
+def test_synthesize_round_trips() -> None:
     out = synthesize_stutter("x = a.lower()")
     assert out is not None and has_stutter(out)
     assert collapse_stutter(out) == "x = a.lower()"
 
 
-def test_synthesize_none_when_no_zeroarg_call():
+def test_synthesize_none_when_no_zeroarg_call() -> None:
     assert synthesize_stutter("x = 1 + 2") is None
 
 
-def test_synthesize_skips_already_stuttered():
+def test_synthesize_skips_already_stuttered() -> None:
     assert synthesize_stutter("x = a.lower()()") is None
 
 
-def test_synthetic_candidates_are_minimal(tmp_path):
+def test_synthetic_candidates_are_minimal(tmp_path: Path) -> None:
     lines = [json.dumps({"type": "metadata"})]
     for i, code in enumerate(["a = s.lower()", "b = t.strip()", "c = u.upper()"]):
         lines.append(
@@ -121,7 +123,7 @@ def test_synthetic_candidates_are_minimal(tmp_path):
         assert p["chosen"][0]["role"] == "assistant"
 
 
-def test_mine_file_skips_empty_message_in_prompt(tmp_path):
+def test_mine_file_skips_empty_message_in_prompt(tmp_path: Path) -> None:
     traj = tmp_path / "q.jsonl"
     traj.write_text(
         "\n".join(
@@ -150,10 +152,10 @@ def test_mine_file_skips_empty_message_in_prompt(tmp_path):
     assert pairs and _has_empty_message(pairs[0])
 
 
-def test_trim_prompt_bounds_total_and_keeps_recent():
+def test_trim_prompt_bounds_total_and_keeps_recent() -> None:
     from model_lab.data.mine_stutter_pairs import _trim_prompt
 
-    prompt = [
+    prompt: list[dict[str, Any]] = [
         {"role": "system", "content": "S" * 100},
         {"role": "user", "content": "OLD" * 1000},  # deep, old context-dump turn
         {"role": "assistant", "content": "old code"},
@@ -169,10 +171,10 @@ def test_trim_prompt_bounds_total_and_keeps_recent():
     assert all("OLD" not in m["content"] for m in out)
 
 
-def test_trim_prompt_tail_starts_with_non_assistant():
+def test_trim_prompt_tail_starts_with_non_assistant() -> None:
     from model_lab.data.mine_stutter_pairs import _trim_prompt
 
-    prompt = [
+    prompt: list[dict[str, Any]] = [
         {"role": "system", "content": "S"},
         {
             "role": "assistant",
@@ -186,10 +188,10 @@ def test_trim_prompt_tail_starts_with_non_assistant():
     assert len(out) == 1 or out[1]["role"] != "assistant"
 
 
-def test_trim_prompt_system_cap_is_separate_and_tighter():
+def test_trim_prompt_system_cap_is_separate_and_tighter() -> None:
     from model_lab.data.mine_stutter_pairs import _trim_prompt
 
-    prompt = [
+    prompt: list[dict[str, Any]] = [
         {"role": "system", "content": "S" * 10000},  # the ~10K system floor
         {"role": "user", "content": "U" * 3000},
         {"role": "assistant", "content": "code"},

@@ -7,7 +7,7 @@ import torch
 from model_lab.opsd.purify import center_clip, jsd, purified_logits
 
 
-def test_center_clip_zero_mean_and_bounded():
+def test_center_clip_zero_mean_and_bounded() -> None:
     x = torch.randn(3, 50) * 30
     y = center_clip(x, c=10.0)
     assert torch.allclose(
@@ -20,14 +20,14 @@ def test_center_clip_zero_mean_and_bounded():
     )
 
 
-def test_purified_reduces_to_base_when_teacher_equals_probe():
+def test_purified_reduces_to_base_when_teacher_equals_probe() -> None:
     logp0 = torch.log_softmax(torch.randn(4, 100), -1)
     lt = torch.log_softmax(torch.randn(4, 100), -1)
     out = purified_logits(logp0, lt, lt)
     assert torch.allclose(torch.log_softmax(out, -1), logp0, atol=1e-5)
 
 
-def test_jsd_properties():
+def test_jsd_properties() -> None:
     p = torch.log_softmax(torch.randn(5, 64), -1)
     q = torch.log_softmax(torch.randn(5, 64), -1)
     assert torch.allclose(jsd(p, p), torch.zeros(5), atol=1e-6)

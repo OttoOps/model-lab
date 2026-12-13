@@ -6,6 +6,8 @@ import pytest
 pytest.importorskip("torch")
 
 import json
+from pathlib import Path
+from typing import Any
 
 import torch
 from compressed_tensors.compressors.pack_quantized.helpers import unpack_from_int32
@@ -18,14 +20,16 @@ from model_lab.merge.quant_w4a16_ct_streamed import (
 )
 
 
-def _dequant(packed, scales, num_bits, shape):
+def _dequant(
+    packed: torch.Tensor, scales: torch.Tensor, num_bits: int, shape: Any
+) -> torch.Tensor:
     codes = unpack_from_int32(packed, num_bits, shape)
     return (codes.reshape(-1, GROUP_SIZE).float() * scales.reshape(-1, 1)).reshape(
         shape
     )
 
 
-def test_pack_layout_and_exact_roundtrip():
+def test_pack_layout_and_exact_roundtrip() -> None:
     # cols/(32//bits) int32 packing, and ct's own unpacker recovers the codes we packed.
     w = torch.randn(256, 2048) * 0.02
     for num_bits in (4, 8):
@@ -35,12 +39,12 @@ def test_pack_layout_and_exact_roundtrip():
         assert scales.shape == (256, 2048 // GROUP_SIZE)
 
 
-def test_w8_head_near_lossless_beats_w4():
+def test_w8_head_near_lossless_beats_w4() -> None:
     # Worst case for the head: per-row hidden-dim outliers (rare-token rows).
     torch.manual_seed(0)
     w = torch.randn(256, 2048) * 0.02
     w[torch.arange(256), torch.randint(0, 2048, (256,))] *= 30.0
-    err = {}
+    err: dict[int, torch.Tensor] = {}
     for num_bits in (4, 8):
         packed, scales = _quantize_rtn(w, num_bits)
         deq = _dequant(packed, scales, num_bits, w.shape)
@@ -49,7 +53,7 @@ def test_w8_head_near_lossless_beats_w4():
     assert err[8] < err[4] / 5  # and dramatically tighter than W4
 
 
-def _tiny_model(d):
+def _tiny_model(d: Path) -> None:
     (d / "config.json").write_text(
         json.dumps({"architectures": ["X"], "model_type": "qwen3_5_moe"})
     )
@@ -62,7 +66,9 @@ def _tiny_model(d):
     )
 
 
-def _emitted(tmp_path, name, bits):
+def _emitted(
+    tmp_path: Path, name: str, bits: int
+) -> tuple[dict[str, Any], dict[str, Any]]:
     src, dst = tmp_path / f"in_{name}", tmp_path / f"out_{name}"
     src.mkdir()
     _tiny_model(src)
@@ -72,14 +78,14 @@ def _emitted(tmp_path, name, bits):
     return cfg, keys
 
 
-def test_bf16_head_left_unquantized(tmp_path):
+def test_bf16_head_left_unquantized(tmp_path: Path) -> None:
     cfg, keys = _emitted(tmp_path, "bf16", 16)
     assert "lm_head" in cfg["ignore"]
     assert "lm_head.weight" in keys and "lm_head.weight_packed" not in keys
     assert list(cfg["config_groups"]) == ["group_0"]
 
 
-def test_w4_head_rides_group0(tmp_path):
+def test_w4_head_rides_group0(tmp_path: Path) -> None:
     cfg, keys = _emitted(tmp_path, "w4", 4)
     assert "lm_head" not in cfg["ignore"]
     assert r"re:.*lm_head$" in cfg["config_groups"]["group_0"]["targets"]
@@ -87,7 +93,7 @@ def test_w4_head_rides_group0(tmp_path):
     assert "lm_head.weight_packed" in keys and "lm_head.weight_scale" in keys
 
 
-def test_w8_head_gets_own_8bit_group(tmp_path):
+def test_w8_head_gets_own_8bit_group(tmp_path: Path) -> None:
     cfg, keys = _emitted(tmp_path, "w8", 8)
     assert "lm_head" not in cfg["ignore"]
     # head must NOT ride the W4 body group, and must have its own 8-bit group
