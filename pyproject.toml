@@ -309,23 +309,6 @@ known-first-party = [
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [tool.ruff.format]
 exclude = [
-    "src/model_lab/gemma4_moe_fused/_kernels.py",
-    "src/model_lab/gemma4_moe_fused/convert.py",
-    "src/model_lab/gemma4_moe_fused/merge.py",
-    "src/model_lab/gemma4_moe_fused/modular.py",
-    "src/model_lab/gemma4_moe_fused/quantizer.py",
-    "src/model_lab/gemma4_moe_fused/train_dpo.py",
-    "src/model_lab/gemma4_moe_fused/train_sft.py",
-    "src/model_lab/gemma4_moe_fused/verify_load.py",
-    "src/model_lab/gemma4_moe_fused/verify_lora.py",
-    "src/model_lab/gemma4_moe_fused/vram_watchdog.py",
-    "src/model_lab/qwen35_moe_fused/_kernels.py",
-    "src/model_lab/qwen35_moe_fused/convert.py",
-    "src/model_lab/qwen35_moe_fused/merge.py",
-    "src/model_lab/qwen35_moe_fused/modular.py",
-    "src/model_lab/qwen35_moe_fused/quantizer.py",
-    "src/model_lab/qwen35_moe_fused/train_sft.py",
-    "src/model_lab/qwen35_moe_fused/verify_load.py",
     "tests/conftest.py",
     "tests/test_benchmark_denominator.py",
     "tests/test_benchmark_direct_routing.py",

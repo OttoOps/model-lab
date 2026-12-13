@@ -9,7 +9,7 @@ it already passed.
 
 | Gate | Baseline | Where it lives |
 | --- | --- | --- |
-| `ruff format --check` | 59 Python files | `[tool.ruff.format] exclude` |
+| `ruff format --check` | 42 Python files | `[tool.ruff.format] exclude` |
 | `ruff check` | 55 files with per-file rule exemptions | `[tool.ruff.lint.per-file-ignores]` |
 | `mypy --strict` | 65 modules with `ignore_errors` | one `[[tool.mypy.overrides]]` block |
 

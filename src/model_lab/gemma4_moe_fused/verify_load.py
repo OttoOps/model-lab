@@ -44,12 +44,16 @@ def main(path: str) -> None:
     input_ids = torch.tensor([[2, 1735, 6225, 476, 9583]], device=0)
     with torch.no_grad():
         logits = model(input_ids).logits
-    print(f"logits                     : {tuple(logits.shape)} {logits.dtype} "
-          f"finite={torch.isfinite(logits).all().item()}")
+    print(
+        f"logits                     : {tuple(logits.shape)} {logits.dtype} "
+        f"finite={torch.isfinite(logits).all().item()}"
+    )
     print("OK" if torch.isfinite(logits).all() else "FAIL: non-finite logits")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("usage: python -m model_lab.gemma4_moe_fused.verify_load <fused_ckpt_dir>")
+        raise SystemExit(
+            "usage: python -m model_lab.gemma4_moe_fused.verify_load <fused_ckpt_dir>"
+        )
     main(sys.argv[1])

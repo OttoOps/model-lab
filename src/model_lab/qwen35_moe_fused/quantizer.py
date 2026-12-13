@@ -23,10 +23,14 @@ _orig_process_before = Bnb4BitHfQuantizer._process_model_before_weight_loading
 
 def _param_needs_quantization(self, model, param_name, **kwargs) -> bool:
     module, name = get_module_from_name(model, param_name)
-    return isinstance(module, (bnb.nn.Linear4bit, MoeFusedLinear4bit)) and name != "bias"
+    return (
+        isinstance(module, (bnb.nn.Linear4bit, MoeFusedLinear4bit)) and name != "bias"
+    )
 
 
-def _replace_moe_fused_with_4bit(model, modules_to_not_convert, quantization_config) -> None:
+def _replace_moe_fused_with_4bit(
+    model, modules_to_not_convert, quantization_config
+) -> None:
     """Recursively swap MoeFusedLinear -> MoeFusedLinear4bit (mirrors bnb's replace walk)."""
     for name, module in model.named_children():
         if (
@@ -48,16 +52,22 @@ def _replace_moe_fused_with_4bit(model, modules_to_not_convert, quantization_con
             new_module.requires_grad_(False)
             model._modules[name] = new_module
         if len(list(module.children())) > 0:
-            _replace_moe_fused_with_4bit(module, modules_to_not_convert, quantization_config)
+            _replace_moe_fused_with_4bit(
+                module, modules_to_not_convert, quantization_config
+            )
 
 
 def _process_model_before_weight_loading(self, model, device_map, **kwargs) -> None:
     # Stock path first: nn.Linear (attention/DeltaNet/shared expert) -> Linear4bit.
     _orig_process_before(self, model, device_map, **kwargs)
     with init_empty_weights():
-        _replace_moe_fused_with_4bit(model, self.modules_to_not_convert or [], self.quantization_config)
+        _replace_moe_fused_with_4bit(
+            model, self.modules_to_not_convert or [], self.quantization_config
+        )
 
 
 def patch_bnb_quantizer_v5() -> None:
     Bnb4BitHfQuantizer.param_needs_quantization = _param_needs_quantization
-    Bnb4BitHfQuantizer._process_model_before_weight_loading = _process_model_before_weight_loading
+    Bnb4BitHfQuantizer._process_model_before_weight_loading = (
+        _process_model_before_weight_loading
+    )
