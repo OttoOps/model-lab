@@ -41,6 +41,7 @@ Output files per run:
   result.json  - {lever, dose, seed, text_id, text, wavSec, nWords,
                   wpm, articWpm, pauseTot, pauseShare, alignOk, words}
 """
+
 import argparse
 import json
 import os
@@ -72,28 +73,56 @@ LAB_ROOT = "/srv/src/tts-pacelab/phase6"
 
 def parse_args():
     ap = argparse.ArgumentParser(description="WP3 pacing lever causal gate harness")
-    ap.add_argument("--lever", required=True,
-                    choices=["stop-bias", "min-len", "cfg", "attn-window"],
-                    help="Which pacing lever to probe")
-    ap.add_argument("--dose", type=float, required=True,
-                    help="Lever dose value (interpretation is lever-specific)")
-    ap.add_argument("--seed", type=int, required=True,
-                    help="Torch manual seed for reproducible generation")
-    ap.add_argument("--text-id", default=None,
-                    choices=list(GATE_TEXTS.keys()),
-                    help="Gate text id (mtA or mtB). Sets --text automatically.")
-    ap.add_argument("--text", default=None,
-                    help="Override text (ignored when --text-id is given)")
-    ap.add_argument("--model", required=True,
-                    help="Merged finetuned model dir (voxcpm2-narrator)")
-    ap.add_argument("--pace-ref", default=None,
-                    help="Reference WAV anchoring speaking pace (cfg 1.5 mode)")
-    ap.add_argument("--out-dir", default=None,
-                    help="Override output directory (default: auto under LAB_ROOT)")
-    ap.add_argument("--no-compile", action="store_true",
-                    help="Disable torch.compile (required for attn-window lever)")
-    ap.add_argument("--print-plan", action="store_true",
-                    help="Print resolved config as JSON and exit (no model load)")
+    ap.add_argument(
+        "--lever",
+        required=True,
+        choices=["stop-bias", "min-len", "cfg", "attn-window"],
+        help="Which pacing lever to probe",
+    )
+    ap.add_argument(
+        "--dose",
+        type=float,
+        required=True,
+        help="Lever dose value (interpretation is lever-specific)",
+    )
+    ap.add_argument(
+        "--seed",
+        type=int,
+        required=True,
+        help="Torch manual seed for reproducible generation",
+    )
+    ap.add_argument(
+        "--text-id",
+        default=None,
+        choices=list(GATE_TEXTS.keys()),
+        help="Gate text id (mtA or mtB). Sets --text automatically.",
+    )
+    ap.add_argument(
+        "--text", default=None, help="Override text (ignored when --text-id is given)"
+    )
+    ap.add_argument(
+        "--model", required=True, help="Merged finetuned model dir (voxcpm2-narrator)"
+    )
+    ap.add_argument(
+        "--pace-ref",
+        default=None,
+        help="Reference WAV anchoring speaking pace (cfg 1.5 mode)",
+    )
+    ap.add_argument(
+        "--out-dir",
+        default=None,
+        help="Override output directory (default: auto under LAB_ROOT)",
+    )
+    ap.add_argument(
+        "--no-compile",
+        action="store_true",
+        help="Disable torch.compile (required for attn-window lever)",
+    )
+    ap.add_argument(
+        "--print-plan",
+        action="store_true",
+        help="Print resolved config as JSON and exit (no model load)",
+    )
     return ap.parse_args()
 
 
@@ -144,7 +173,9 @@ def forced_align(wav_path: str, text: str, device_str: str = "cuda"):
         for i, spans in enumerate(token_spans):
             start = spans[0].start * ratio
             end = spans[-1].end * ratio
-            result.append({"word": words[i], "start": round(start, 4), "end": round(end, 4)})
+            result.append(
+                {"word": words[i], "start": round(start, 4), "end": round(end, 4)}
+            )
         return result
     except Exception as e:
         print(f"[fa] FAILED: {e}", file=sys.stderr)
@@ -198,6 +229,7 @@ def apply_stop_bias(tts_model, dose: float):
     dose > 0: bias toward class 0 (continue) -> more AR steps -> slower.
     dose < 0: bias toward class 1 (stop)     -> fewer AR steps -> faster.
     """
+
     def hook(module, inp, out):
         # out: [B, 2] logits
         out = out.clone()
@@ -226,6 +258,7 @@ def apply_attn_window(tts_model, window_size: int, lm_name: str = "base_lm"):
 
     def patched_forward_step(self, hidden_states, position_emb, position_id, kv_cache):
         from voxcpm.modules.minicpm4.model import apply_rotary_pos_emb
+
         bsz = hidden_states.size(0)
         q = self.q_proj(hidden_states)
         k = self.k_proj(hidden_states)
@@ -254,7 +287,11 @@ def apply_attn_window(tts_model, window_size: int, lm_name: str = "base_lm"):
         vc = value_cache.contiguous()
 
         attn_out = torch.nn.functional.scaled_dot_product_attention(
-            q, kc, vc, attn_mask=attn_mask, enable_gqa=True,
+            q,
+            kc,
+            vc,
+            attn_mask=attn_mask,
+            enable_gqa=True,
         )
         attn_out = attn_out.transpose(1, 2).contiguous()
         attn_out = attn_out.reshape(bsz, self.num_heads * self.head_dim)
@@ -272,6 +309,7 @@ def apply_attn_window(tts_model, window_size: int, lm_name: str = "base_lm"):
             attn = layer.self_attn
             saved.append((i, attn, attn.forward_step))
             import types
+
             attn.forward_step = types.MethodType(patched_forward_step, attn)
 
     print(

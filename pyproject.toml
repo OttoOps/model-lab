@@ -417,20 +417,6 @@ known-first-party = [
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [tool.ruff.format]
 exclude = [
-    "experiments/voxcpm-pacelab/band_prop.py",
-    "experiments/voxcpm-pacelab/band_trend.py",
-    "experiments/voxcpm-pacelab/py/frame-dump-capture.py",
-    "experiments/voxcpm-pacelab/py/lever-probe.py",
-    "experiments/voxcpm-pacelab/py/merge-voxcpm-lora.py",
-    "experiments/voxcpm-pacelab/py/steer-capture.py",
-    "experiments/voxcpm-pacelab/py/steer_select.py",
-    "src/model_lab/experiments/ab_chunked_softcap.py",
-    "src/model_lab/experiments/analyze_decode_strategy.py",
-    "src/model_lab/experiments/probe_output_conditioning.py",
-    "src/model_lab/experiments/probe_pruned_experts.py",
-    "src/model_lab/experiments/probe_snapshot_degradation.py",
-    "src/model_lab/experiments/spill_experiment.py",
-    "src/model_lab/experiments/verify_dpo_grad.py",
     "src/model_lab/gemma4_moe_fused/_kernels.py",
     "src/model_lab/gemma4_moe_fused/convert.py",
     "src/model_lab/gemma4_moe_fused/merge.py",

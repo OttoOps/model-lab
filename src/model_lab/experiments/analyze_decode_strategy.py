@@ -13,6 +13,7 @@ swings to delegate-only or direct-only has lost the healthy mix.
     python -m model_lab.experiments.analyze_decode_strategy '/tmp/kb-ask-tests/traj/*.jsonl'
     python -m model_lab.experiments.analyze_decode_strategy q1_v5.jsonl q1_orpo.jsonl   # explicit files
 """
+
 import glob
 import json
 import re
@@ -21,7 +22,9 @@ import sys
 _REPL = re.compile(r"```repl\n(.*?)```", re.S)
 _DELEGATE = re.compile(r"\b(?:llm_query_batched|llm_query|rlm_query)\s*\(")
 # direct-string processing of the context/docs (the non-delegating half of the mix)
-_DIRECT = re.compile(r"context\[|\.lower\(|\.upper\(|\.split\(|\.splitlines\(|\.find\(|\.index\(|\bre\.(?:search|findall|finditer|match|sub)\b|\.strip\(|\bin context\b")
+_DIRECT = re.compile(
+    r"context\[|\.lower\(|\.upper\(|\.split\(|\.splitlines\(|\.find\(|\.index\(|\bre\.(?:search|findall|finditer|match|sub)\b|\.strip\(|\bin context\b"
+)
 _CTX_SLICE = re.compile(r"context\[\s*:?\s*(\d+)?\s*:?\s*(\d+)?\s*\]")
 
 
@@ -48,13 +51,15 @@ def analyze_file(path: str) -> dict:
                 continue
             resp = r.get("response") or ""
             code = "\n".join(repl_blocks(resp))
-            iters.append({
-                "code_chars": len(code),
-                "delegate": len(_DELEGATE.findall(code)),
-                "direct": len(_DIRECT.findall(code)),
-                "ctx_slices": _CTX_SLICE.findall(code),
-                "resp_chars": len(resp),
-            })
+            iters.append(
+                {
+                    "code_chars": len(code),
+                    "delegate": len(_DELEGATE.findall(code)),
+                    "direct": len(_DIRECT.findall(code)),
+                    "ctx_slices": _CTX_SLICE.findall(code),
+                    "resp_chars": len(resp),
+                }
+            )
     n = len(iters)
     tot_delegate = sum(i["delegate"] for i in iters)
     tot_direct = sum(i["direct"] for i in iters)
@@ -100,9 +105,11 @@ def main():
     print("-" * len(hdr))
     for f, m in rows:
         df = "-" if m["delegate_frac"] is None else f"{m['delegate_frac']:.2f}"
-        print(f"{m['model'][:42]:42s} {m['iters']:>3d} {m['delegate_calls']:>6d} "
-              f"{m['direct_ops']:>6d} {df:>5s} {m['max_code_block_chars']:>7d} "
-              f"{m['total_code_chars']:>8d} {m['max_ctx_slice']:>9d}")
+        print(
+            f"{m['model'][:42]:42s} {m['iters']:>3d} {m['delegate_calls']:>6d} "
+            f"{m['direct_ops']:>6d} {df:>5s} {m['max_code_block_chars']:>7d} "
+            f"{m['total_code_chars']:>8d} {m['max_ctx_slice']:>9d}"
+        )
 
 
 if __name__ == "__main__":

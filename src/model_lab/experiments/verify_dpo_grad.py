@@ -55,23 +55,51 @@ def main() -> int:
     patch_gemma4_fused_moe()
     patch_lora_config()
     tok = AutoTokenizer.from_pretrained(args.model)
-    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                             bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16)
-    model = AutoModelForCausalLM.from_pretrained(args.model, quantization_config=bnb,
-                                                 device_map={"": 0}, dtype=torch.bfloat16)
+    bnb = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.bfloat16,
+    )
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model, quantization_config=bnb, device_map={"": 0}, dtype=torch.bfloat16
+    )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    lora = LoraConfig(r=args.rank, lora_alpha=args.alpha, lora_dropout=0.0, bias="none",
-                      task_type="CAUSAL_LM",
-                      target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                                      "gate_proj", "up_proj", "down_proj", "gate_up_proj"],
-                      rank_pattern={"experts.gate_up_proj": args.expert_rank, "experts.down_proj": args.expert_rank},
-                      alpha_pattern={"experts.gate_up_proj": 2 * args.expert_rank, "experts.down_proj": 2 * args.expert_rank})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
+    lora = LoraConfig(
+        r=args.rank,
+        lora_alpha=args.alpha,
+        lora_dropout=0.0,
+        bias="none",
+        task_type="CAUSAL_LM",
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+            "gate_up_proj",
+        ],
+        rank_pattern={
+            "experts.gate_up_proj": args.expert_rank,
+            "experts.down_proj": args.expert_rank,
+        },
+        alpha_pattern={
+            "experts.gate_up_proj": 2 * args.expert_rank,
+            "experts.down_proj": 2 * args.expert_rank,
+        },
+    )
     model = get_peft_model(model, lora)
     model.train()
     lm_head_w = model.get_output_embeddings().weight
-    flce = LigerFusedLinearCrossEntropyLoss(reduction="sum", ignore_index=-100, softcap=SOFTCAP)
+    flce = LigerFusedLinearCrossEntropyLoss(
+        reduction="sum", ignore_index=-100, softcap=SOFTCAP
+    )
 
     # pick the SHORTEST valid pair (fast, low fp noise, fits easily)
     raw = json.load(open(args.data))
@@ -87,7 +115,9 @@ def main() -> int:
             best = (tot, ce, re)
     assert best, "no valid pair"
     _, ce, re = best
-    print(f"pair: chosen {len(ce[0])} tok (plen {ce[1]}), rejected {len(re[0])} tok (plen {re[1]})")
+    print(
+        f"pair: chosen {len(ce[0])} tok (plen {ce[1]}), rejected {len(re[0])} tok (plen {re[1]})"
+    )
 
     beta = args.beta
     with torch.no_grad(), model.disable_adapter():
@@ -117,12 +147,16 @@ def main() -> int:
         loss = F.softplus(torch.tensor(-z)).item()
         return _grad_vec(model), loss
 
-    print("running combined #1 ..."); gA1, lA1 = combined()
-    print("running combined #2 ..."); gA2, lA2 = combined()
-    print("running separate   ..."); gB, lB = separate()
+    print("running combined #1 ...")
+    gA1, lA1 = combined()
+    print("running combined #2 ...")
+    gA2, lA2 = combined()
+    print("running separate   ...")
+    gB, lB = separate()
 
     def rel(a, b):
         return (a - b).norm().item() / (a.norm().item() + 1e-12)
+
     def cos(a, b):
         return F.cosine_similarity(a.unsqueeze(0), b.unsqueeze(0)).item()
 
@@ -131,12 +165,18 @@ def main() -> int:
     print("\n" + "=" * 68)
     print(f"params compared: {gA1.numel():,}   grad-norm |A1|={gA1.norm():.4e}")
     print(f"loss: combined {lA1:.6f}/{lA2:.6f}  separate {lB:.6f}")
-    print(f"NOISE FLOOR  |A1-A2|/|A1| = {noise:.3e}   max|A1-A2| = {(gA1-gA2).abs().max():.3e}")
-    print(f"TEST         |A1-B |/|A1| = {test:.3e}   max|A1-B | = {(gA1-gB).abs().max():.3e}")
+    print(
+        f"NOISE FLOOR  |A1-A2|/|A1| = {noise:.3e}   max|A1-A2| = {(gA1 - gA2).abs().max():.3e}"
+    )
+    print(
+        f"TEST         |A1-B |/|A1| = {test:.3e}   max|A1-B | = {(gA1 - gB).abs().max():.3e}"
+    )
     print(f"cosine(A1,B) = {cos(gA1, gB):.8f}   cosine(A1,A2) = {cos(gA1, gA2):.8f}")
     ok = test <= max(3 * noise, noise + 1e-6) and cos(gA1, gB) > 0.999
     print("-" * 68)
-    print(f"VERDICT: {'IDENTICAL (within noise floor) - separate-backward proven' if ok else 'DIVERGENT - do NOT use separate-backward'}")
+    print(
+        f"VERDICT: {'IDENTICAL (within noise floor) - separate-backward proven' if ok else 'DIVERGENT - do NOT use separate-backward'}"
+    )
     print("=" * 68)
     return 0 if ok else 1
 

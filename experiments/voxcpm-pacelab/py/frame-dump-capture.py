@@ -18,6 +18,7 @@ frame-count assertion verbatim.
 Stdlib-only argparse + validation phase (--print-plan) works on stock python3;
 torch/voxcpm/soundfile are imported only inside run_* functions.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,6 +51,7 @@ _SHARD_NAMING = "{text_id:04d}_seed{seed}.npz"
 # ---------------------------------------------------------------------------
 # make_shard_hook  (NEW - c9v2 frame dump)
 # ---------------------------------------------------------------------------
+
 
 def make_shard_hook(audio_positions=None):
     """Create a forward hook that collects individual frames into a list.
@@ -89,6 +91,7 @@ def make_shard_hook(audio_positions=None):
 # write_shard / read_shard  (NEW - c9v2 frame dump)
 # ---------------------------------------------------------------------------
 
+
 def write_shard(path, frames_f32, meta):
     """Save [T, H] float32 frames as fp16 plus a meta dict to a .npz file.
 
@@ -98,6 +101,7 @@ def write_shard(path, frames_f32, meta):
         meta:       dict with at least {text_id, seed, wav, mode}
     """
     import numpy as np  # noqa: PLC0415
+
     frames_f16 = frames_f32.astype(np.float16)
     meta_json = np.array(json.dumps(meta))
     np.savez(path, frames=frames_f16, meta_json=meta_json)
@@ -112,6 +116,7 @@ def read_shard(path):
         meta:   dict reconstructed from JSON
     """
     import numpy as np  # noqa: PLC0415
+
     data = np.load(path, allow_pickle=False)
     frames = data["frames"]
     meta = json.loads(str(data["meta_json"]))
@@ -121,6 +126,7 @@ def read_shard(path):
 # ---------------------------------------------------------------------------
 # make_capture_hook  (v1 - from steer-capture.py, unchanged)
 # ---------------------------------------------------------------------------
+
 
 def make_capture_hook(audio_positions):
     """Create a forward hook for model.tts_model.fsq_layer.
@@ -159,6 +165,7 @@ def make_capture_hook(audio_positions):
 # run_capture  (v1 - GPU required, from steer-capture.py, unchanged)
 # ---------------------------------------------------------------------------
 
+
 def run_capture(args, pairs):
     """Load model, run slow + fast captures, save probe direction.
 
@@ -183,6 +190,7 @@ def run_capture(args, pairs):
         model_id = os.path.basename(args.model.rstrip("/"))
     else:
         from voxcpm.model.voxcpm2 import LoRAConfig  # noqa: PLC0415
+
         with open(os.path.join(args.lora, "lora_config.json")) as fh:
             lora_cfg = json.load(fh)
         model = VoxCPM.from_pretrained(
@@ -259,8 +267,10 @@ def run_capture(args, pairs):
         "model": args.model or args.lora,
         "capture_site": "fsq_layer.output",
         "pairs_sha256": sha256_pairs(pairs),
-        "fast_flags": {k: (float(fv) if isinstance(fv, (int, float)) else str(fv))
-                       for k, fv in fast_flags.items()},
+        "fast_flags": {
+            k: (float(fv) if isinstance(fv, (int, float)) else str(fv))
+            for k, fv in fast_flags.items()
+        },
         "n_pairs": len(pairs),
         "H": H,
         "norm": float(norm),
@@ -280,6 +290,7 @@ def run_capture(args, pairs):
 # ---------------------------------------------------------------------------
 # run_render_capture  (NEW - c9v2 AR render + frame dump, GPU required)
 # ---------------------------------------------------------------------------
+
 
 def run_render_capture(args, manifest):
     """Run K seeded AR renders per manifest item, dumping frames per shard.
@@ -306,6 +317,7 @@ def run_render_capture(args, manifest):
         model = VoxCPM.from_pretrained(hf_model_id=args.model, load_denoiser=False)
     else:
         from voxcpm.model.voxcpm2 import LoRAConfig  # noqa: PLC0415
+
         with open(os.path.join(args.lora, "lora_config.json")) as fh:
             lora_cfg = json.load(fh)
         model = VoxCPM.from_pretrained(
@@ -342,6 +354,7 @@ def run_render_capture(args, manifest):
 
             # Stack frames and write shard
             import numpy as np  # noqa: PLC0415
+
             if shard_buf:
                 frames_f32 = np.stack(shard_buf, axis=0)
                 meta = {
@@ -363,11 +376,13 @@ def run_render_capture(args, manifest):
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _acc_merge(dest, src):
     """Merge src MeanAccumulator into dest in-place."""
     if src.count == 0:
         return
     import numpy as np  # noqa: PLC0415
+
     if dest.count == 0:
         dest._sum = src._sum.copy()
         dest._count = src.count
@@ -410,6 +425,7 @@ def _print_render_plan(args, manifest):
 # ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     ap = argparse.ArgumentParser(

@@ -15,6 +15,7 @@ python steer_select.py \\
     --ckpt <dir> --vector <base> --top-k N --amp A --out map.json \\
     [--report report.json]
 """
+
 from __future__ import annotations
 
 import json
@@ -27,6 +28,7 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Core math
 # ---------------------------------------------------------------------------
+
 
 def score_module(
     A: np.ndarray,
@@ -49,11 +51,11 @@ def score_module(
     H = len(v)
     if A.shape[1] == H:
         score = float(np.linalg.norm(delta @ v))
-        return score, 'in'
+        return score, "in"
     if B.shape[0] == H:
         score = float(np.linalg.norm(v @ delta))
-        return score, 'out'
-    return 0.0, 'none'
+        return score, "out"
+    return 0.0, "none"
 
 
 def rank_modules(
@@ -69,12 +71,12 @@ def rank_modules(
 
     Returns {module_name: (score, label)}.
     """
-    a_keys = sorted(k[:-len('.lora_A')] for k in lora_weights if k.endswith('.lora_A'))
+    a_keys = sorted(k[: -len(".lora_A")] for k in lora_weights if k.endswith(".lora_A"))
     s = alpha / r if r > 0 else 0.0
     results: Dict[str, Tuple[float, str]] = {}
     for mod in a_keys:
-        A = lora_weights[f'{mod}.lora_A']
-        B = lora_weights[f'{mod}.lora_B']
+        A = lora_weights[f"{mod}.lora_A"]
+        B = lora_weights[f"{mod}.lora_B"]
         results[mod] = score_module(A, B, s, v)
     return results
 
@@ -95,7 +97,7 @@ def build_scale_map(
     if not (1.0 <= amp <= 2.0):
         raise ValueError(f"amp={amp!r} is outside the valid range [1.0, 2.0]")
 
-    lm_scores = {m: s for m, s in scores.items() if not m.startswith('feat_decoder.')}
+    lm_scores = {m: s for m, s in scores.items() if not m.startswith("feat_decoder.")}
 
     if top_k > len(lm_scores):
         raise ValueError(
@@ -106,11 +108,11 @@ def build_scale_map(
     top = ranked[:top_k]
 
     return {
-        'schema': 'c9-scale-map/1',
-        'scales': {mod: amp for mod, _ in top},
-        'provenance': {
-            'top_k': top_k,
-            'amp': amp,
+        "schema": "c9-scale-map/1",
+        "scales": {mod: amp for mod, _ in top},
+        "provenance": {
+            "top_k": top_k,
+            "amp": amp,
         },
     }
 
@@ -119,23 +121,29 @@ def build_scale_map(
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def _cli_main() -> None:
     import argparse
     import sys
 
-    ap = argparse.ArgumentParser(description="Score LoRA modules against a probe direction.")
-    ap.add_argument('--ckpt', required=True, help='adapter checkpoint dir')
-    ap.add_argument('--vector', required=True, help='base path for probe files (.npz + .meta.json)')
-    ap.add_argument('--top-k', type=int, required=True, help='modules to amplify')
-    ap.add_argument('--amp', type=float, required=True, help='scale factor [1.0, 2.0]')
-    ap.add_argument('--out', required=True, help='output map.json path')
-    ap.add_argument('--report', default=None, help='optional full ranked table JSON')
+    ap = argparse.ArgumentParser(
+        description="Score LoRA modules against a probe direction."
+    )
+    ap.add_argument("--ckpt", required=True, help="adapter checkpoint dir")
+    ap.add_argument(
+        "--vector", required=True, help="base path for probe files (.npz + .meta.json)"
+    )
+    ap.add_argument("--top-k", type=int, required=True, help="modules to amplify")
+    ap.add_argument("--amp", type=float, required=True, help="scale factor [1.0, 2.0]")
+    ap.add_argument("--out", required=True, help="output map.json path")
+    ap.add_argument("--report", default=None, help="optional full ranked table JSON")
     args = ap.parse_args()
 
     # Load probe direction
     from steer_probe import load_direction as _load_dir  # type: ignore[import-untyped]
+
     probe = _load_dir(args.vector)
-    v = probe['v']
+    v = probe["v"]
     H = len(v)
 
     # Load LoRA weights
@@ -143,16 +151,17 @@ def _cli_main() -> None:
         from safetensors.numpy import load_file as st_load
     except ImportError:
         import struct as _struct
+
         # Minimal fallback: not needed for tests, but keeps CLI functional.
         ap.error("safetensors not available; install it or run inside the venv")
 
-    weights_path = os.path.join(args.ckpt, 'lora_weights.safetensors')
-    cfg_path = os.path.join(args.ckpt, 'lora_config.json')
+    weights_path = os.path.join(args.ckpt, "lora_weights.safetensors")
+    cfg_path = os.path.join(args.ckpt, "lora_config.json")
     with open(cfg_path) as f:
         lora_cfg = json.load(f)
 
-    alpha = float(lora_cfg.get('lora_config', {}).get('alpha', 1.0))
-    r = int(lora_cfg.get('lora_config', {}).get('r', 1))
+    alpha = float(lora_cfg.get("lora_config", {}).get("alpha", 1.0))
+    r = int(lora_cfg.get("lora_config", {}).get("r", 1))
 
     lora_weights = st_load(weights_path)
 
@@ -161,13 +170,13 @@ def _cli_main() -> None:
 
     # Report: all modules sorted by score
     report_rows = sorted(
-        [{'module': m, 'score': sc, 'label': lb} for m, (sc, lb) in ranked.items()],
-        key=lambda x: x['score'],
+        [{"module": m, "score": sc, "label": lb} for m, (sc, lb) in ranked.items()],
+        key=lambda x: x["score"],
         reverse=True,
     )
 
     if args.report:
-        with open(args.report, 'w') as f:
+        with open(args.report, "w") as f:
             json.dump(report_rows, f, indent=2)
         print(f"report: {args.report} ({len(report_rows)} modules)", flush=True)
 
@@ -175,20 +184,25 @@ def _cli_main() -> None:
     score_dict = {m: sc for m, (sc, _lb) in ranked.items()}
 
     # Provenance
-    meta_path = args.vector + '.meta.json'
+    meta_path = args.vector + ".meta.json"
     with open(meta_path) as f:
         meta = json.load(f)
     scale_map = build_scale_map(score_dict, top_k=args.top_k, amp=args.amp)
-    scale_map['provenance'].update({
-        'vector': meta,
-        'vector_sha': probe.get('sha', ''),
-        'ckpt': args.ckpt,
-    })
+    scale_map["provenance"].update(
+        {
+            "vector": meta,
+            "vector_sha": probe.get("sha", ""),
+            "ckpt": args.ckpt,
+        }
+    )
 
-    with open(args.out, 'w') as f:
+    with open(args.out, "w") as f:
         json.dump(scale_map, f, indent=2)
-    print(f"scale_map: {args.out} ({len(scale_map['scales'])} modules amplified)", flush=True)
+    print(
+        f"scale_map: {args.out} ({len(scale_map['scales'])} modules amplified)",
+        flush=True,
+    )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     _cli_main()
