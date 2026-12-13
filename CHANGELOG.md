@@ -65,6 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so a crash or a VRAM-watchdog stop keeps the lines already logged.
   `train_dpo` and `train_orpo` now also fail when closing their `--data`
   pairs file fails.
+- The fused MoE trainers `model_lab.gemma4_moe_fused.train_sft`,
+  `model_lab.gemma4_moe_fused.train_dpo` and
+  `model_lab.qwen35_moe_fused.train_sft` now close `/tmp/training.log` when
+  the run ends or crashes, and fail if that close fails. Before, only garbage
+  collection closed the log, so a close error printed an ignored-exception
+  warning and the run still exited 0. Every line is still flushed as it is
+  written, so a crash or a VRAM-watchdog stop keeps the lines already logged.
+  `gemma4_moe_fused.train_dpo` now also fails when closing its `--data` pairs
+  file fails.
 - `experiments/voxcpm-pacelab/band_trend.py` now skips a wav shorter than one
   STFT frame (2048 samples) and names it and its sample count on stderr, so
   it still reports the other files. Before, such a file stopped the run with
