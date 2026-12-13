@@ -3,7 +3,8 @@
 Per wav: STFT, keep loudest 40% of frames per 10s window, compute energy
 fractions in 0-1k / 1-4k / 4-8k bands per window, then per-render linear
 trend (per minute) across windows. For short files (< 2 windows) reports the
-single whole-file value.
+single whole-file value. A file shorter than one STFT frame (NFFT samples) is
+skipped with a message on stderr.
 
 Usage: band_trend.py <wav-or-dir> [more ...]
 """
@@ -11,7 +12,7 @@ Usage: band_trend.py <wav-or-dir> [more ...]
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import soundfile as sf
@@ -28,10 +29,10 @@ BANDS = {"b0_1k": (0, 1000), "b1_4k": (1000, 4000), "b4_8k": (4000, 8000)}
 
 def stft_mag(
     x: "npt.NDArray[np.float64]", sr: int
-) -> tuple["npt.NDArray[np.float64]", "npt.NDArray[np.float64]"] | tuple[None, None]:
+) -> tuple["npt.NDArray[np.float64]", "npt.NDArray[np.float64]"] | None:
     n = (len(x) - NFFT) // HOP + 1
     if n < 1:
-        return None, None
+        return None
     frames = np.lib.stride_tricks.sliding_window_view(x, NFFT)[::HOP][:n]
     w = np.hanning(NFFT)
     spec = np.abs(np.fft.rfft(frames * w, axis=1)) ** 2
@@ -55,25 +56,26 @@ def band_fracs(
     return out
 
 
-def analyze(path: Path) -> dict[str, Any]:
+def analyze(path: Path) -> dict[str, Any] | None:
     x, sr = sf.read(path)
     if x.ndim > 1:
         x = x.mean(axis=1)
     win = int(WIN_S * sr)
     windows: list[dict[str, float]] = []
     for i, start in enumerate(range(0, len(x) - win + 1, win)):
-        spec, freqs = stft_mag(x[start : start + win], sr)
-        if spec is None:
+        mag = stft_mag(x[start : start + win], sr)
+        if mag is None:
             continue
-        windows.append(
-            {
-                "t0": i * WIN_S,
-                **band_fracs(spec, cast("npt.NDArray[np.float64]", freqs)),
-            }
-        )
+        windows.append({"t0": i * WIN_S, **band_fracs(*mag)})
     if not windows:  # short file: whole-file value
-        spec, freqs = stft_mag(x, sr)
-        windows = [{"t0": 0.0, **band_fracs(spec, freqs)}]  # type: ignore[arg-type]  # a wav shorter than NFFT crashes here, see #18
+        mag = stft_mag(x, sr)
+        if mag is None:
+            print(
+                f"skipping {path}: {len(x)} samples, shorter than NFFT={NFFT}",
+                file=sys.stderr,
+            )
+            return None
+        windows = [{"t0": 0.0, **band_fracs(*mag)}]
     row = {"wav": str(path), "dur_s": round(len(x) / sr, 1), "windows": windows}
     if len(windows) >= 2:
         t = np.array([w["t0"] for w in windows]) / 60.0
@@ -91,7 +93,7 @@ paths = []
 for a in sys.argv[1:]:
     p = Path(a)
     paths += sorted(p.glob("*.wav")) if p.is_dir() else [p]
-rows = [analyze(p) for p in paths]
+rows = [r for r in (analyze(p) for p in paths) if r is not None]
 for r in rows:
     slope = r.get("b0_1k_slope_per_min")
     s = f" slope={slope:+.4f}/min" if slope is not None else ""

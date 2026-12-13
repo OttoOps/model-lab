@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   training data fails, and so do `model_lab.data.build_confab_negatives` and
   `model_lab.data.build_corrected_kto` when closing the KTO prompts or eval
   tasks that their held-out check reads fails.
+- `experiments/voxcpm-pacelab/band_trend.py` now skips a wav shorter than one
+  STFT frame (2048 samples) and names it and its sample count on stderr, so
+  it still reports the other files. Before, such a file stopped the run with
+  an `AttributeError` before any row printed or `band_trend_last.json` was
+  written.
 
 ## [0.1.1] - 2026-12-10
 
