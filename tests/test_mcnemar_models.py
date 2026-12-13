@@ -1,14 +1,16 @@
 import json
+from pathlib import Path
+from typing import Any
 
 from model_lab.eval.mcnemar_models import mcnemar
 
 
-def _write(p, rows):
+def _write(p: Path, rows: list[dict[str, Any]]) -> Path:
     p.write_text(json.dumps(rows))
     return p
 
 
-def test_mcnemar_counts_and_exact_p(tmp_path):
+def test_mcnemar_counts_and_exact_p(tmp_path: Path) -> None:
     # candidate (b) flips 3 tasks to grounded_correct, reference (a) flips none
     a = _write(
         tmp_path / "a.json",
@@ -25,7 +27,7 @@ def test_mcnemar_counts_and_exact_p(tmp_path):
     assert r["p_two_sided"] == 0.25  # 2 * C(3,0)/2^3
 
 
-def test_infra_errors_excluded_but_model_code_errors_scored(tmp_path):
+def test_infra_errors_excluded_but_model_code_errors_scored(tmp_path: Path) -> None:
     a = _write(
         tmp_path / "a.json",
         [
