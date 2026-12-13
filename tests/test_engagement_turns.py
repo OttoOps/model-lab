@@ -1,4 +1,8 @@
-from model_lab.data.engagement_turns import first_engaged_turn, is_no_engagement, final_assistant_turn
+from model_lab.data.engagement_turns import (
+    first_engaged_turn,
+    is_no_engagement,
+    final_assistant_turn,
+)
 
 A = lambda c: {"role": "assistant", "content": c}
 R = lambda c: {"role": "user", "content": "[REPL Output]:\n" + c}

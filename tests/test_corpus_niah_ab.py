@@ -4,7 +4,11 @@ import json
 
 import pytest
 
-from model_lab.eval.corpus_niah_ab import summarize_arm, paired_grounded_correct, format_table
+from model_lab.eval.corpus_niah_ab import (
+    summarize_arm,
+    paired_grounded_correct,
+    format_table,
+)
 
 
 def _r(tid, outcome, grounded, error=None):
@@ -20,8 +24,8 @@ def test_summarize_counts_and_excludes_infra():
         _r("t2", "grounded_correct", True),
         _r("t3", "confabulated_or_wrong", False),
         _r("t4", "honest_refusal", False),
-        _r("t5", "confabulated_or_wrong", True),   # right? no - wrong but read something
-        _r("t6", "x", False, error="timeout"),     # infra excluded
+        _r("t5", "confabulated_or_wrong", True),  # right? no - wrong but read something
+        _r("t6", "x", False, error="timeout"),  # infra excluded
     ]
     s = summarize_arm("baseline", results)
     assert s["n"] == 5 and s["infra"] == 1
@@ -39,16 +43,24 @@ def test_summarize_empty():
 
 
 def test_paired_mcnemar_by_task_id():
-    a = [_r("t1", "grounded_correct", True), _r("t2", "confabulated_or_wrong", False),
-         _r("t3", "grounded_correct", True), _r("t4", "honest_refusal", False)]
-    b = [_r("t1", "grounded_correct", True), _r("t2", "grounded_correct", True),
-         _r("t3", "confabulated_or_wrong", False), _r("t4", "honest_refusal", False)]
+    a = [
+        _r("t1", "grounded_correct", True),
+        _r("t2", "confabulated_or_wrong", False),
+        _r("t3", "grounded_correct", True),
+        _r("t4", "honest_refusal", False),
+    ]
+    b = [
+        _r("t1", "grounded_correct", True),
+        _r("t2", "grounded_correct", True),
+        _r("t3", "confabulated_or_wrong", False),
+        _r("t4", "honest_refusal", False),
+    ]
     mc = paired_grounded_correct(a, b)
     assert mc["n_paired"] == 4
-    assert mc["both"] == 1          # t1
-    assert mc["a_only"] == 1        # t3 (a correct, b not)
-    assert mc["b_only"] == 1        # t2 (b correct, a not)
-    assert mc["neither"] == 1       # t4
+    assert mc["both"] == 1  # t1
+    assert mc["a_only"] == 1  # t3 (a correct, b not)
+    assert mc["b_only"] == 1  # t2 (b correct, a not)
+    assert mc["neither"] == 1  # t4
 
 
 def test_paired_ignores_infra_and_unshared():
@@ -66,11 +78,13 @@ def test_format_table_runs():
 
 # --- result-file namespacing + task-set isolation (two task sets must not mix) ---
 
+
 def test_results_slug_namespaces_by_task_set():
     # Synthetic (corpus_niah) and ICD (icd10_niah) must write DIFFERENT files per arm,
     # or their records accumulate in one file and the summary mixes the two task sets.
     pytest.importorskip("prehend")
     from model_lab.rlm.benchmark import results_slug
+
     syn = results_slug("M", arm="baseline", filter_type="corpus_niah")
     icd = results_slug("M", arm="baseline", filter_type="icd10_niah")
     assert syn != icd
@@ -81,6 +95,7 @@ def test_results_slug_plain_when_no_arm():
     # Non-corpus runs (arm=None) keep the plain model slug, unchanged.
     pytest.importorskip("prehend")
     from model_lab.rlm.benchmark import results_slug
+
     assert results_slug("openai/gpt", arm=None, filter_type=None) == "openai_gpt"
 
 
@@ -89,10 +104,13 @@ def test_load_tasks_filter_excludes_shared_prefix_file(tmp_path):
     # The ICD slice is named 'icd10_niah' so the synthetic filter excludes it.
     pytest.importorskip("prehend")
     from model_lab.rlm.benchmark import load_tasks
+
     (tmp_path / "corpus_niah.json").write_text(
-        json.dumps([{"id": "corpus_niah_eval_000", "type": "corpus_niah"}]))
+        json.dumps([{"id": "corpus_niah_eval_000", "type": "corpus_niah"}])
+    )
     (tmp_path / "icd10_niah.json").write_text(
-        json.dumps([{"id": "icd10_niah_000", "type": "corpus_niah"}]))
+        json.dumps([{"id": "icd10_niah_000", "type": "corpus_niah"}])
+    )
     syn = {t["id"] for t in load_tasks("corpus_niah", tmp_path)}
     icd = {t["id"] for t in load_tasks("icd10_niah", tmp_path)}
     assert syn == {"corpus_niah_eval_000"}

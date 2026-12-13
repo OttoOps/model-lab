@@ -1,4 +1,5 @@
 """Pilot subset builder: deterministic, stratified, pin-aware."""
+
 import pytest
 
 from model_lab.scaffold_loop.build_pilot_subset import build_split, build_subset

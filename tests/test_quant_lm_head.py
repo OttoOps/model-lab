@@ -20,7 +20,9 @@ from model_lab.merge.quant_w4a16_ct_streamed import (
 
 def _dequant(packed, scales, num_bits, shape):
     codes = unpack_from_int32(packed, num_bits, shape)
-    return (codes.reshape(-1, GROUP_SIZE).float() * scales.reshape(-1, 1)).reshape(shape)
+    return (codes.reshape(-1, GROUP_SIZE).float() * scales.reshape(-1, 1)).reshape(
+        shape
+    )
 
 
 def test_pack_layout_and_exact_roundtrip():
@@ -43,12 +45,14 @@ def test_w8_head_near_lossless_beats_w4():
         packed, scales = _quantize_rtn(w, num_bits)
         deq = _dequant(packed, scales, num_bits, w.shape)
         err[num_bits] = (deq - w).norm() / w.norm()
-    assert err[8] < 0.02          # W8 near-lossless
-    assert err[8] < err[4] / 5    # and dramatically tighter than W4
+    assert err[8] < 0.02  # W8 near-lossless
+    assert err[8] < err[4] / 5  # and dramatically tighter than W4
 
 
 def _tiny_model(d):
-    (d / "config.json").write_text(json.dumps({"architectures": ["X"], "model_type": "qwen3_5_moe"}))
+    (d / "config.json").write_text(
+        json.dumps({"architectures": ["X"], "model_type": "qwen3_5_moe"})
+    )
     save_file(
         {
             "model.layers.0.self_attn.q_proj.weight": torch.randn(64, 2048) * 0.02,

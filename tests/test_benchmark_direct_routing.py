@@ -4,6 +4,7 @@ benchmark.py uses Harness from prehend for context-length routing and
 multi-trajectory selection. These tests verify CLI flags, parameter
 propagation, and dispatch behavior.
 """
+
 import pytest
 
 pytest.importorskip("prehend")
@@ -20,11 +21,13 @@ from model_lab.rlm import benchmark
 # CLI flags
 # ---------------------------------------------------------------------------
 
+
 class TestCLIFlags:
     def _help(self):
         return subprocess.run(
             [sys.executable, "-m", "model_lab.rlm.benchmark", "--help"],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         ).stdout
 
     def test_help_lists_direct_threshold(self):
@@ -51,6 +54,7 @@ class TestCLIFlags:
 # ---------------------------------------------------------------------------
 # _run_one_task dispatch: Harness handles routing internally
 # ---------------------------------------------------------------------------
+
 
 class TestRunOneTaskDispatch:
     """Verify _run_one_task creates a Harness with the right params."""
@@ -160,7 +164,9 @@ class TestRunOneTaskDispatch:
 
     @patch("model_lab.rlm.benchmark.Harness")
     @patch("model_lab.rlm.benchmark.RLMLogger")
-    def test_candidate_parallel_defaults_to_sequential(self, mock_logger_cls, mock_harness_cls):
+    def test_candidate_parallel_defaults_to_sequential(
+        self, mock_logger_cls, mock_harness_cls
+    ):
         mock_response = MagicMock()
         mock_response.response = "42"
         mock_response.metadata = {"mode": "rlm"}
@@ -183,12 +189,15 @@ class TestRunOneTaskDispatch:
 # run_benchmark -> common dict wiring
 # ---------------------------------------------------------------------------
 
+
 class TestRunBenchmarkWiring:
     """A param accepted by run_benchmark but missing from the common dict is
     silently swallowed by params.get defaults in _run_one_task."""
 
     @patch("model_lab.rlm.benchmark._run_tasks_parallel")
-    def test_common_dict_threads_candidate_parallel(self, mock_run, tmp_path, monkeypatch):
+    def test_common_dict_threads_candidate_parallel(
+        self, mock_run, tmp_path, monkeypatch
+    ):
         mock_run.return_value = iter([])
         tasks_dir = tmp_path / "tasks"
         tasks_dir.mkdir()
@@ -197,8 +206,10 @@ class TestRunBenchmarkWiring:
         )
         monkeypatch.setattr(benchmark, "RESULTS_DIR", tmp_path / "results")
         benchmark.run_benchmark(
-            "test-model", "http://localhost:9999/v1",
-            tasks_dir=tasks_dir, candidate_parallel=2,
+            "test-model",
+            "http://localhost:9999/v1",
+            tasks_dir=tasks_dir,
+            candidate_parallel=2,
         )
         common = mock_run.call_args[0][1]
         assert common["candidate_parallel"] == 2

@@ -2,22 +2,38 @@ from model_lab.rlm import judge_client
 
 
 class _FakeMsg:
-    def __init__(self, content): self.content = content
+    def __init__(self, content):
+        self.content = content
+
+
 class _FakeChoice:
-    def __init__(self, content): self.message = _FakeMsg(content)
+    def __init__(self, content):
+        self.message = _FakeMsg(content)
+
+
 class _FakeResp:
-    def __init__(self, content): self.choices = [_FakeChoice(content)]
+    def __init__(self, content):
+        self.choices = [_FakeChoice(content)]
 
 
 class _FakeCompletions:
-    def __init__(self, content): self.content = content; self.kwargs = None
+    def __init__(self, content):
+        self.content = content
+        self.kwargs = None
+
     def create(self, **kwargs):
         self.kwargs = kwargs
         return _FakeResp(self.content)
+
+
 class _FakeChat:
-    def __init__(self, content): self.completions = _FakeCompletions(content)
+    def __init__(self, content):
+        self.completions = _FakeCompletions(content)
+
+
 class _FakeClient:
-    def __init__(self, content): self.chat = _FakeChat(content)
+    def __init__(self, content):
+        self.chat = _FakeChat(content)
 
 
 def test_make_judge_fn_uses_confirmed_wiring_and_parses_verdict():

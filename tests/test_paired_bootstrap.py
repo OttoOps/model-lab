@@ -1,12 +1,15 @@
 """The bootstrap must resample ASKS, not rows, and must not manufacture significance."""
 
-
 from model_lab.eval.paired_bootstrap import bootstrap_diff, per_ask_rates
 
 
 def _ask(i, covered=True, gold=("001",), expected="7 days"):
-    return {"question": f"q{i} " + "x" * 60, "gold_ids": list(gold),
-            "covered": covered, "expected_answer": expected}
+    return {
+        "question": f"q{i} " + "x" * 60,
+        "gold_ids": list(gold),
+        "covered": covered,
+        "expected_answer": expected,
+    }
 
 
 def _artifact(rows):
@@ -16,14 +19,16 @@ def _artifact(rows):
 def test_reps_are_averaged_within_an_ask_not_counted_as_independent():
     asks = [_ask(0), _ask(1)]
     # ask0: 2 of 3 reps cite gold. ask1: 0 of 3.
-    art = _artifact([
-        {"citations": ["001"], "answer": "7 days"},
-        {"citations": ["001"], "answer": "7 days"},
-        {"citations": ["009"], "answer": "9 days"},
-        {"citations": ["009"], "answer": "9 days"},
-        {"citations": ["009"], "answer": "9 days"},
-        {"citations": ["009"], "answer": "9 days"},
-    ])
+    art = _artifact(
+        [
+            {"citations": ["001"], "answer": "7 days"},
+            {"citations": ["001"], "answer": "7 days"},
+            {"citations": ["009"], "answer": "9 days"},
+            {"citations": ["009"], "answer": "9 days"},
+            {"citations": ["009"], "answer": "9 days"},
+            {"citations": ["009"], "answer": "9 days"},
+        ]
+    )
     r = per_ask_rates(art, asks)
     assert r["gold_recall"] == {0: 2 / 3, 1: 0.0}
 
@@ -72,13 +77,13 @@ def test_clustering_widens_the_ci_it_does_not_narrow_it():
     # 20 facts, each contributing 2 perfectly-correlated asks (40 asks, but only 20 facts).
     a, b, clusters = {}, {}, {}
     for f in range(20):
-        val = 1.0 if f % 2 else 0.0          # half favour A, half favour B: a true wash
+        val = 1.0 if f % 2 else 0.0  # half favour A, half favour B: a true wash
         for k in range(2):
             i = f * 2 + k
             a[i], b[i] = val, 1.0 - val
             clusters[i] = f"fact{f}"
 
-    naive = bootstrap_diff(a, b, resamples=4000, seed=0)                       # asks as independent
+    naive = bootstrap_diff(a, b, resamples=4000, seed=0)  # asks as independent
     clustered = bootstrap_diff(a, b, resamples=4000, seed=0, clusters=clusters)
 
     assert naive["n_asks"] == 40 and clustered["n_clusters"] == 20
@@ -86,7 +91,8 @@ def test_clustering_widens_the_ci_it_does_not_narrow_it():
     clust_w = clustered["ci95"][1] - clustered["ci95"][0]
     assert clust_w > naive_w, (
         f"clustering must not manufacture confidence: naive width {naive_w}, "
-        f"clustered {clust_w}")
+        f"clustered {clust_w}"
+    )
     assert not clustered["significant"]
 
 

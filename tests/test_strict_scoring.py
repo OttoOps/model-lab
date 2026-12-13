@@ -3,6 +3,7 @@
 Guards both directions: it must KILL the enumeration false-positive the loose
 substring scorer admits, while PRESERVING verbose-but-correct true positives.
 """
+
 import pytest
 
 pytest.importorskip("prehend")
@@ -17,7 +18,7 @@ def test_enumeration_false_positive_killed():
     # The loose scorer admits this (both candidates appear); strict rejects the
     # hedge because the committed answer still offers alternatives.
     resp = "Hmm, it could be a jade ring or a golden key based on the clues."
-    assert check_answer(resp, "golden key") is True       # loose: false positive
+    assert check_answer(resp, "golden key") is True  # loose: false positive
     assert strict_check_answer(resp, "golden key") is False
 
 

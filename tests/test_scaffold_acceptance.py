@@ -1,4 +1,5 @@
 """Gate logic for the scaffold-optimization loop (src/model_lab/scaffold_loop/acceptance.py)."""
+
 from model_lab.scaffold_loop.acceptance import (
     decide,
     eval_invalid,
@@ -43,7 +44,9 @@ def test_completion_floor_one_ask_tolerated_two_rejected():
     base = _agg(50.0, 60.0, 80.0)
     assert decide(base, _agg(56.0, 60.0 - 6.6, 80.0)).accepted
     d = decide(base, _agg(56.0, 60.0 - 13.4, 80.0))
-    assert not d.accepted and any("completion_pct fell past floor" in r for r in d.reasons)
+    assert not d.accepted and any(
+        "completion_pct fell past floor" in r for r in d.reasons
+    )
 
 
 def test_refusal_floor_uses_uncovered_denominator():

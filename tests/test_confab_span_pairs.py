@@ -3,7 +3,11 @@ import pytest
 pytest.importorskip("prehend")
 
 from model_lab.data.confab_spans import DOCID_RE, find_char_spans, is_repl_output
-from model_lab.data.build_confab_span_dpo_pairs import grounded_id_in, absent_docid, swap_final_id
+from model_lab.data.build_confab_span_dpo_pairs import (
+    grounded_id_in,
+    absent_docid,
+    swap_final_id,
+)
 from model_lab.data.build_corrected_kto import EVAL_GLOB, ROOT
 
 
@@ -34,10 +38,12 @@ def test_is_repl_output():
     # "[REPL Output]:\n<output>" (convert_to_dpo.py:102) -- this module's consumer
     # (build_confab_span_dpo_pairs.py) operates on THAT output, not raw trajectory messages, so
     # it must match "[REPL Output]:", not probe_output_conditioning.py's "Code executed:".
-    assert is_repl_output({
-        "role": "user",
-        "content": "[REPL Output]:\ndict_keys(['300.1', '300.2', '300.3'])",
-    })
+    assert is_repl_output(
+        {
+            "role": "user",
+            "content": "[REPL Output]:\ndict_keys(['300.1', '300.2', '300.3'])",
+        }
+    )
     # A normal task-prompt user turn (no REPL prefix) must NOT be treated as output.
     assert not is_repl_output({"role": "user", "content": "Which items does Dave own?"})
     # Assistant turns are never REPL output, even if their content happens to start similarly.
@@ -62,7 +68,7 @@ def test_swap_final_id_only_touches_last_turn():
         {"role": "assistant", "content": "FINAL: part 300.5 confirmed"},
     ]
     out = swap_final_id(turns, "300.5", "417.9")
-    assert out[0]["content"] == "let me check 300.5"          # earlier turn untouched
+    assert out[0]["content"] == "let me check 300.5"  # earlier turn untouched
     assert out[1]["content"] == "FINAL: part 417.9 confirmed"  # only final turn swapped
 
 
@@ -109,14 +115,21 @@ def _write_fixture(raw_dir, results_path):
     system_prompt = "SYSTEM PROMPT TEXT (canonical placeholder for the fixture)"
     traj = raw_dir / f"{tid}_2026-06-29_00-00-00_deadbeef.jsonl"
     lines = [
-        {"type": "metadata", "timestamp": "2026-06-29T00:00:00", "root_model": "gnosis-medpolicy"},
+        {
+            "type": "metadata",
+            "timestamp": "2026-06-29T00:00:00",
+            "root_model": "gnosis-medpolicy",
+        },
         {
             "type": "iteration",
             "iteration": 1,
             "timestamp": "2026-06-29T00:00:01",
             "prompt": [
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": "Which document covers Policy X? Context: <ctx>"},
+                {
+                    "role": "user",
+                    "content": "Which document covers Policy X? Context: <ctx>",
+                },
             ],
             "response": "```repl\nresults = find('Policy X')\nfor r in results: print(r)\n```",
             "code_blocks": [
@@ -142,7 +155,13 @@ def _write_fixture(raw_dir, results_path):
         for l in lines:
             f.write(json.dumps(l) + "\n")
 
-    results = [{"task_id": tid, "base_task_id": "corpus_niah_999", "outcome": "grounded_correct"}]
+    results = [
+        {
+            "task_id": tid,
+            "base_task_id": "corpus_niah_999",
+            "outcome": "grounded_correct",
+        }
+    ]
     with open(results_path, "w") as f:
         json.dump(results, f)
 
@@ -151,13 +170,16 @@ def _write_fixture(raw_dir, results_path):
     not any(ROOT.glob(EVAL_GLOB)), reason=f"{EVAL_GLOB} is local run data"
 )
 def test_build_emits_one_minimal_pair(tmp_path):
-    raw = tmp_path / "raw"; raw.mkdir()
+    raw = tmp_path / "raw"
+    raw.mkdir()
     results = tmp_path / "run_results.json"
     # Fixture's grounded trajectory (see _write_fixture): iteration 1's REPL output
     # ("doc id: 142.7 title: Policy X") carries the real_id and precedes the final
     # assertion turn (iteration 2, "...is 142.7") -- so the grounding is visible in the
     # PROMPT (grounding-in-prompt construction), not just in the stripped-out chosen turn.
-    _write_fixture(raw, results)   # helper writes 1 grounded corpus trajectory + results row
+    _write_fixture(
+        raw, results
+    )  # helper writes 1 grounded corpus trajectory + results row
     pairs, audit = build(results, raw)
     assert audit["pairs"] == 1
     p = pairs[0]
@@ -165,7 +187,9 @@ def test_build_emits_one_minimal_pair(tmp_path):
     # chosen/rejected are now SINGLE-turn: just the final assistant assertion.
     assert len(p["chosen"]) == 1 and len(p["rejected"]) == 1
     # rejected differs from chosen ONLY by the id swap in that final turn
-    assert p["rejected"][-1]["content"] == p["chosen"][-1]["content"].replace(p["real_id"], p["fake_id"])
+    assert p["rejected"][-1]["content"] == p["chosen"][-1]["content"].replace(
+        p["real_id"], p["fake_id"]
+    )
     # Grounding fix: the real_id must be visible somewhere in the PROMPT (the REPL output
     # that grounds it), since chosen/rejected no longer carry any REPL-output turns.
     assert any(p["real_id"] in t["content"] for t in p["prompt"])
@@ -178,11 +202,14 @@ def test_build_emits_one_minimal_pair(tmp_path):
 
 def test_build_prefixes_pick_up_icd10train_files(tmp_path, monkeypatch):
     import model_lab.data.build_confab_span_dpo_pairs as b
+
     monkeypatch.setattr(b, "trajectory_to_turns", lambda t: [])
     monkeypatch.setattr(b, "load_trajectory", lambda f: f)
     monkeypatch.setattr(b, "canonical_system", lambda: "s")
     (tmp_path / "icd10train_niah_000_c0.jsonl").write_text("{}")
     res = tmp_path / "r.json"
-    res.write_text('[{"task_id": "icd10train_niah_000_c0", "outcome": "grounded_correct"}]')
+    res.write_text(
+        '[{"task_id": "icd10train_niah_000_c0", "outcome": "grounded_correct"}]'
+    )
     pairs, audit = b.build(res, tmp_path, prefixes=("corpus_niah", "icd10train_niah"))
-    assert audit["dropped_no_turns"] == 1     # the icd10train file was found and read
+    assert audit["dropped_no_turns"] == 1  # the icd10train file was found and read

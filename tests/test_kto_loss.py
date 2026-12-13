@@ -4,6 +4,7 @@ The hand-rolled KTO port (src/model_lab/gemma4_unified/train_kto.py) feeds `g = 
 (policy_logp * g).backward(). A sign or factor error there silently trains the
 wrong direction, so pin it numerically.
 """
+
 import pytest
 
 pytest.importorskip("bitsandbytes")
@@ -12,7 +13,9 @@ import math
 
 
 from model_lab.gemma4_unified.train_kto import (
-    imbalance_warning, kto_loss_and_grad, shuffle_examples,
+    imbalance_warning,
+    kto_loss_and_grad,
+    shuffle_examples,
 )
 
 
@@ -30,9 +33,13 @@ def test_grad_matches_finite_difference():
         for h in (-3.0, -0.5, 0.0, 0.5, 3.0):
             for kl in (0.0, 0.4, 1.0):
                 _, g = kto_loss_and_grad(h, kl, label, beta, wd, wu)
-                num = (_loss(h + eps, kl, label, beta, wd, wu)
-                       - _loss(h - eps, kl, label, beta, wd, wu)) / (2 * eps)
-                assert abs(g - num) < 1e-4, f"label={label} h={h} kl={kl}: g={g} num={num}"
+                num = (
+                    _loss(h + eps, kl, label, beta, wd, wu)
+                    - _loss(h - eps, kl, label, beta, wd, wu)
+                ) / (2 * eps)
+                assert abs(g - num) < 1e-4, (
+                    f"label={label} h={h} kl={kl}: g={g} num={num}"
+                )
 
 
 def test_loss_direction():
