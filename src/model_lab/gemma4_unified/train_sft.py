@@ -70,7 +70,10 @@ class _PrintMetricsCallback(TrainerCallback):
 
 def _to_prompt_completion(example):
     """ShareGPT conversation [system, human, gpt] -> {prompt:[system,user], completion:[assistant]}."""
-    msgs = [{"role": _ROLE[t["from"]], "content": t["value"]} for t in example["conversations"]]
+    msgs = [
+        {"role": _ROLE[t["from"]], "content": t["value"]}
+        for t in example["conversations"]
+    ]
     return {"prompt": msgs[:-1], "completion": msgs[-1:]}
 
 
@@ -79,7 +82,9 @@ def tokenized_length(tokenizer, example) -> int:
     if isinstance(example["prompt"], str):
         # Pre-rendered raw-string format: TRL tokenizes prompt+completion directly.
         return len(tokenizer(example["prompt"] + example["completion"])["input_ids"])
-    text = tokenizer.apply_chat_template(example["prompt"] + example["completion"], tokenize=False)
+    text = tokenizer.apply_chat_template(
+        example["prompt"] + example["completion"], tokenize=False
+    )
     return len(tokenizer(text, add_special_tokens=False)["input_ids"])
 
 
@@ -89,22 +94,39 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--data", default="trajectories/sft/training_data_sharegpt.json")
     ap.add_argument("--output", default=".models/gemma-4-12B-sft")
     ap.add_argument("--epochs", type=float, default=3.0)
-    ap.add_argument("--max-steps", type=int, default=-1, help="override epochs for a smoke run")
+    ap.add_argument(
+        "--max-steps", type=int, default=-1, help="override epochs for a smoke run"
+    )
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--max-length", type=int, default=7168)
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=32)
-    ap.add_argument("--device-gb", type=float, default=31.84,
-                    help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)")
-    ap.add_argument("--watchdog-cache", type=float, default=0.90,
-                    help="watchdog empty_cache threshold as fraction of --device-gb")
-    ap.add_argument("--spill-limit-gb", type=float, default=8.0,
-                    help="max tolerated sysmem spill in GB AFTER empty_cache")
-    ap.add_argument("--resume-from-checkpoint", default=None,
-                    help="Resume training from a checkpoint: pass a checkpoint dir path, "
-                         "or 'auto' to use the latest checkpoint in --output. Omit for a fresh run.")
+    ap.add_argument(
+        "--device-gb",
+        type=float,
+        default=31.84,
+        help="dedicated VRAM in GB for watchdog thresholds (RTX 5090 = 31.84)",
+    )
+    ap.add_argument(
+        "--watchdog-cache",
+        type=float,
+        default=0.90,
+        help="watchdog empty_cache threshold as fraction of --device-gb",
+    )
+    ap.add_argument(
+        "--spill-limit-gb",
+        type=float,
+        default=8.0,
+        help="max tolerated sysmem spill in GB AFTER empty_cache",
+    )
+    ap.add_argument(
+        "--resume-from-checkpoint",
+        default=None,
+        help="Resume training from a checkpoint: pass a checkpoint dir path, "
+        "or 'auto' to use the latest checkpoint in --output. Omit for a fresh run.",
+    )
     return ap
 
 
@@ -119,11 +141,16 @@ def build_model(args):
         bnb_4bit_compute_dtype=torch.bfloat16,
     )
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, quantization_config=bnb_config, device_map={"": 0}, dtype=torch.bfloat16
+        args.model,
+        quantization_config=bnb_config,
+        device_map={"": 0},
+        dtype=torch.bfloat16,
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
 
     lora_config = LoraConfig(
         r=args.rank,
@@ -131,8 +158,15 @@ def build_model(args):
         lora_dropout=0.05,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                        "gate_proj", "up_proj", "down_proj"],
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+        ],
     )
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
@@ -152,15 +186,17 @@ def build_dataset(args, tokenizer):
     """
     dataset = load_dataset("json", data_files=args.data, split="train")
     if "conversations" in dataset.column_names:
-        dataset = dataset.map(_to_prompt_completion, remove_columns=dataset.column_names)
+        dataset = dataset.map(
+            _to_prompt_completion, remove_columns=dataset.column_names
+        )
     else:
         assert {"prompt", "completion"} <= set(dataset.column_names), (
             f"expected 'prompt'/'completion' columns, got {dataset.column_names}"
         )
         first = dataset[0]
-        assert isinstance(first["prompt"], str) and isinstance(first["completion"], str), (
-            "prompt/completion must be pre-rendered strings in the raw format"
-        )
+        assert isinstance(first["prompt"], str) and isinstance(
+            first["completion"], str
+        ), "prompt/completion must be pre-rendered strings in the raw format"
         extra = [c for c in dataset.column_names if c not in ("prompt", "completion")]
         if extra:
             dataset = dataset.remove_columns(extra)
@@ -215,14 +251,20 @@ def main() -> None:
         spill_limit_gb=args.spill_limit_gb,
     )
     metrics_cb = _PrintMetricsCallback(log_file=TRAINING_LOG)
-    trainer = SFTTrainer(model=model, args=sft_config, train_dataset=dataset,
-                         processing_class=tokenizer,
-                         callbacks=[watchdog.as_trainer_callback(), metrics_cb])
+    trainer = SFTTrainer(
+        model=model,
+        args=sft_config,
+        train_dataset=dataset,
+        processing_class=tokenizer,
+        callbacks=[watchdog.as_trainer_callback(), metrics_cb],
+    )
     resume = args.resume_from_checkpoint
     if resume in ("auto", "latest", "true", "True"):
         resume = True
     if resume:
-        print(f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}")
+        print(
+            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+        )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)
     print(f"Saved adapter to {args.output}")

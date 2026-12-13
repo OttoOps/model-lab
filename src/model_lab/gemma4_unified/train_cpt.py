@@ -70,8 +70,10 @@ class _PrintMetricsCallback(TrainerCallback):
             return
         eval_loss = logs.get("eval_loss")
         if eval_loss is not None:
-            self._emit(f"cpt eval step {state.global_step} "
-                       f"eval_loss {eval_loss:.4f} eval_ppl {math.exp(min(eval_loss, 20)):.2f}")
+            self._emit(
+                f"cpt eval step {state.global_step} "
+                f"eval_loss {eval_loss:.4f} eval_ppl {math.exp(min(eval_loss, 20)):.2f}"
+            )
             return
         loss = logs.get("loss")
         if loss is None:
@@ -185,7 +187,9 @@ class CPTLossWatchdog(TrainerCallback):
             prev_5 = items[-6:-1]
             mean = sum(prev_5) / len(prev_5)
             if mean > 0 and grad_norm > mean * self.spike_factor:
-                msg = f"grad_norm {grad_norm:.3f} > {self.spike_factor}x mean {mean:.3f}"
+                msg = (
+                    f"grad_norm {grad_norm:.3f} > {self.spike_factor}x mean {mean:.3f}"
+                )
                 self.log_fn(f"[cpt-watchdog] grad norm spike at step {step}: {msg}")
                 return ("grad_spike", msg)
 
@@ -206,18 +210,27 @@ def make_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="google/gemma-4-12B")
     ap.add_argument("--data", required=True)
-    ap.add_argument("--eval-data", default=None,
-                    help="held-out JSONL (e.g. trajectories/cpt/cpt_eval.jsonl) for eval "
-                         "perplexity every --eval-steps; off when omitted")
+    ap.add_argument(
+        "--eval-data",
+        default=None,
+        help="held-out JSONL (e.g. trajectories/cpt/cpt_eval.jsonl) for eval "
+        "perplexity every --eval-steps; off when omitted",
+    )
     ap.add_argument("--eval-steps", type=int, default=50)
     ap.add_argument("--output", default=".models/gemma-4-12B-cpt-kb")
     ap.add_argument("--epochs", type=float, default=3.0)
-    ap.add_argument("--max-steps", type=int, default=-1, help="override epochs for a smoke run")
+    ap.add_argument(
+        "--max-steps", type=int, default=-1, help="override epochs for a smoke run"
+    )
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-5)
-    ap.add_argument("--embedding-lr", type=float, default=2e-6,
-                    help="separate LR for embed_tokens/lm_head (2-10x smaller than --lr)")
+    ap.add_argument(
+        "--embedding-lr",
+        type=float,
+        default=2e-6,
+        help="separate LR for embed_tokens/lm_head (2-10x smaller than --lr)",
+    )
     ap.add_argument("--max-length", type=int, default=2048)
     ap.add_argument("--rank", type=int, default=64)
     ap.add_argument("--alpha", type=int, default=128)
@@ -241,12 +254,17 @@ def build_model(args):
         bnb_4bit_compute_dtype=torch.bfloat16,
     )
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, quantization_config=bnb_config, device_map={"": 0}, dtype=torch.bfloat16,
+        args.model,
+        quantization_config=bnb_config,
+        device_map={"": 0},
+        dtype=torch.bfloat16,
         attn_implementation="sdpa",
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False}
+    )
 
     lora_config = LoraConfig(
         r=args.rank,
@@ -254,9 +272,17 @@ def build_model(args):
         lora_dropout=0.0,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                        "gate_proj", "up_proj", "down_proj",
-                        "embed_tokens", "lm_head"],
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+            "embed_tokens",
+            "lm_head",
+        ],
     )
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
@@ -275,14 +301,20 @@ def _build_optimizer(model, args):
         else:
             other_params.append(param)
 
-    print(f"Optimizer groups: {len(other_params)} main params (lr={args.lr}), "
-          f"{len(embed_params)} embedding params (lr={args.embedding_lr})")
+    print(
+        f"Optimizer groups: {len(other_params)} main params (lr={args.lr}), "
+        f"{len(embed_params)} embedding params (lr={args.embedding_lr})"
+    )
 
     from bitsandbytes.optim import PagedAdamW8bit
-    return PagedAdamW8bit([
-        {"params": other_params, "lr": args.lr},
-        {"params": embed_params, "lr": args.embedding_lr},
-    ], weight_decay=0.1)
+
+    return PagedAdamW8bit(
+        [
+            {"params": other_params, "lr": args.lr},
+            {"params": embed_params, "lr": args.embedding_lr},
+        ],
+        weight_decay=0.1,
+    )
 
 
 def build_dataset(args, tokenizer, data_file=None):
@@ -290,14 +322,19 @@ def build_dataset(args, tokenizer, data_file=None):
     dataset = load_dataset("json", data_files=data_file or args.data, split="train")
 
     def _fits(example):
-        return len(tokenizer.encode(example["text"], add_special_tokens=False)) <= args.max_length
+        return (
+            len(tokenizer.encode(example["text"], add_special_tokens=False))
+            <= args.max_length
+        )
 
     n_before = len(dataset)
     dataset = dataset.filter(_fits, num_proc=4)
     dropped = n_before - len(dataset)
     if dropped:
-        print(f"length filter (<= {args.max_length} tok): kept {len(dataset)}/{n_before} "
-              f"(dropped {dropped})")
+        print(
+            f"length filter (<= {args.max_length} tok): kept {len(dataset)}/{n_before} "
+            f"(dropped {dropped})"
+        )
     else:
         print(f"All {len(dataset)} examples fit within {args.max_length} tokens")
 
@@ -421,7 +458,9 @@ def main() -> None:
     if resume in ("auto", "latest", "true", "True"):
         resume = True
     if resume:
-        print(f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}")
+        print(
+            f"Resuming from checkpoint: {resume if resume is not True else 'latest in ' + args.output}"
+        )
     trainer.train(resume_from_checkpoint=resume)
     trainer.save_model(args.output)
 

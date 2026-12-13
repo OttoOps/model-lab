@@ -3,6 +3,7 @@
 Mirrors src/model_lab/gemma4_unified/orpo_loss.py: the math lives in tiny functions tested
 against autograd on CPU, so train_dpo.py can stay a thin driver.
 """
+
 import math
 import torch
 import torch.nn.functional as F
@@ -48,6 +49,6 @@ def dpop_coeffs(pcv, rc, prv, rr, beta, dpop_lambda):
     """Separate-backward coeffs (chosen, rejected) before grad_accum division.
     chosen = d L/d pcv, rejected = d L/d prv."""
     m = beta * ((pcv - rc) - (prv - rr))
-    g = beta * (1.0 / (1.0 + math.exp(-m)) - 1.0)          # d(-logsigmoid)/d pcv
-    anchor = dpop_lambda if pcv < rc else 0.0               # d(lambda*relu(rc-pcv))/d pcv = -anchor
+    g = beta * (1.0 / (1.0 + math.exp(-m)) - 1.0)  # d(-logsigmoid)/d pcv
+    anchor = dpop_lambda if pcv < rc else 0.0  # d(lambda*relu(rc-pcv))/d pcv = -anchor
     return (g - anchor, -g)

@@ -27,6 +27,7 @@ one grad forward (matched) + two no_grad forwards (matched value + the mismatche
 
 HARD RULES (inherited): gradient checkpointing mandatory; never set expandable_segments.
 """
+
 import argparse
 import json
 import math
@@ -41,14 +42,25 @@ from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
 from transformers import get_linear_schedule_with_warmup
 
 from model_lab.gemma4_unified.train_dpo import (
-    SOFTCAP, TRAINING_LOG, MetricsWatchdog, VRAMWatchdog,
-    _encode_pair, _seq_logp, _selfcheck_flce, _save_checkpoint, _rotate_checkpoints,
-    _snapshot_checkpoint, _resolve_resume, _load_adapter_into, build_model,
+    SOFTCAP,
+    TRAINING_LOG,
+    MetricsWatchdog,
+    VRAMWatchdog,
+    _encode_pair,
+    _seq_logp,
+    _selfcheck_flce,
+    _save_checkpoint,
+    _rotate_checkpoints,
+    _snapshot_checkpoint,
+    _resolve_resume,
+    _load_adapter_into,
+    build_model,
 )
 
 
-def kto_loss_and_grad(h: float, kl: float, label: bool, beta: float,
-                      w_des: float, w_und: float):
+def kto_loss_and_grad(
+    h: float, kl: float, label: bool, beta: float, w_des: float, w_und: float
+):
     """Pure per-example KTO loss + the scalar g s.t. (policy_logp * g).backward()
     accumulates dL/dparam. KL is treated as a detached constant (reference point).
 
@@ -56,14 +68,14 @@ def kto_loss_and_grad(h: float, kl: float, label: bool, beta: float,
       desirable  : h >> KL  -> loss -> 0 ; h << KL -> loss -> w_des
       undesirable: h << KL  -> loss -> 0 ; h >> KL -> loss -> w_und
     """
-    if label:                       # desirable: v = sigmoid(beta*(h - KL))
+    if label:  # desirable: v = sigmoid(beta*(h - KL))
         v = 1.0 / (1.0 + math.exp(-beta * (h - kl)))
         loss = w_des * (1.0 - v)
-        g = -w_des * beta * v * (1.0 - v)        # dL/dh
-    else:                           # undesirable: v = sigmoid(beta*(KL - h))
+        g = -w_des * beta * v * (1.0 - v)  # dL/dh
+    else:  # undesirable: v = sigmoid(beta*(KL - h))
         v = 1.0 / (1.0 + math.exp(-beta * (kl - h)))
         loss = w_und * (1.0 - v)
-        g = w_und * beta * v * (1.0 - v)         # dL/dh  (chain through (KL - h))
+        g = w_und * beta * v * (1.0 - v)  # dL/dh  (chain through (KL - h))
     return loss, g
 
 
@@ -77,9 +89,11 @@ def imbalance_warning(n_des, n_und, w_des, w_und):
     if 1.0 <= r <= 1.5:
         return None
     lo, hi = n_und / n_des * w_und, 1.5 * n_und / n_des * w_und
-    return (f"WARNING: weighted balance w_D*n_D/(w_U*n_U) = {r:.2f} is outside the "
-            f"paper's [1, 1.5] window; set --desirable-weight in [{lo:.2f}, {hi:.2f}] "
-            f"(Ethayarajh 2402.01306 Eq 9)")
+    return (
+        f"WARNING: weighted balance w_D*n_D/(w_U*n_U) = {r:.2f} is outside the "
+        f"paper's [1, 1.5] window; set --desirable-weight in [{lo:.2f}, {hi:.2f}] "
+        f"(Ethayarajh 2402.01306 Eq 9)"
+    )
 
 
 def shuffle_examples(data, seed):
@@ -110,9 +124,13 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--desirable-weight", type=float, default=1.0)
     ap.add_argument("--undesirable-weight", type=float, default=1.0)
     ap.add_argument("--max-length", type=int, default=8192)
-    ap.add_argument("--shuffle-seed", type=int, default=42,
-                    help="deterministic shuffle of kept examples before KL pairing / "
-                         "ref precompute; < 0 keeps raw file order (pre-v0.5 behavior)")
+    ap.add_argument(
+        "--shuffle-seed",
+        type=int,
+        default=42,
+        help="deterministic shuffle of kept examples before KL pairing / "
+        "ref precompute; < 0 keeps raw file order (pre-v0.5 behavior)",
+    )
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--empty-cache-pairs", type=int, default=0)
@@ -124,13 +142,20 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--snapshot-dir", default="")
     ap.add_argument("--device-gb", type=float, default=31.84)
     ap.add_argument("--spill-limit-gb", type=float, default=8.0)
-    ap.add_argument("--mem-fraction", type=float, default=None,
-                    help="hard per-process VRAM cap as a fraction of total (forces a clean "
-                         "OOM before a WDDM spill-to-system-RAM that would segfault the driver; "
-                         "REQUIRED alongside expandable_segments)")
-    ap.add_argument("--paged-optim", action="store_true",
-                    help="use bnb PagedAdamW8bit (pages optimizer state to CPU under "
-                         "VRAM pressure); default AdamW8bit")
+    ap.add_argument(
+        "--mem-fraction",
+        type=float,
+        default=None,
+        help="hard per-process VRAM cap as a fraction of total (forces a clean "
+        "OOM before a WDDM spill-to-system-RAM that would segfault the driver; "
+        "REQUIRED alongside expandable_segments)",
+    )
+    ap.add_argument(
+        "--paged-optim",
+        action="store_true",
+        help="use bnb PagedAdamW8bit (pages optimizer state to CPU under "
+        "VRAM pressure); default AdamW8bit",
+    )
     return ap
 
 
@@ -153,19 +178,26 @@ def main() -> None:
         torch.cuda.set_per_process_memory_fraction(args.mem_fraction, 0)
 
     _training_log = open(TRAINING_LOG, "a")
+
     def _log(msg):
         print(msg, flush=True)
-        _training_log.write(msg + "\n"); _training_log.flush()
+        _training_log.write(msg + "\n")
+        _training_log.flush()
 
-    watchdog = VRAMWatchdog(device_gb=args.device_gb, spill_limit_gb=args.spill_limit_gb,
-                            log_fn=lambda m: _log(f"[watchdog] {m}"))
+    watchdog = VRAMWatchdog(
+        device_gb=args.device_gb,
+        spill_limit_gb=args.spill_limit_gb,
+        log_fn=lambda m: _log(f"[watchdog] {m}"),
+    )
     metrics_wd = MetricsWatchdog(log_fn=_log)
     snap_dir = args.snapshot_dir or os.path.join(args.output, "snapshots")
     snap_steps = {int(s) for s in args.snapshot_at.split(",") if s.strip()}
 
     model, tokenizer = build_model(args)
     lm_head_w = model.get_output_embeddings().weight
-    flce = LigerFusedLinearCrossEntropyLoss(reduction="sum", ignore_index=-100, softcap=SOFTCAP)
+    flce = LigerFusedLinearCrossEntropyLoss(
+        reduction="sum", ignore_index=-100, softcap=SOFTCAP
+    )
     _selfcheck_flce(model, lm_head_w, flce, device)
 
     raw = _read_jsonl(args.data)
@@ -177,9 +209,13 @@ def main() -> None:
             continue
         data.append({"enc": enc, "label": bool(x["label"]), "raw": x})
     n_des, n_und = sum(d["label"] for d in data), sum(1 - d["label"] for d in data)
-    print(f"dataset: {len(data)} kept ({n_des} desirable / {n_und} undesirable), "
-          f"{dropped} dropped (>{args.max_length} tok)")
-    warn = imbalance_warning(n_des, n_und, args.desirable_weight, args.undesirable_weight)
+    print(
+        f"dataset: {len(data)} kept ({n_des} desirable / {n_und} undesirable), "
+        f"{dropped} dropped (>{args.max_length} tok)"
+    )
+    warn = imbalance_warning(
+        n_des, n_und, args.desirable_weight, args.undesirable_weight
+    )
     if warn:
         print(warn, flush=True)
     if args.max_pairs > 0:
@@ -194,15 +230,21 @@ def main() -> None:
     kl_enc = []
     for i in range(len(data)):
         j = (i + 1) % len(data)
-        enc = _encode_pair(tokenizer, data[i]["raw"]["prompt"],
-                           data[j]["raw"]["completion"], args.max_length)
+        enc = _encode_pair(
+            tokenizer,
+            data[i]["raw"]["prompt"],
+            data[j]["raw"]["completion"],
+            args.max_length,
+        )
         kl_enc.append(enc)  # may be None if over-length; handled below
 
     # precompute reference logps (matched) + reference KL logps (mismatched), adapter disabled
     resume_dir = _resolve_resume(args.resume, args.output)
     resume_step, resume_micro, ckpt_state = 0, 0, None
     if resume_dir:
-        ckpt_state = torch.load(os.path.join(resume_dir, "trainer_state.pt"), map_location=device)
+        ckpt_state = torch.load(
+            os.path.join(resume_dir, "trainer_state.pt"), map_location=device
+        )
         ref = ckpt_state["ref_logps"]
         if len(ref) != len(data):
             raise SystemExit(f"resume mismatch: {len(ref)} ref vs {len(data)} examples")
@@ -218,9 +260,13 @@ def main() -> None:
             for i, ex in enumerate(data):
                 with model.disable_adapter():
                     rl = _seq_logp(model, lm_head_w, flce, *ex["enc"], device).item()
-                    rk = (_seq_logp(model, lm_head_w, flce, *kl_enc[i], device).item()
-                          if kl_enc[i] is not None else rl)
-                ref_logps.append(rl); ref_kl_logps.append(rk)
+                    rk = (
+                        _seq_logp(model, lm_head_w, flce, *kl_enc[i], device).item()
+                        if kl_enc[i] is not None
+                        else rl
+                    )
+                ref_logps.append(rl)
+                ref_kl_logps.append(rk)
                 if args.empty_cache_pairs and (i + 1) % args.empty_cache_pairs == 0:
                     torch.cuda.empty_cache()
                 if (i + 1) % 50 == 0 or i == len(data) - 1:
@@ -234,10 +280,13 @@ def main() -> None:
     _Opt = bnb.optim.PagedAdamW8bit if args.paged_optim else bnb.optim.AdamW8bit
     opt = _Opt(params, lr=args.lr, weight_decay=0.0)
     steps_per_epoch = max(1, len(data) // args.grad_accum)
-    total_steps = args.max_steps if args.max_steps > 0 else int(steps_per_epoch * args.epochs)
+    total_steps = (
+        args.max_steps if args.max_steps > 0 else int(steps_per_epoch * args.epochs)
+    )
     sched = get_linear_schedule_with_warmup(opt, int(0.1 * total_steps), total_steps)
     if ckpt_state is not None:
-        opt.load_state_dict(ckpt_state["opt"]); sched.load_state_dict(ckpt_state["sched"])
+        opt.load_state_dict(ckpt_state["opt"])
+        sched.load_state_dict(ckpt_state["sched"])
         del ckpt_state
 
     # bundle ref pairs for checkpoint compatibility with the resume path
@@ -252,7 +301,9 @@ def main() -> None:
     def _maybe_snapshot(step, reason):
         ckpt_path = os.path.join(args.output, f"checkpoint-{step}")
         if not os.path.isdir(ckpt_path):
-            _save_checkpoint(ckpt_path, model, tokenizer, opt, sched, step, micro, ref_pairs)
+            _save_checkpoint(
+                ckpt_path, model, tokenizer, opt, sched, step, micro, ref_pairs
+            )
         _snapshot_checkpoint(ckpt_path, snap_dir, step, reason)
 
     for epoch in range(int(args.epochs) + 1 if args.max_steps <= 0 else 10**9):
@@ -269,35 +320,66 @@ def main() -> None:
             rl, rk = ref_logps[i], ref_kl_logps[i]
             with torch.no_grad():
                 pol = _seq_logp(model, lm_head_w, flce, *ex["enc"], device).item()
-                pol_kl = (_seq_logp(model, lm_head_w, flce, *kl_enc[i], device).item()
-                          if kl_enc[i] is not None else pol)
+                pol_kl = (
+                    _seq_logp(model, lm_head_w, flce, *kl_enc[i], device).item()
+                    if kl_enc[i] is not None
+                    else pol
+                )
             # update detached running KL reference point
-            kl_sum += (pol_kl - rk); kl_n += 1
+            kl_sum += pol_kl - rk
+            kl_n += 1
             kl = max(0.0, kl_sum / kl_n)
             h = pol - rl
-            loss, g = kto_loss_and_grad(h, kl, ex["label"], args.beta,
-                                        args.desirable_weight, args.undesirable_weight)
+            loss, g = kto_loss_and_grad(
+                h,
+                kl,
+                ex["label"],
+                args.beta,
+                args.desirable_weight,
+                args.undesirable_weight,
+            )
             pol_t = _seq_logp(model, lm_head_w, flce, *ex["enc"], device)
             (pol_t * (g / args.grad_accum)).backward()
             micro += 1
             if args.empty_cache_pairs and micro % args.empty_cache_pairs == 0:
                 torch.cuda.empty_cache()
             if watchdog.check(step=micro) == "stop":
-                _save_checkpoint(os.path.join(args.output, f"checkpoint-{step}"),
-                                 model, tokenizer, opt, sched, step, micro, ref_pairs)
+                _save_checkpoint(
+                    os.path.join(args.output, f"checkpoint-{step}"),
+                    model,
+                    tokenizer,
+                    opt,
+                    sched,
+                    step,
+                    micro,
+                    ref_pairs,
+                )
                 _maybe_snapshot(step, "vram-stop")
                 _log(f"[watchdog] emergency stop at micro {micro}")
                 done = True
                 break
             if micro % args.grad_accum == 0:
-                opt.step(); sched.step(); opt.zero_grad(); step += 1
+                opt.step()
+                sched.step()
+                opt.zero_grad()
+                step += 1
                 acc = 1.0 if (h > kl) == ex["label"] else 0.0
-                _log(f"kto step {step}/{total_steps} loss {loss:.4f} h {h:.3f} KL {kl:.3f} "
-                     f"label {int(ex['label'])} lr {sched.get_last_lr()[0]:.2e} "
-                     f"vram {torch.cuda.memory_reserved() / 1e9:.1f}")
+                _log(
+                    f"kto step {step}/{total_steps} loss {loss:.4f} h {h:.3f} KL {kl:.3f} "
+                    f"label {int(ex['label'])} lr {sched.get_last_lr()[0]:.2e} "
+                    f"vram {torch.cuda.memory_reserved() / 1e9:.1f}"
+                )
                 if args.save_every and step % args.save_every == 0:
-                    _save_checkpoint(os.path.join(args.output, f"checkpoint-{step}"),
-                                     model, tokenizer, opt, sched, step, micro, ref_pairs)
+                    _save_checkpoint(
+                        os.path.join(args.output, f"checkpoint-{step}"),
+                        model,
+                        tokenizer,
+                        opt,
+                        sched,
+                        step,
+                        micro,
+                        ref_pairs,
+                    )
                     _rotate_checkpoints(args.output, args.keep_last)
                 if step in snap_steps:
                     _maybe_snapshot(step, "planned")
@@ -310,7 +392,8 @@ def main() -> None:
                     break
 
     os.makedirs(args.output, exist_ok=True)
-    model.save_pretrained(args.output); tokenizer.save_pretrained(args.output)
+    model.save_pretrained(args.output)
+    tokenizer.save_pretrained(args.output)
     print(f"Saved KTO adapter to {args.output}")
 
 
