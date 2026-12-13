@@ -4,6 +4,7 @@ than absolute seconds.
 
 Usage: band_prop.py <wav-or-dir> [...]
 """
+
 import sys
 from pathlib import Path
 
@@ -43,7 +44,7 @@ def analyze(path):
 groups = {}
 for a in sys.argv[1:]:
     p = Path(a)
-    for wav in (sorted(p.glob("*.wav")) if p.is_dir() else [p]):
+    for wav in sorted(p.glob("*.wav")) if p.is_dir() else [p]:
         groups[wav.name] = analyze(wav)
 
 for name, vals in groups.items():

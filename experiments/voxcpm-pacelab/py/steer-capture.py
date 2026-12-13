@@ -18,6 +18,7 @@ Hook: ONE forward hook on model.tts_model.fsq_layer.
 Direction: normalize(mean_slow - mean_fast), points slow-ward by convention.
 Save to <out>.npz + <out>.meta.json via steer_probe.save_direction.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,6 +39,7 @@ _CFG_FAST_ONLY = 2.0
 # ---------------------------------------------------------------------------
 # make_capture_hook
 # ---------------------------------------------------------------------------
+
 
 def make_capture_hook(audio_positions):
     """Create a forward hook for model.tts_model.fsq_layer.
@@ -83,6 +85,7 @@ def make_capture_hook(audio_positions):
 # run_capture  (GPU required - never called in tests)
 # ---------------------------------------------------------------------------
 
+
 def run_capture(args, pairs):
     """Load model, run slow + fast captures, save probe direction.
 
@@ -119,6 +122,7 @@ def run_capture(args, pairs):
         model_id = os.path.basename(args.model.rstrip("/"))
     else:
         from voxcpm.model.voxcpm2 import LoRAConfig  # noqa: PLC0415
+
         with open(os.path.join(args.lora, "lora_config.json")) as fh:
             lora_cfg = json.load(fh)
         model = VoxCPM.from_pretrained(
@@ -204,8 +208,10 @@ def run_capture(args, pairs):
         "model": args.model or args.lora,
         "capture_site": "fsq_layer.output",
         "pairs_sha256": sha256_pairs(pairs),
-        "fast_flags": {k: (float(fv) if isinstance(fv, (int, float)) else str(fv))
-                       for k, fv in fast_flags.items()},
+        "fast_flags": {
+            k: (float(fv) if isinstance(fv, (int, float)) else str(fv))
+            for k, fv in fast_flags.items()
+        },
         "n_pairs": len(pairs),
         "H": H,
         "norm": float(norm),
@@ -226,11 +232,13 @@ def run_capture(args, pairs):
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _acc_merge(dest, src):
     """Merge src MeanAccumulator into dest in-place (accesses internals)."""
     if src.count == 0:
         return
     import numpy as np  # noqa: PLC0415
+
     if dest.count == 0:
         dest._sum = src._sum.copy()
         dest._count = src.count
@@ -255,6 +263,7 @@ def _build_fast_flags(args):
 # ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     ap = argparse.ArgumentParser(
@@ -285,7 +294,7 @@ def main() -> None:
         metavar="BASE",
         default=os.path.join(DEFAULT_OUT_DIR, "direction"),
         help=f"output base path (no extension); writes <BASE>.npz + <BASE>.meta.json "
-             f"(default: {os.path.join(DEFAULT_OUT_DIR, 'direction')})",
+        f"(default: {os.path.join(DEFAULT_OUT_DIR, 'direction')})",
     )
     ap.add_argument(
         "--limit",

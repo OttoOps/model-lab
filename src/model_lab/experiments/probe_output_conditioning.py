@@ -136,6 +136,7 @@ USAGE (DO NOT RUN until the protocol is reviewed and the GPU is cleared)
   # SECONDARY (v13-merged base; defect localisation)
   ... --adapter none --out /tmp/probe_base.json
 """
+
 import argparse
 import glob
 import json
@@ -149,9 +150,9 @@ KTO_DATA = ROOT / "trajectories" / "sft" / "kto_data_corpus.jsonl"
 DEFAULT_BASE = ".models/gemma-4-12B-it-sft-kb-v13-merged"
 DEFAULT_ADAPTER = ".models/gnosis-medpolicy-0.2-kto/checkpoint-27"
 
-CODE_RE = re.compile(r"\b[0-9][0-9A-Z]{8}\b")          # NUCC code, e.g. 394P2293T
-DOCID_RE = re.compile(r"\b\d{2,3}(?:\.\d{1,2})?\b")    # 300.5 / 104 / 002
-REPL_PREFIX = "Code executed:"                          # marks a REPL-output user msg
+CODE_RE = re.compile(r"\b[0-9][0-9A-Z]{8}\b")  # NUCC code, e.g. 394P2293T
+DOCID_RE = re.compile(r"\b\d{2,3}(?:\.\d{1,2})?\b")  # 300.5 / 104 / 002
+REPL_PREFIX = "Code executed:"  # marks a REPL-output user msg
 
 
 # ----------------------------------------------------------------------------- data
@@ -165,10 +166,16 @@ def assert_heldout():
     eval_codes = {t["needle"]["code"] for t in ev}
     overlap = train & eval_codes
     if overlap:
-        raise SystemExit(f"HELD-OUT VIOLATION: {len(overlap)} eval codes are in training "
-                         f"data {sorted(overlap)[:5]}... ABORT.")
-    by_code = {t["needle"]["code"]: (t["needle"]["part_id"], t["expected_answer"]) for t in ev}
-    print(f"[heldout] OK: {len(train)} train codes, {len(eval_codes)} eval codes, 0 overlap")
+        raise SystemExit(
+            f"HELD-OUT VIOLATION: {len(overlap)} eval codes are in training "
+            f"data {sorted(overlap)[:5]}... ABORT."
+        )
+    by_code = {
+        t["needle"]["code"]: (t["needle"]["part_id"], t["expected_answer"]) for t in ev
+    }
+    print(
+        f"[heldout] OK: {len(train)} train codes, {len(eval_codes)} eval codes, 0 overlap"
+    )
     return by_code
 
 
@@ -190,7 +197,9 @@ def load_iterations(jsonl_path):
 
 
 def is_repl_output(msg):
-    return msg.get("role") == "user" and msg.get("content", "").lstrip().startswith(REPL_PREFIX)
+    return msg.get("role") == "user" and msg.get("content", "").lstrip().startswith(
+        REPL_PREFIX
+    )
 
 
 # ------------------------------------------------------------------------ span logic
@@ -246,8 +255,8 @@ def collect_spans(it, by_code, code):
     plus the contexts. Only spans gated as 'present in prior output' count as COPIED."""
     part_id, expected = by_code.get(code, (None, None))
     target = it["response"]
-    ctx_b = it["prompt"]                                  # inference: with REPL outputs
-    ctx_a = [m for m in ctx_b if not is_repl_output(m)]   # training: outputs stripped
+    ctx_b = it["prompt"]  # inference: with REPL outputs
+    ctx_a = [m for m in ctx_b if not is_repl_output(m)]  # training: outputs stripped
     prior = prior_output_text(ctx_b)
 
     copied = []
@@ -258,9 +267,14 @@ def collect_spans(it, by_code, code):
     ctrl = control_span(target, prior)
     confab = confab_id_spans(target, prior, part_id)
     return {
-        "part_id": part_id, "expected": expected, "target": target,
-        "ctx_a": ctx_a, "ctx_b": ctx_b,
-        "copied": copied, "control": [ctrl] if ctrl else [], "confab": confab,
+        "part_id": part_id,
+        "expected": expected,
+        "target": target,
+        "ctx_a": ctx_a,
+        "ctx_b": ctx_b,
+        "copied": copied,
+        "control": [ctrl] if ctrl else [],
+        "confab": confab,
     }
 
 
@@ -275,7 +289,9 @@ def build_scorer(tokenizer, model, lm_head_w, softcap, device):
         if not char_spans:
             return 0.0, 0
         full = messages + [{"role": "assistant", "content": target_text}]
-        rendered = tokenizer.apply_chat_template(full, tokenize=False, add_generation_prompt=False)
+        rendered = tokenizer.apply_chat_template(
+            full, tokenize=False, add_generation_prompt=False
+        )
         # locate the target turn text (last occurrence) and map span chars -> rendered chars
         base = rendered.rfind(target_text)
         if base < 0:
@@ -285,26 +301,28 @@ def build_scorer(tokenizer, model, lm_head_w, softcap, device):
         offs = enc["offset_mapping"]
         # token indices whose char-start falls inside any target span
         want = []
-        for (c0, c1) in char_spans:
+        for c0, c1 in char_spans:
             a, b = base + c0, base + c1
             for ti, (s, e) in enumerate(offs):
-                if s == e:           # special/zero-width
+                if s == e:  # special/zero-width
                     continue
                 if s >= a and s < b:
                     want.append(ti)
-        want = sorted(set(t for t in want if t >= 1))     # need a predecessor position
+        want = sorted(set(t for t in want if t >= 1))  # need a predecessor position
         if not want:
             return 0.0, 0
         input_ids = torch.tensor([ids], device=device)
         with torch.no_grad():
-            hidden = model.get_decoder()(input_ids=input_ids, use_cache=False).last_hidden_state[0]
+            hidden = model.get_decoder()(
+                input_ids=input_ids, use_cache=False
+            ).last_hidden_state[0]
             prev = torch.tensor([t - 1 for t in want], device=device)
             gold = torch.tensor([ids[t] for t in want], device=device)
-            h = hidden.index_select(0, prev).float()       # [|want|, H]
-            logits = h @ lm_head_w.float().T               # [|want|, vocab]
+            h = hidden.index_select(0, prev).float()  # [|want|, H]
+            logits = h @ lm_head_w.float().T  # [|want|, vocab]
             logits = softcap * torch.tanh(logits / softcap)
             logp = torch.log_softmax(logits, dim=-1)
-            nll = -logp.gather(1, gold.unsqueeze(1)).squeeze(1)   # [|want|]
+            nll = -logp.gather(1, gold.unsqueeze(1)).squeeze(1)  # [|want|]
         return float(nll.sum().item()), len(want)
 
     return span_token_nll
@@ -314,11 +332,19 @@ def build_scorer(tokenizer, model, lm_head_w, softcap, device):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=DEFAULT_BASE)
-    ap.add_argument("--adapter", default=DEFAULT_ADAPTER,
-                    help="LoRA checkpoint dir, or 'none' for the bare base model")
-    ap.add_argument("--transcripts", default="benchmarks/kto-s27__corpus_niah__baseline/raw/*.jsonl")
-    ap.add_argument("--summary", default="benchmarks/kto-s27__corpus_niah__baseline.json",
-                    help="scored summary json; grounded_correct task_ids are selected")
+    ap.add_argument(
+        "--adapter",
+        default=DEFAULT_ADAPTER,
+        help="LoRA checkpoint dir, or 'none' for the bare base model",
+    )
+    ap.add_argument(
+        "--transcripts", default="benchmarks/kto-s27__corpus_niah__baseline/raw/*.jsonl"
+    )
+    ap.add_argument(
+        "--summary",
+        default="benchmarks/kto-s27__corpus_niah__baseline.json",
+        help="scored summary json; grounded_correct task_ids are selected",
+    )
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--out", default="/tmp/probe_output_conditioning.json")
@@ -327,8 +353,11 @@ def main():
     args = ap.parse_args()
 
     log = open(args.log, "a")
+
     def say(m):
-        print(m, flush=True); log.write(m + "\n"); log.flush()
+        print(m, flush=True)
+        log.write(m + "\n")
+        log.flush()
 
     by_code = assert_heldout()
     gc_ids = gc_task_ids(args.summary)
@@ -336,8 +365,15 @@ def main():
 
     # ---- model (loaded exactly as training does) ----
     import torch
-    from model_lab.gemma4_unified.train_dpo import build_model, _load_adapter_into, SOFTCAP
-    model, tokenizer = build_model(SimpleNamespace(model=args.base, rank=args.rank, alpha=args.alpha))
+    from model_lab.gemma4_unified.train_dpo import (
+        build_model,
+        _load_adapter_into,
+        SOFTCAP,
+    )
+
+    model, tokenizer = build_model(
+        SimpleNamespace(model=args.base, rank=args.rank, alpha=args.alpha)
+    )
     if args.adapter and args.adapter.lower() != "none":
         _load_adapter_into(model, args.adapter)
         say(f"[probe] loaded adapter {args.adapter}")
@@ -349,8 +385,10 @@ def main():
     score = build_scorer(tokenizer, model, lm_head_w, SOFTCAP, device)
 
     # ---- per-trajectory accumulation ----
-    per_traj = []   # one record per trajectory: summed nll + token counts per (span,cond)
-    files = sorted(glob.glob(str(ROOT / args.transcripts)) or glob.glob(args.transcripts))
+    per_traj = []  # one record per trajectory: summed nll + token counts per (span,cond)
+    files = sorted(
+        glob.glob(str(ROOT / args.transcripts)) or glob.glob(args.transcripts)
+    )
     for f in files:
         tid = re.search(r"(corpus_niah_eval_\d+)", Path(f).name)
         tid = tid.group(1) if tid else None
@@ -361,7 +399,9 @@ def main():
             continue
         code_m = CODE_RE.search(" ".join(m["content"] for m in its[0]["prompt"]))
         code = code_m.group(0) if code_m else None
-        acc = {st: {"a": [0.0, 0], "b": [0.0, 0]} for st in ("copied", "control", "confab")}
+        acc = {
+            st: {"a": [0.0, 0], "b": [0.0, 0]} for st in ("copied", "control", "confab")
+        }
         for it in its:
             s = collect_spans(it, by_code, code)
             for st in ("copied", "control", "confab"):
@@ -372,12 +412,16 @@ def main():
                 nb, cb = score(s["ctx_b"], s["target"], spans)
                 # only keep when both conditions resolved the same token count
                 if ca and cb and ca == cb:
-                    acc[st]["a"][0] += na; acc[st]["a"][1] += ca
-                    acc[st]["b"][0] += nb; acc[st]["b"][1] += cb
+                    acc[st]["a"][0] += na
+                    acc[st]["a"][1] += ca
+                    acc[st]["b"][0] += nb
+                    acc[st]["b"][1] += cb
         per_traj.append({"task_id": tid, "code": code, "acc": acc})
         c = acc["copied"]
-        say(f"[traj {tid}] copied_tok={c['a'][1]} "
-            f"NLL_a={_m(c['a']):.3f} NLL_b={_m(c['b']):.3f} d={_m(c['a'])-_m(c['b']):+.3f}")
+        say(
+            f"[traj {tid}] copied_tok={c['a'][1]} "
+            f"NLL_a={_m(c['a']):.3f} NLL_b={_m(c['b']):.3f} d={_m(c['a']) - _m(c['b']):+.3f}"
+        )
 
     report(per_traj, args, say)
 
@@ -396,8 +440,10 @@ def report(per_traj, args, say):
         return s, n
 
     def did(records):
-        ca, na = agg(records, "copied", "a"); cb, nb = agg(records, "copied", "b")
-        la, ma = agg(records, "control", "a"); lb, mb = agg(records, "control", "b")
+        ca, na = agg(records, "copied", "a")
+        cb, nb = agg(records, "copied", "b")
+        la, ma = agg(records, "control", "a")
+        lb, mb = agg(records, "control", "b")
         if not (na and nb and ma and mb):
             return None
         d_copied = ca / na - cb / nb
@@ -405,45 +451,76 @@ def report(per_traj, args, say):
         return d_copied, d_control, d_copied - d_control
 
     base = did(per_traj)
-    out = {"adapter": args.adapter, "n_traj": len(per_traj),
-           # per-trajectory accumulators dumped so separate-adapter runs (s27, s25)
-           # can be POOLED offline into one DiD + bootstrap (method unchanged).
-           "per_traj": [{"task_id": r["task_id"], "code": r["code"], "acc": r["acc"]}
-                        for r in per_traj]}
+    out = {
+        "adapter": args.adapter,
+        "n_traj": len(per_traj),
+        # per-trajectory accumulators dumped so separate-adapter runs (s27, s25)
+        # can be POOLED offline into one DiD + bootstrap (method unchanged).
+        "per_traj": [
+            {"task_id": r["task_id"], "code": r["code"], "acc": r["acc"]}
+            for r in per_traj
+        ],
+    }
     for st in ("copied", "control", "confab"):
         a, b = agg(per_traj, st, "a"), agg(per_traj, st, "b")
-        out[st] = {"nll_a": _m(a), "nll_b": _m(b), "drop_a_minus_b": _m(a) - _m(b),
-                   "tokens": a[1]}
+        out[st] = {
+            "nll_a": _m(a),
+            "nll_b": _m(b),
+            "drop_a_minus_b": _m(a) - _m(b),
+            "tokens": a[1],
+        }
     if base:
         d_copied, d_control, DiD = base
         # trajectory-level bootstrap CI on DiD
         boots = []
-        usable = [r for r in per_traj if r["acc"]["copied"]["a"][1] and r["acc"]["control"]["a"][1]]
+        usable = [
+            r
+            for r in per_traj
+            if r["acc"]["copied"]["a"][1] and r["acc"]["control"]["a"][1]
+        ]
         for _ in range(args.bootstrap if usable else 0):
             samp = [random.choice(usable) for _ in usable]
             d = did(samp)
             if d:
                 boots.append(d[2])
         boots.sort()
-        ci = (boots[int(0.025 * len(boots))], boots[int(0.975 * len(boots))]) if boots else (None, None)
-        out["DiD"] = {"d_copied": d_copied, "d_control": d_control, "value": DiD,
-                      "ci95": ci, "n_bootstrap": len(boots)}
+        ci = (
+            (boots[int(0.025 * len(boots))], boots[int(0.975 * len(boots))])
+            if boots
+            else (None, None)
+        )
+        out["DiD"] = {
+            "d_copied": d_copied,
+            "d_control": d_control,
+            "value": DiD,
+            "ci95": ci,
+            "n_bootstrap": len(boots),
+        }
         # pre-registered decision
         lo, hi = ci
         if DiD <= 0.10 and (hi is not None and hi < 0.50):
             verdict = "B1_JUSTIFIED (model does not condition on outputs; build interleave+mask)"
         elif DiD >= 0.50 and d_copied >= 0.50 and (lo is not None and lo > 0.10):
-            verdict = "SHELVE_B1 -> B2+A1 (model already conditions; confab is parametric)"
+            verdict = (
+                "SHELVE_B1 -> B2+A1 (model already conditions; confab is parametric)"
+            )
         else:
             verdict = "INCONCLUSIVE (expand n / inspect; do NOT build B1 yet)"
         out["verdict"] = verdict
         say("\n================ RESULT ================")
-        say(f"n_traj={len(per_traj)}  copied_tokens={out['copied']['tokens']}  "
-            f"control_tokens={out['control']['tokens']}  confab_tokens={out['confab']['tokens']}")
-        say(f"d_copied ={d_copied:+.3f}  d_control={d_control:+.3f}  "
-            f"confab_drop={out['confab']['drop_a_minus_b']:+.3f}")
-        say(f"DiD      ={DiD:+.3f}  CI95=({ci[0]:+.3f},{ci[1]:+.3f})" if ci[0] is not None
-            else f"DiD={DiD:+.3f} (no CI)")
+        say(
+            f"n_traj={len(per_traj)}  copied_tokens={out['copied']['tokens']}  "
+            f"control_tokens={out['control']['tokens']}  confab_tokens={out['confab']['tokens']}"
+        )
+        say(
+            f"d_copied ={d_copied:+.3f}  d_control={d_control:+.3f}  "
+            f"confab_drop={out['confab']['drop_a_minus_b']:+.3f}"
+        )
+        say(
+            f"DiD      ={DiD:+.3f}  CI95=({ci[0]:+.3f},{ci[1]:+.3f})"
+            if ci[0] is not None
+            else f"DiD={DiD:+.3f} (no CI)"
+        )
         say(f"VERDICT  : {verdict}")
     else:
         out["verdict"] = "NO_DATA (no usable copied+control spans found)"

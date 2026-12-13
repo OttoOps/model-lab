@@ -16,6 +16,7 @@ generations with scripts/eval_degradation (syntax validity / stutter / repetitio
         --prompts-from trajectories/raw --n-prompts 5 \
         --out benchmarks/degradation_probe_dpo.json
 """
+
 import argparse
 import glob
 import json
@@ -68,11 +69,17 @@ def snapshot_dirs(adapters_dir: str):
 
 @torch.no_grad()
 def generate(model, tokenizer, messages, max_new_tokens, device):
-    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    text = tokenizer.apply_chat_template(
+        messages, tokenize=False, add_generation_prompt=True
+    )
     ids = tokenizer(text, return_tensors="pt", add_special_tokens=False).to(device)
-    out = model.generate(**ids, max_new_tokens=max_new_tokens, do_sample=False,
-                         pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id)
-    gen = out[0, ids["input_ids"].shape[1]:]
+    out = model.generate(
+        **ids,
+        max_new_tokens=max_new_tokens,
+        do_sample=False,
+        pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
+    )
+    gen = out[0, ids["input_ids"].shape[1] :]
     return tokenizer.decode(gen, skip_special_tokens=True)
 
 
@@ -88,7 +95,9 @@ def score_generations(responses: list[str]) -> dict:
     return {
         "code_blocks": blocks,
         "syntax_valid_pct": ed._pct(valid, blocks),
-        "no_code_pct": ed._pct(sum(1 for r in responses if not ed.extract_code_fences(r)), n),
+        "no_code_pct": ed._pct(
+            sum(1 for r in responses if not ed.extract_code_fences(r)), n
+        ),
         "stutter_pct": ed._pct(stutter, n),
         "repetition_pct": ed._pct(repetition, n),
     }
@@ -108,11 +117,16 @@ def main():
 
     device = torch.device("cuda:0")
     tokenizer = AutoTokenizer.from_pretrained(args.base)
-    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                             bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16)
+    bnb = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.bfloat16,
+    )
     print("loading base 4-bit ...", flush=True)
-    base = AutoModelForCausalLM.from_pretrained(args.base, quantization_config=bnb,
-                                                device_map={"": 0}, dtype=torch.bfloat16)
+    base = AutoModelForCausalLM.from_pretrained(
+        args.base, quantization_config=bnb, device_map={"": 0}, dtype=torch.bfloat16
+    )
     base.config.use_cache = True
     base.eval()
 
@@ -125,7 +139,10 @@ def main():
 
     # step 0 = base reference (no adapter)
     print("probing step 0 (base v13) ...", flush=True)
-    resp0 = [generate(base, tokenizer, p["messages"], args.max_new_tokens, device) for p in prompts]
+    resp0 = [
+        generate(base, tokenizer, p["messages"], args.max_new_tokens, device)
+        for p in prompts
+    ]
     results.append({"step": 0, **score_generations(resp0)})
     print(f"  step 0: {results[-1]}", flush=True)
 
@@ -142,24 +159,44 @@ def main():
                 model.load_adapter(d, adapter_name="probe")
             model.set_adapter("probe")
             model.eval()
-            resps = [generate(model, tokenizer, p["messages"], args.max_new_tokens, device)
-                     for p in prompts]
-            row = {"step": step if step != 10**9 else 41, "label": str(label),
-                   **score_generations(resps)}
+            resps = [
+                generate(model, tokenizer, p["messages"], args.max_new_tokens, device)
+                for p in prompts
+            ]
+            row = {
+                "step": step if step != 10**9 else 41,
+                "label": str(label),
+                **score_generations(resps),
+            }
             results.append(row)
-            print(f"  step {label}: syntax_valid={row['syntax_valid_pct']}% "
-                  f"stutter={row['stutter_pct']}% rep={row['repetition_pct']}% "
-                  f"no_code={row['no_code_pct']}%", flush=True)
+            print(
+                f"  step {label}: syntax_valid={row['syntax_valid_pct']}% "
+                f"stutter={row['stutter_pct']}% rep={row['repetition_pct']}% "
+                f"no_code={row['no_code_pct']}%",
+                flush=True,
+            )
             model.delete_adapter("probe")
         except Exception as e:  # robust: one bad snapshot shouldn't kill the curve
             print(f"  step {label}: ERROR {type(e).__name__}: {e}", flush=True)
-            results.append({"step": step if step != 10**9 else 41, "label": str(label),
-                            "error": f"{type(e).__name__}: {e}"})
+            results.append(
+                {
+                    "step": step if step != 10**9 else 41,
+                    "label": str(label),
+                    "error": f"{type(e).__name__}: {e}",
+                }
+            )
         # persist after each snapshot so a kill keeps progress
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-        json.dump({"base": args.base, "adapters_dir": args.adapters_dir,
-                   "prompts": [p["file"] for p in prompts], "curve": results},
-                  open(args.out, "w"), indent=2)
+        json.dump(
+            {
+                "base": args.base,
+                "adapters_dir": args.adapters_dir,
+                "prompts": [p["file"] for p in prompts],
+                "curve": results,
+            },
+            open(args.out, "w"),
+            indent=2,
+        )
 
     print(f"\nwrote degradation curve -> {args.out}")
 

@@ -7,6 +7,7 @@ single whole-file value.
 
 Usage: band_trend.py <wav-or-dir> [more ...]
 """
+
 import json
 import sys
 from pathlib import Path
@@ -40,7 +41,9 @@ def band_fracs(spec, freqs):
     tot = s[:, (freqs >= 0) & (freqs < 8000)].sum()
     out = {}
     for name, (lo, hi) in BANDS.items():
-        out[name] = float(s[:, (freqs >= lo) & (freqs < hi)].sum() / tot) if tot > 0 else 0.0
+        out[name] = (
+            float(s[:, (freqs >= lo) & (freqs < hi)].sum() / tot) if tot > 0 else 0.0
+        )
     return out
 
 
@@ -51,7 +54,7 @@ def analyze(path):
     win = int(WIN_S * sr)
     windows = []
     for i, start in enumerate(range(0, len(x) - win + 1, win)):
-        spec, freqs = stft_mag(x[start:start + win], sr)
+        spec, freqs = stft_mag(x[start : start + win], sr)
         if spec is None:
             continue
         windows.append({"t0": i * WIN_S, **band_fracs(spec, freqs)})
@@ -79,5 +82,7 @@ rows = [analyze(p) for p in paths]
 for r in rows:
     slope = r.get("b0_1k_slope_per_min")
     s = f" slope={slope:+.4f}/min" if slope is not None else ""
-    print(f"{Path(r['wav']).name:50s} dur={r['dur_s']:6.1f}s b0_1k mean={r['b0_1k_mean']:.3f} first={r['b0_1k_first']:.3f} last={r['b0_1k_last']:.3f}{s}")
+    print(
+        f"{Path(r['wav']).name:50s} dur={r['dur_s']:6.1f}s b0_1k mean={r['b0_1k_mean']:.3f} first={r['b0_1k_first']:.3f} last={r['b0_1k_last']:.3f}{s}"
+    )
 json.dump(rows, open("band_trend_last.json", "w"), indent=2)

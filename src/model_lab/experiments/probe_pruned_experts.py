@@ -43,50 +43,77 @@ TOOL_CALL_PROMPTS = [
     # Bare-default: just the system + a user query (the exact failure mode)
     [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": 'Your context is a str with 12286 total characters.\n\n'
-         'Think step-by-step on what to do using the REPL environment to answer: '
-         '"How many lines beginning with \'TIMELY-FILING-ENTRY\' appear? Give the exact count."'},
+        {
+            "role": "user",
+            "content": "Your context is a str with 12286 total characters.\n\n"
+            "Think step-by-step on what to do using the REPL environment to answer: "
+            "\"How many lines beginning with 'TIMELY-FILING-ENTRY' appear? Give the exact count.\"",
+        },
     ],
     [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": 'Your context is a str with 8421 total characters.\n\n'
-         'Use the REPL to find: "What is the total dollar amount across all billing entries?"'},
+        {
+            "role": "user",
+            "content": "Your context is a str with 8421 total characters.\n\n"
+            'Use the REPL to find: "What is the total dollar amount across all billing entries?"',
+        },
     ],
     [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": 'Your context is a str with 15302 total characters.\n\n'
-         'Start by examining the context variable to understand its structure, then answer: '
-         '"List all unique department names mentioned."'},
+        {
+            "role": "user",
+            "content": "Your context is a str with 15302 total characters.\n\n"
+            "Start by examining the context variable to understand its structure, then answer: "
+            '"List all unique department names mentioned."',
+        },
     ],
     [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": 'Your context is a str with 6891 total characters.\n\n'
-         'You have not interacted with the REPL environment yet. Your next action should be '
-         'to look through the context. Answer: "How many records have status APPROVED?"'},
+        {
+            "role": "user",
+            "content": "Your context is a str with 6891 total characters.\n\n"
+            "You have not interacted with the REPL environment yet. Your next action should be "
+            'to look through the context. Answer: "How many records have status APPROVED?"',
+        },
     ],
     # With explicit-repl hint (the variant that passes)
     [
-        {"role": "system", "content": SYSTEM_PROMPT +
-         "\n\nIMPORTANT: When you want to run Python, output a ```repl ... ``` "
-         "fenced code block. Do not use any other tool-call syntax."},
-        {"role": "user", "content": 'Your context is a str with 12286 total characters.\n\n'
-         'Think step-by-step on what to do using the REPL environment to answer: '
-         '"How many lines beginning with \'TIMELY-FILING-ENTRY\' appear?"'},
+        {
+            "role": "system",
+            "content": SYSTEM_PROMPT
+            + "\n\nIMPORTANT: When you want to run Python, output a ```repl ... ``` "
+            "fenced code block. Do not use any other tool-call syntax.",
+        },
+        {
+            "role": "user",
+            "content": "Your context is a str with 12286 total characters.\n\n"
+            "Think step-by-step on what to do using the REPL environment to answer: "
+            "\"How many lines beginning with 'TIMELY-FILING-ENTRY' appear?\"",
+        },
     ],
     # More bare-default variations
     [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": 'Context has 9200 characters. Use the REPL to count '
-         'how many times "DENIED" appears in the context.'},
+        {
+            "role": "user",
+            "content": "Context has 9200 characters. Use the REPL to count "
+            'how many times "DENIED" appears in the context.',
+        },
     ],
     [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": 'Context is 11500 chars. Examine it and extract all dates.'},
+        {
+            "role": "user",
+            "content": "Context is 11500 chars. Examine it and extract all dates.",
+        },
     ],
     [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": 'You have a context variable with billing data. '
-         'Write REPL code to parse and summarize it.'},
+        {
+            "role": "user",
+            "content": "You have a context variable with billing data. "
+            "Write REPL code to parse and summarize it.",
+        },
     ],
 ]
 
@@ -95,16 +122,23 @@ def tokenize_prompts(tokenizer, prompts, max_length=1024):
     """Tokenize chat prompts into BatchEncoding objects for the observer."""
     batches = []
     for messages in prompts:
-        text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        encoded = tokenizer(text, return_tensors="pt", truncation=True, max_length=max_length)
+        text = tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True
+        )
+        encoded = tokenizer(
+            text, return_tensors="pt", truncation=True, max_length=max_length
+        )
         batches.append(encoded)
     return batches
 
 
 def main():
     model_path = Path.home() / "src/reap/artifacts/models/gemma-4-26B-A4B-text"
-    obs_path = (Path.home() / "src/reap/artifacts/gemma-4-26B-A4B-text"
-                / "evol-codealpaca-v1/layerwise/observations_gemma4_layerwise.pt")
+    obs_path = (
+        Path.home()
+        / "src/reap/artifacts/gemma-4-26B-A4B-text"
+        / "evol-codealpaca-v1/layerwise/observations_gemma4_layerwise.pt"
+    )
 
     if not model_path.exists():
         sys.exit(f"Model not found at {model_path}")
@@ -128,7 +162,9 @@ def main():
     for i, b in enumerate(batches):
         print(f"  prompt {i}: {b['input_ids'].shape[1]} tokens")
 
-    print(f"\nLoading 26B model (low_cpu_mem_usage=True, no quantization - layerwise observer)")
+    print(
+        f"\nLoading 26B model (low_cpu_mem_usage=True, no quantization - layerwise observer)"
+    )
     model = AutoModelForCausalLM.from_pretrained(
         str(model_path),
         torch_dtype=torch.bfloat16,
@@ -157,7 +193,9 @@ def main():
     # Compare: for each layer, which experts are differentially important
     # for tool-call vs evol-codealpaca?
     print("\n" + "=" * 80)
-    print("DIFFERENTIAL EXPERT ANALYSIS: tool-call prompts vs evol-codealpaca calibration")
+    print(
+        "DIFFERENTIAL EXPERT ANALYSIS: tool-call prompts vs evol-codealpaca calibration"
+    )
     print("=" * 80)
 
     tc_total_tokens = tc_obs[0]["total_tokens"]
@@ -175,7 +213,11 @@ def main():
         tc_freq_raw = tc_obs[layer_idx].get("expert_frequency")
         if tc_freq_raw is None:
             continue
-        tc_freq = tc_freq_raw.float() / tc_total_tokens if tc_total_tokens > 0 else tc_freq_raw.float()
+        tc_freq = (
+            tc_freq_raw.float() / tc_total_tokens
+            if tc_total_tokens > 0
+            else tc_freq_raw.float()
+        )
 
         # Normalize REAP scores
         orig_reap = orig_obs[layer_idx]["reap"]
@@ -196,39 +238,57 @@ def main():
             reap_ratio = tr / max(orr, 1e-8)
 
             if freq_ratio > 1.5 or reap_ratio > 1.5:
-                flagged_experts.append({
-                    "layer": layer_idx,
-                    "expert": expert_id,
-                    "orig_freq": of,
-                    "tc_freq": tf,
-                    "freq_ratio": freq_ratio,
-                    "orig_reap": orr,
-                    "tc_reap": tr,
-                    "reap_ratio": reap_ratio,
-                })
+                flagged_experts.append(
+                    {
+                        "layer": layer_idx,
+                        "expert": expert_id,
+                        "orig_freq": of,
+                        "tc_freq": tf,
+                        "freq_ratio": freq_ratio,
+                        "orig_reap": orr,
+                        "tc_reap": tr,
+                        "reap_ratio": reap_ratio,
+                    }
+                )
 
     if flagged_experts:
         print(f"\n{'PRUNED experts MORE important for tool-call prompts':}")
-        print(f"{'Layer':>5} {'Expert':>6} {'Freq(orig)':>10} {'Freq(tc)':>10} {'Freq ratio':>10} "
-              f"{'REAP(orig)':>10} {'REAP(tc)':>10} {'REAP ratio':>10}")
+        print(
+            f"{'Layer':>5} {'Expert':>6} {'Freq(orig)':>10} {'Freq(tc)':>10} {'Freq ratio':>10} "
+            f"{'REAP(orig)':>10} {'REAP(tc)':>10} {'REAP ratio':>10}"
+        )
         print("-" * 82)
         for e in sorted(flagged_experts, key=lambda x: -x["reap_ratio"]):
-            print(f"{e['layer']:5d} {e['expert']:6d} {e['orig_freq']:10.5f} {e['tc_freq']:10.5f} "
-                  f"{e['freq_ratio']:10.2f} {e['orig_reap']:10.4f} {e['tc_reap']:10.4f} "
-                  f"{e['reap_ratio']:10.2f}")
-        print(f"\nTotal: {len(flagged_experts)} pruned experts flagged across {len(set(e['layer'] for e in flagged_experts))} layers")
+            print(
+                f"{e['layer']:5d} {e['expert']:6d} {e['orig_freq']:10.5f} {e['tc_freq']:10.5f} "
+                f"{e['freq_ratio']:10.2f} {e['orig_reap']:10.4f} {e['tc_reap']:10.4f} "
+                f"{e['reap_ratio']:10.2f}"
+            )
+        print(
+            f"\nTotal: {len(flagged_experts)} pruned experts flagged across {len(set(e['layer'] for e in flagged_experts))} layers"
+        )
     else:
         print("\nNo pruned experts show differential importance for tool-call prompts.")
 
     # Save for further analysis
     out_path = Path("scripts/tool_call_expert_analysis.json")
     with open(out_path, "w") as f:
-        json.dump({
-            "flagged_experts": flagged_experts,
-            "pruned_per_layer": {str(k): sorted(v) for k, v in pruned_per_layer.items()},
-            "tc_total_tokens": int(tc_total_tokens) if isinstance(tc_total_tokens, (int, float)) else tc_total_tokens.item() if hasattr(tc_total_tokens, 'item') else int(tc_total_tokens),
-            "orig_total_tokens": orig_total_tokens,
-        }, f, indent=2)
+        json.dump(
+            {
+                "flagged_experts": flagged_experts,
+                "pruned_per_layer": {
+                    str(k): sorted(v) for k, v in pruned_per_layer.items()
+                },
+                "tc_total_tokens": int(tc_total_tokens)
+                if isinstance(tc_total_tokens, (int, float))
+                else tc_total_tokens.item()
+                if hasattr(tc_total_tokens, "item")
+                else int(tc_total_tokens),
+                "orig_total_tokens": orig_total_tokens,
+            },
+            f,
+            indent=2,
+        )
     print(f"\nFull analysis saved to {out_path}")
 
 

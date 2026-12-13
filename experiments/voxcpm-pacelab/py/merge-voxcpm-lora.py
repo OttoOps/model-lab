@@ -27,18 +27,37 @@ def _parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(
         description="Merge a VoxCPM LoRA checkpoint into base weights with optional scale control."
     )
-    ap.add_argument("--lora", required=True,
-                    help="Checkpoint dir with lora_weights.safetensors + lora_config.json")
-    ap.add_argument("--out", required=True,
-                    help="Output directory for the merged model")
-    ap.add_argument("--scale", type=float, default=None,
-                    help="Global LoRA scale applied to all prefixes (default: 1.0)")
-    ap.add_argument("--scale-lm", type=float, default=None,
-                    help="LM-prefix scale override (base_lm., residual_lm.); overrides --scale")
-    ap.add_argument("--scale-dit", type=float, default=None,
-                    help="DiT-prefix scale override (feat_decoder.); overrides --scale")
-    ap.add_argument("--force", action="store_true",
-                    help="Overwrite existing model.safetensors in --out")
+    ap.add_argument(
+        "--lora",
+        required=True,
+        help="Checkpoint dir with lora_weights.safetensors + lora_config.json",
+    )
+    ap.add_argument(
+        "--out", required=True, help="Output directory for the merged model"
+    )
+    ap.add_argument(
+        "--scale",
+        type=float,
+        default=None,
+        help="Global LoRA scale applied to all prefixes (default: 1.0)",
+    )
+    ap.add_argument(
+        "--scale-lm",
+        type=float,
+        default=None,
+        help="LM-prefix scale override (base_lm., residual_lm.); overrides --scale",
+    )
+    ap.add_argument(
+        "--scale-dit",
+        type=float,
+        default=None,
+        help="DiT-prefix scale override (feat_decoder.); overrides --scale",
+    )
+    ap.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite existing model.safetensors in --out",
+    )
     return ap.parse_args()
 
 
