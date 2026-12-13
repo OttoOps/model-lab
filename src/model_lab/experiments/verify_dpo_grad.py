@@ -23,6 +23,7 @@ the decomposition were wrong, B would diverge far beyond it.
 
 import argparse  # noqa: I001  # import order kept until #18
 import json
+from typing import cast
 
 import torch
 import torch.nn.functional as F
@@ -35,7 +36,7 @@ from qwen3_moe_fused.lora import patch_lora_config
 from model_lab.gemma4_moe_fused.train_dpo import _collapse, _encode, _seq_logp, SOFTCAP
 
 
-def _grad_vec(model):
+def _grad_vec(model: torch.nn.Module) -> torch.Tensor:
     """Flatten all trainable grads into one float32 CPU vector, in stable name order."""
     parts = []
     for _, p in sorted(model.named_parameters(), key=lambda kv: kv[0]):
@@ -108,11 +109,11 @@ def main() -> int:
 
     # pick the SHORTEST valid pair (fast, low fp noise, fits easily)
     raw = json.load(open(args.data))  # noqa: SIM115  # bare open() kept until #17
-    best = None
+    best: tuple[int, tuple[list[int], int], tuple[list[int], int]] | None = None
     for x in raw:
-        p, c, r = _collapse(x)
-        ce = _encode(tok, p, c, args.prompt_role, args.max_length)
-        re = _encode(tok, p, r, args.prompt_role, args.max_length)
+        p, c, r = _collapse(x)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+        ce = _encode(tok, p, c, args.prompt_role, args.max_length)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+        re = _encode(tok, p, r, args.prompt_role, args.max_length)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
         if ce is None or re is None:
             continue
         tot = len(ce[0]) + len(re[0])
@@ -127,28 +128,28 @@ def main() -> int:
 
     beta = args.beta
     with torch.no_grad(), model.disable_adapter():
-        rc = _seq_logp(model, lm_head_w, flce, *ce, device).item()
-        rr = _seq_logp(model, lm_head_w, flce, *re, device).item()
+        rc = _seq_logp(model, lm_head_w, flce, *ce, device).item()  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+        rr = _seq_logp(model, lm_head_w, flce, *re, device).item()  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
 
-    def combined():
+    def combined() -> tuple[torch.Tensor, float]:
         model.zero_grad(set_to_none=True)
-        pc = _seq_logp(model, lm_head_w, flce, *ce, device)
-        pr = _seq_logp(model, lm_head_w, flce, *re, device)
+        pc = _seq_logp(model, lm_head_w, flce, *ce, device)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+        pr = _seq_logp(model, lm_head_w, flce, *re, device)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
         z = beta * ((pc - rc) - (pr - rr))
         loss = -F.logsigmoid(z)
         loss.backward()
         return _grad_vec(model), loss.item()
 
-    def separate():
+    def separate() -> tuple[torch.Tensor, float]:
         model.zero_grad(set_to_none=True)
         with torch.no_grad():
-            pcv = _seq_logp(model, lm_head_w, flce, *ce, device).item()
-            prv = _seq_logp(model, lm_head_w, flce, *re, device).item()
+            pcv = _seq_logp(model, lm_head_w, flce, *ce, device).item()  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+            prv = _seq_logp(model, lm_head_w, flce, *re, device).item()  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
         z = beta * ((pcv - rc) - (prv - rr))
         g = beta * (torch.sigmoid(torch.tensor(z)).item() - 1.0)  # scalar dL/dpc
-        pc = _seq_logp(model, lm_head_w, flce, *ce, device)
+        pc = _seq_logp(model, lm_head_w, flce, *ce, device)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
         (pc * g).backward()
-        pr = _seq_logp(model, lm_head_w, flce, *re, device)
+        pr = _seq_logp(model, lm_head_w, flce, *re, device)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
         (pr * (-g)).backward()
         loss = F.softplus(torch.tensor(-z)).item()
         return _grad_vec(model), loss
@@ -160,11 +161,11 @@ def main() -> int:
     print("running separate   ...")
     gB, lB = separate()
 
-    def rel(a, b):
-        return (a - b).norm().item() / (a.norm().item() + 1e-12)
+    def rel(a: torch.Tensor, b: torch.Tensor) -> float:
+        return cast(float, (a - b).norm().item() / (a.norm().item() + 1e-12))
 
-    def cos(a, b):
-        return F.cosine_similarity(a.unsqueeze(0), b.unsqueeze(0)).item()
+    def cos(a: torch.Tensor, b: torch.Tensor) -> float:
+        return cast(float, F.cosine_similarity(a.unsqueeze(0), b.unsqueeze(0)).item())
 
     noise = rel(gA1, gA2)
     test = rel(gA1, gB)

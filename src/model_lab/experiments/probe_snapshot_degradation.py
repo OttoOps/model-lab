@@ -21,6 +21,7 @@ import argparse
 import glob
 import json
 import os
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 import torch
 
@@ -28,11 +29,28 @@ import model_lab.eval.eval_degradation as ed  # noqa: E402
 
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
+if TYPE_CHECKING:
+    from peft import PeftModel
+    from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
-def load_prompts(src_dir: str, n: int, max_chars: int = 18000):
+
+class ProbePrompt(TypedDict):
+    file: str
+    messages: list[dict[str, Any]]
+
+
+class DegradationScores(TypedDict):
+    code_blocks: int
+    syntax_valid_pct: float
+    no_code_pct: float
+    stutter_pct: float
+    repetition_pct: float
+
+
+def load_prompts(src_dir: str, n: int, max_chars: int = 18000) -> list[ProbePrompt]:
     """First-iteration prompt (message list) from n trajectory files whose prompt
     is small enough to generate on quickly. Real corpus REPL prompts."""
-    prompts = []
+    prompts: list[ProbePrompt] = []
     for path in sorted(glob.glob(os.path.join(src_dir, "*.jsonl"))):
         with open(path) as f:
             for line in f:
@@ -54,7 +72,7 @@ def load_prompts(src_dir: str, n: int, max_chars: int = 18000):
     return prompts
 
 
-def snapshot_dirs(adapters_dir: str):
+def snapshot_dirs(adapters_dir: str) -> list[tuple[int, str]]:
     """All checkpoint-N adapter dirs, sorted by step. Step 0 reserved for base."""
     out = []
     for d in glob.glob(os.path.join(adapters_dir, "checkpoint-*")):
@@ -67,8 +85,14 @@ def snapshot_dirs(adapters_dir: str):
     return sorted(out)
 
 
-@torch.no_grad()
-def generate(model, tokenizer, messages, max_new_tokens, device):
+@torch.no_grad()  # type: ignore[untyped-decorator]  # torch resolves as Any
+def generate(
+    model: "PeftModel | PreTrainedModel",
+    tokenizer: "PreTrainedTokenizerBase",
+    messages: list[dict[str, Any]],
+    max_new_tokens: int,
+    device: torch.device,
+) -> str:
     text = tokenizer.apply_chat_template(
         messages, tokenize=False, add_generation_prompt=True
     )
@@ -80,10 +104,10 @@ def generate(model, tokenizer, messages, max_new_tokens, device):
         pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
     )
     gen = out[0, ids["input_ids"].shape[1] :]
-    return tokenizer.decode(gen, skip_special_tokens=True)
+    return cast(str, tokenizer.decode(gen, skip_special_tokens=True))
 
 
-def score_generations(responses: list[str]) -> dict:
+def score_generations(responses: list[str]) -> DegradationScores:
     blocks = valid = stutter = repetition = 0
     for resp in responses:
         for code in ed.extract_code_fences(resp):
@@ -103,7 +127,7 @@ def score_generations(responses: list[str]) -> dict:
     }
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=".models/gemma-4-12B-it-sft-kb-v13-merged")
     ap.add_argument("--adapters-dir", default=".models/gnosis-medpolicy-0.2-dpo")
@@ -135,7 +159,7 @@ def main():
 
     from peft import PeftModel
 
-    results = []
+    results: list[dict[str, object]] = []
 
     # step 0 = base reference (no adapter)
     print("probing step 0 (base v13) ...", flush=True)

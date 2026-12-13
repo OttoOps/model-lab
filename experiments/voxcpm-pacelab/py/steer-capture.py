@@ -25,6 +25,14 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import torch
+    from steer_probe import MeanAccumulator
+
+    Hook = Callable[[torch.nn.Module, tuple[Any, ...], torch.Tensor], None]
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(os.path.dirname(_HERE))
@@ -41,7 +49,9 @@ _CFG_FAST_ONLY = 2.0
 # ---------------------------------------------------------------------------
 
 
-def make_capture_hook(audio_positions):
+def make_capture_hook(
+    audio_positions: Sequence[int],
+) -> tuple[Hook, MeanAccumulator, MeanAccumulator]:
     """Create a forward hook for model.tts_model.fsq_layer.
 
     Dispatches on output tensor dimensionality:
@@ -68,7 +78,9 @@ def make_capture_hook(audio_positions):
     fast_acc = MeanAccumulator()
     slow_acc = MeanAccumulator()
 
-    def hook_fn(module, input, output):
+    def hook_fn(
+        module: torch.nn.Module, input: tuple[Any, ...], output: torch.Tensor
+    ) -> None:
         if output.dim() == 2:
             # Per-step generation: [B, H] - accumulate all batch rows
             fast_acc.add(output.detach().cpu().float().numpy())
@@ -86,7 +98,7 @@ def make_capture_hook(audio_positions):
 # ---------------------------------------------------------------------------
 
 
-def run_capture(args, pairs):
+def run_capture(args: argparse.Namespace, pairs: list[dict[str, Any]]) -> None:
     """Load model, run slow + fast captures, save probe direction.
 
     GPU required. Imports torch/voxcpm/soundfile inside this function so
@@ -231,7 +243,7 @@ def run_capture(args, pairs):
 # ---------------------------------------------------------------------------
 
 
-def _acc_merge(dest, src):
+def _acc_merge(dest: MeanAccumulator, src: MeanAccumulator) -> None:
     """Merge src MeanAccumulator into dest in-place (accesses internals)."""
     if src.count == 0:
         return
@@ -245,7 +257,7 @@ def _acc_merge(dest, src):
         dest._count += src.count
 
 
-def _build_fast_flags(args):
+def _build_fast_flags(args: argparse.Namespace) -> dict[str, float | str]:
     """Return the generate() kwargs for the FAST pass."""
     if getattr(args, "fast_cfg", False):
         return {"cfg_value": _CFG_FAST_ONLY}

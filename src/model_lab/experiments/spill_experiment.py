@@ -32,6 +32,7 @@ import threading
 import time
 from argparse import Namespace
 from datetime import datetime
+from typing import IO, TYPE_CHECKING, Any, TypedDict, cast
 
 import torch
 from datasets import Dataset, load_dataset
@@ -45,7 +46,22 @@ from model_lab.gemma4_moe_fused.train_sft import (
     tokenized_length,
 )
 
+if TYPE_CHECKING:
+    from transformers import TrainerControl, TrainerState, TrainingArguments
+
 GiB = 1024**3
+
+
+class StepRow(TypedDict):
+    step: int
+    wall0: float
+    wall1: float
+    dt: float
+    length: int
+    peak_alloc: float
+    reserved: float
+    retries: int
+    ooms: int
 
 
 class MemSampler(threading.Thread):
@@ -53,13 +69,13 @@ class MemSampler(threading.Thread):
 
     Cheap host-side reads, no GPU sync."""
 
-    def __init__(self, hz):
+    def __init__(self, hz: float) -> None:
         super().__init__(daemon=True)
         self.dt = 1.0 / hz
         self.stop = threading.Event()
-        self.rows = []  # (wall, allocated_GiB, reserved_GiB)
+        self.rows: list[tuple[float, float, float]] = []  # (wall, alloc, reserved)
 
-    def run(self):
+    def run(self) -> None:
         while not self.stop.is_set():
             self.rows.append(
                 (
@@ -71,25 +87,33 @@ class MemSampler(threading.Thread):
             time.sleep(self.dt)
 
 
-class StepTrace(TrainerCallback):
-    def __init__(self, lens, empty_at, csv_path=None):
+class StepTrace(TrainerCallback):  # type: ignore[misc]  # transformers resolves as Any
+    def __init__(
+        self, lens: list[int], empty_at: int, csv_path: str | None = None
+    ) -> None:
         self.lens = lens  # token length per ordered example (0-indexed by step-1)
         self.empty_at = empty_at
-        self.rows = []  # dict per step
-        self.empty_cache_secs = None
-        self._t0 = None
+        self.rows: list[StepRow] = []  # dict per step
+        self.empty_cache_secs: float | None = None
+        self._t0: float | None = None
         self._retries0 = 0
         self._ooms0 = 0
         # persist incrementally so a hard OOM mid-run never loses the trace (learned the
         # hard way)
-        self._fh = open(csv_path, "w") if csv_path else None  # noqa: SIM115  # bare open() kept until #17
+        self._fh: IO[str] | None = open(csv_path, "w") if csv_path else None  # noqa: SIM115  # bare open() kept until #17
         if self._fh:
             self._fh.write(
                 "step,phase_len,time_s,peak_alloc_GiB,reserved_GiB,retries,ooms,wall0,wall1\n"
             )
             self._fh.flush()
 
-    def on_step_begin(self, args, state, control, **kwargs):
+    def on_step_begin(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        **kwargs: Any,
+    ) -> None:
         torch.cuda.reset_peak_memory_stats()
         s = torch.cuda.memory_stats()
         self._retries0 = s.get("num_alloc_retries", 0)
@@ -98,12 +122,18 @@ class StepTrace(TrainerCallback):
         self._t0 = time.perf_counter()
         self._wall0 = time.time()
 
-    def on_step_end(self, args, state, control, **kwargs):
+    def on_step_end(
+        self,
+        args: "TrainingArguments",
+        state: "TrainerState",
+        control: "TrainerControl",
+        **kwargs: Any,
+    ) -> None:
         torch.cuda.synchronize()
-        dt = time.perf_counter() - self._t0
+        dt = time.perf_counter() - cast(float, self._t0)
         s = torch.cuda.memory_stats()
         step = state.global_step
-        row = dict(
+        row: StepRow = dict(
             step=step,
             wall0=self._wall0,
             wall1=time.time(),
@@ -129,12 +159,14 @@ class StepTrace(TrainerCallback):
             self.empty_cache_secs = time.perf_counter() - t
 
 
-class _SeqTrainer(SFTTrainer):
-    def _get_train_sampler(self, *a, **k):
+class _SeqTrainer(SFTTrainer):  # type: ignore[misc]  # trl resolves as Any
+    def _get_train_sampler(
+        self, *a: Any, **k: Any
+    ) -> "torch.utils.data.SequentialSampler[int]":
         return torch.utils.data.SequentialSampler(self.train_dataset)
 
 
-def _parse_smi_ts(s):
+def _parse_smi_ts(s: str) -> float:
     # "2026/06/02 15:09:02.023"
     return datetime.strptime(s.strip(), "%Y/%m/%d %H:%M:%S.%f").timestamp()
 
@@ -177,7 +209,7 @@ def main() -> int:
         f"long set ({args.n_long}) lens={long_lens}"
     )
 
-    def rows(seq):
+    def rows(seq: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [{"prompt": e["prompt"], "completion": e["completion"]} for e in seq]
 
     order = (
@@ -217,7 +249,7 @@ def main() -> int:
             expert_rank=args.expert_rank,
             resume_from_checkpoint=None,
         )
-        model, _ = build_model(targs)
+        model, _ = build_model(targs)  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
         cfg = build_sft_config(targs)
         cfg.save_strategy = "no"
         cfg.report_to = []
@@ -276,7 +308,7 @@ def main() -> int:
     )
     print("-" * 92)
 
-    def phase_of(step):
+    def phase_of(step: int) -> str:
         for name, (lo, hi) in phases:
             if lo < step <= hi:
                 return name
@@ -309,7 +341,7 @@ def main() -> int:
     # phase medians
     import statistics
 
-    def med_time(name):
+    def med_time(name: str) -> float | None:
         v = [r["dt"] for r in rec if phase_of(r["step"]) == name]
         return statistics.median(v) if v else None
 

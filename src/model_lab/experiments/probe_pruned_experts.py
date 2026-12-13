@@ -21,9 +21,13 @@ observations at
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+if TYPE_CHECKING:
+    from transformers import BatchEncoding, PreTrainedTokenizerBase
 
 # The system prompt from the bare-default failure case
 SYSTEM_PROMPT = (
@@ -125,7 +129,11 @@ TOOL_CALL_PROMPTS = [
 ]
 
 
-def tokenize_prompts(tokenizer, prompts, max_length=1024):
+def tokenize_prompts(
+    tokenizer: "PreTrainedTokenizerBase",
+    prompts: list[list[dict[str, str]]],
+    max_length: int = 1024,
+) -> list["BatchEncoding"]:
     """Tokenize chat prompts into BatchEncoding objects for the observer."""
     batches = []
     for messages in prompts:
@@ -139,7 +147,7 @@ def tokenize_prompts(tokenizer, prompts, max_length=1024):
     return batches
 
 
-def main():
+def main() -> None:
     model_path = Path.home() / "src/reap/artifacts/models/gemma-4-26B-A4B-text"
     obs_path = (
         Path.home()

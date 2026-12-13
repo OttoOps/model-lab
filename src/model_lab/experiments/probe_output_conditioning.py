@@ -141,8 +141,15 @@ import argparse
 import glob
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, TypedDict, cast
+
+if TYPE_CHECKING:
+    import torch
+    from peft import PeftModel
+    from transformers import PreTrainedTokenizerBase
 
 ROOT = Path.cwd()
 EVAL_TASKS = ROOT / "eval_tasks" / "corpus_niah.json"
@@ -154,11 +161,32 @@ CODE_RE = re.compile(r"\b[0-9][0-9A-Z]{8}\b")  # NUCC code, e.g. 394P2293T
 DOCID_RE = re.compile(r"\b\d{2,3}(?:\.\d{1,2})?\b")  # 300.5 / 104 / 002
 REPL_PREFIX = "Code executed:"  # marks a REPL-output user msg
 
+Span = tuple[int, int]
+Message = dict[str, Any]
+ScoreFn = Callable[[list[Message], str, list[Span]], tuple[float, int]]
+
+
+class TurnSpans(TypedDict):
+    part_id: str | None
+    expected: str | None
+    target: str
+    ctx_a: list[Message]
+    ctx_b: list[Message]
+    copied: list[Span]
+    control: list[Span]
+    confab: list[Span]
+
+
+class TrajRecord(TypedDict):
+    task_id: str | None
+    code: str | None
+    acc: dict[str, dict[str, list[float]]]
+
 
 # ----------------------------------------------------------------------------- data
-def assert_heldout():
+def assert_heldout() -> dict[str, tuple[str, str]]:
     """Re-verify train/eval code disjointness; refuse to run if violated."""
-    train = set()
+    train: set[str] = set()
     for line in open(KTO_DATA):  # noqa: SIM115  # bare open() kept until #17
         d = json.loads(line)
         train |= set(CODE_RE.findall(" ".join(m["content"] for m in d["prompt"])))
@@ -180,12 +208,12 @@ def assert_heldout():
     return by_code
 
 
-def gc_task_ids(summary_path):
+def gc_task_ids(summary_path: str) -> set[str]:
     rows = json.load(open(summary_path))  # noqa: SIM115  # bare open() kept until #17
     return {r["task_id"] for r in rows if r.get("outcome") == "grounded_correct"}
 
 
-def load_iterations(jsonl_path):
+def load_iterations(jsonl_path: str) -> list[dict[str, Any]]:
     its = []
     for line in open(jsonl_path):  # noqa: SIM115  # bare open() kept until #17
         line = line.strip()
@@ -197,16 +225,17 @@ def load_iterations(jsonl_path):
     return its
 
 
-def is_repl_output(msg):
+def is_repl_output(msg: Message) -> bool:
     return msg.get("role") == "user" and msg.get("content", "").lstrip().startswith(
         REPL_PREFIX
     )
 
 
 # ------------------------------------------------------------------------ span logic
-def find_char_spans(haystack, needle):
+def find_char_spans(haystack: str, needle: str | None) -> list[Span]:
     """All [start,end) char spans of `needle` in `haystack` (non-overlapping)."""
-    spans, i = [], 0
+    spans: list[Span] = []
+    i = 0
     if not needle:
         return spans
     while True:
@@ -218,11 +247,11 @@ def find_char_spans(haystack, needle):
     return spans
 
 
-def prior_output_text(context_msgs):
+def prior_output_text(context_msgs: list[Message]) -> str:
     return "\n".join(m["content"] for m in context_msgs if is_repl_output(m))
 
 
-def control_span(target_text, prior_text):
+def control_span(target_text: str, prior_text: str) -> Span | None:
     """A run of the model's own prose NOT present in prior output.
     Prefer the natural-language sentence before the first code fence."""
     head = target_text.split("```", 1)[0].strip()
@@ -237,7 +266,9 @@ def control_span(target_text, prior_text):
     return None
 
 
-def confab_id_spans(target_text, prior_text, part_id):
+def confab_id_spans(
+    target_text: str, prior_text: str, part_id: str | None
+) -> list[Span]:
     """id-like tokens asserted in the turn that are NOT in prior output and are NOT
     the real part_id (i.e. confabulated). Diagnostic only."""
     out = []
@@ -251,10 +282,14 @@ def confab_id_spans(target_text, prior_text, part_id):
     return out
 
 
-def collect_spans(it, by_code, code):
+def collect_spans(
+    it: dict[str, Any], by_code: dict[str, tuple[str, str]], code: str | None
+) -> TurnSpans:
     """Return dict span_type -> list[(c0,c1)] in TARGET-turn (response) coordinates,
     plus the contexts. Only spans gated as 'present in prior output' count as COPIED."""
-    part_id, expected = by_code.get(code, (None, None))
+    part_id, expected = cast("dict[str | None, tuple[str, str]]", by_code).get(
+        code, (None, None)
+    )
     target = it["response"]
     ctx_b = it["prompt"]  # inference: with REPL outputs
     ctx_a = [m for m in ctx_b if not is_repl_output(m)]  # training: outputs stripped
@@ -280,10 +315,18 @@ def collect_spans(it, by_code, code):
 
 
 # --------------------------------------------------------------------------- scoring
-def build_scorer(tokenizer, model, lm_head_w, softcap, device):
+def build_scorer(
+    tokenizer: "PreTrainedTokenizerBase",
+    model: "PeftModel",
+    lm_head_w: "torch.Tensor",
+    softcap: float,
+    device: "torch.device",
+) -> ScoreFn:
     import torch
 
-    def span_token_nll(messages, target_text, char_spans):
+    def span_token_nll(
+        messages: list[Message], target_text: str, char_spans: list[Span]
+    ) -> tuple[float, int]:
         """Teacher-forced mean per-token NLL over the given char spans of the LAST
         (target) assistant turn. Returns (nll_sum, n_tokens) so callers can
         token-weight across spans/trajectories."""
@@ -331,7 +374,7 @@ def build_scorer(tokenizer, model, lm_head_w, softcap, device):
 
 
 # ------------------------------------------------------------------------------ main
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=DEFAULT_BASE)
     ap.add_argument(
@@ -356,7 +399,7 @@ def main():
 
     log = open(args.log, "a")  # noqa: SIM115  # bare open() kept until #17
 
-    def say(m):
+    def say(m: str) -> None:
         print(m, flush=True)
         log.write(m + "\n")
         log.flush()
@@ -374,11 +417,11 @@ def main():
         build_model,
     )
 
-    model, tokenizer = build_model(
+    model, tokenizer = build_model(  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
         SimpleNamespace(model=args.base, rank=args.rank, alpha=args.alpha)
     )
     if args.adapter and args.adapter.lower() != "none":
-        _load_adapter_into(model, args.adapter)
+        _load_adapter_into(model, args.adapter)  # type: ignore[no-untyped-call]  # gemma4_unified stays in the mypy baseline until #3 clears it
         say(f"[probe] loaded adapter {args.adapter}")
     else:
         say("[probe] BASE model (no adapter) -- secondary localisation run")
@@ -389,13 +432,13 @@ def main():
 
     # ---- per-trajectory accumulation ----
     # one record per trajectory: summed nll + token counts per (span,cond)
-    per_traj = []
+    per_traj: list[TrajRecord] = []
     files = sorted(
         glob.glob(str(ROOT / args.transcripts)) or glob.glob(args.transcripts)
     )
     for f in files:
-        tid = re.search(r"(corpus_niah_eval_\d+)", Path(f).name)
-        tid = tid.group(1) if tid else None
+        tid_m = re.search(r"(corpus_niah_eval_\d+)", Path(f).name)
+        tid = tid_m.group(1) if tid_m else None
         if tid not in gc_ids:
             continue
         its = load_iterations(f)
@@ -403,7 +446,7 @@ def main():
             continue
         code_m = CODE_RE.search(" ".join(m["content"] for m in its[0]["prompt"]))
         code = code_m.group(0) if code_m else None
-        acc = {
+        acc: dict[str, dict[str, list[float]]] = {
             st: {"a": [0.0, 0], "b": [0.0, 0]} for st in ("copied", "control", "confab")
         }
         for it in its:
@@ -431,20 +474,24 @@ def main():
     report(per_traj, args, say)
 
 
-def _m(pair):
+def _m(pair: list[float] | tuple[float, float]) -> float:
     s, n = pair
     return (s / n) if n else float("nan")
 
 
-def report(per_traj, args, say):
+def report(
+    per_traj: list[TrajRecord],
+    args: argparse.Namespace,
+    say: Callable[[str], None],
+) -> None:
     import random
 
-    def agg(records, st, cond):
+    def agg(records: list[TrajRecord], st: str, cond: str) -> tuple[float, float]:
         s = sum(r["acc"][st][cond][0] for r in records)
         n = sum(r["acc"][st][cond][1] for r in records)
         return s, n
 
-    def did(records):
+    def did(records: list[TrajRecord]) -> tuple[float, float, float] | None:
         ca, na = agg(records, "copied", "a")
         cb, nb = agg(records, "copied", "b")
         la, ma = agg(records, "control", "a")
@@ -456,7 +503,7 @@ def report(per_traj, args, say):
         return d_copied, d_control, d_copied - d_control
 
     base = did(per_traj)
-    out = {
+    out: dict[str, Any] = {
         "adapter": args.adapter,
         "n_traj": len(per_traj),
         # per-trajectory accumulators dumped so separate-adapter runs (s27, s25)

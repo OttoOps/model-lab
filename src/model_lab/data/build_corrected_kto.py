@@ -122,7 +122,7 @@ def main() -> None:
             log.flush()
 
         # originals still disjoint from current eval
-        assert_heldout()  # type: ignore[no-untyped-call]  # probe_output_conditioning stays in the mypy baseline until #3 clears it
+        assert_heldout()
         canon = canonical_system()
 
         with open(ORIG) as fh:
