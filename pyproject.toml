@@ -113,18 +113,6 @@ exclude_gitignore = true
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [[tool.mypy.overrides]]
 module = [
-    "tests.test_scaffold_subset",
-    "tests.test_score_gold_accuracy",
-    "tests.test_strict_scoring",
-    "tests.test_trajstudio_api",
-    "tests.test_trajstudio_editor",
-    "tests.test_trajstudio_index",
-    "tests.test_trajstudio_records",
-    "tests.test_v05_dataset",
-    "tests.test_v05_gate_verdict",
-    "tests.test_v05_sft_blend",
-    "tests.test_v13_sft_data",
-    "tests.test_weights_lab_bytemap",
 ]
 ignore_errors = true
 

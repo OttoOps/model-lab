@@ -18,7 +18,7 @@ def _write(p: Path, text: bytes) -> Path:
     return p
 
 
-def test_index_offsets_and_roundtrip(tmp_path):
+def test_index_offsets_and_roundtrip(tmp_path: Path) -> None:
     f = _write(
         tmp_path / "t.jsonl",
         b'{"a": 1}\n{"b": "\xc3\xa9"}\n\n{"c": 3}',
@@ -31,7 +31,7 @@ def test_index_offsets_and_roundtrip(tmp_path):
     assert json.loads(idx.read_line(2)) == {"c": 3}
 
 
-def test_blank_lines_skipped_but_offsets_correct(tmp_path):
+def test_blank_lines_skipped_but_offsets_correct(tmp_path: Path) -> None:
     f = _write(tmp_path / "t.jsonl", b'{"a": 1}\n   \n{"b": 2}\n')
     idx = LineIndex(str(f))
     assert len(idx) == 2
@@ -40,14 +40,14 @@ def test_blank_lines_skipped_but_offsets_correct(tmp_path):
     assert raw[s.offset : s.offset + s.length] == b'{"b": 2}\n'
 
 
-def test_no_trailing_newline_last_span(tmp_path):
+def test_no_trailing_newline_last_span(tmp_path: Path) -> None:
     f = _write(tmp_path / "t.jsonl", b'{"a": 1}\n{"b": 2}')
     idx = LineIndex(str(f))
     assert idx.spans[-1].length == len(b'{"b": 2}')
     assert idx.read_line(1) == b'{"b": 2}'
 
 
-def test_cache_invalidates_on_change(tmp_path):
+def test_cache_invalidates_on_change(tmp_path: Path) -> None:
     f = _write(tmp_path / "t.jsonl", b'{"a": 1}\n')
     i1 = get_index(str(f))
     assert get_index(str(f)) is i1
@@ -64,7 +64,7 @@ def test_cache_invalidates_on_change(tmp_path):
 
 
 @pytest.mark.skipif(not RAW_FILES, reason="no real raw trajectories present")
-def test_real_raw_file_roundtrip():
+def test_real_raw_file_roundtrip() -> None:
     idx = LineIndex(str(RAW_FILES[0]))
     assert len(idx) >= 1
     first = json.loads(idx.read_line(0))
@@ -73,7 +73,7 @@ def test_real_raw_file_roundtrip():
     assert last["type"] in ("metadata", "iteration")
 
 
-def test_gz_index_and_read(tmp_path):
+def test_gz_index_and_read(tmp_path: Path) -> None:
     import gzip as _gz
 
     data = b'{"a": 1}\n{"b": 2}\n{"c": "x"}\n'

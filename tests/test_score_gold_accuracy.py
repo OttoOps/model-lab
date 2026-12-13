@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from model_lab.eval.score_gold_accuracy import (
@@ -16,11 +18,11 @@ from model_lab.eval.score_gold_accuracy import (
         (" 084.12 ", "084"),
     ],
 )
-def test_base_doc_strips_chunk_suffix(citation, expected):
+def test_base_doc_strips_chunk_suffix(citation: str, expected: str) -> None:
     assert base_doc(citation) == expected
 
 
-def test_digit_literals_beat_number_words():
+def test_digit_literals_beat_number_words() -> None:
     # "one-week" and "7-day" name the same quantity; demanding both would fail a
     # correct answer
     assert salient_tokens("A one-week (rolling 7-day) window.") == {"7"}
@@ -47,22 +49,22 @@ def test_digit_literals_beat_number_words():
         ("0450", "the revenue code is listed in [0450]", False),
     ],
 )
-def test_answer_matches(expected, answer, want):
+def test_answer_matches(expected: str, answer: str, want: bool | None) -> None:
     assert answer_matches(answer, expected) is want
 
 
-def _artifact(rows):
+def _artifact(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {"rows": rows, "ground_cite_pct": 0.0}
 
 
-def _row(q, cites, answer="the value is 9"):
+def _row(q: str, cites: list[str], answer: str = "the value is 9") -> dict[str, Any]:
     return {
         "question": q[:60],
         "raw": {"answer": answer, "citations": cites, "elapsed_s": 1.0},
     }
 
 
-ASKS = [
+ASKS: list[dict[str, Any]] = [
     {
         "question": "Q one about billing codes and services",
         "gold_ids": ["002"],
@@ -77,7 +79,7 @@ ASKS = [
 ]
 
 
-def test_recall_allows_extra_citations_precision_penalizes_them():
+def test_recall_allows_extra_citations_precision_penalizes_them() -> None:
     # gold cited plus two extras: recall hit, precision 1/3
     out = rescore(
         _artifact(
@@ -93,7 +95,7 @@ def test_recall_allows_extra_citations_precision_penalizes_them():
     assert out["citation_precision"] == pytest.approx(1 / 3, abs=1e-3)
 
 
-def test_exact_requires_no_padding():
+def test_exact_requires_no_padding() -> None:
     out = rescore(
         _artifact(
             [_row(ASKS[0]["question"], ["002.1"]), _row(ASKS[1]["question"], [])]
@@ -105,7 +107,7 @@ def test_exact_requires_no_padding():
     assert out["citation_precision"] == 1.0
 
 
-def test_missing_gold_doc_is_a_recall_miss():
+def test_missing_gold_doc_is_a_recall_miss() -> None:
     out = rescore(
         _artifact([_row(ASKS[0]["question"], ["012"]), _row(ASKS[1]["question"], [])]),
         ASKS,
@@ -114,7 +116,7 @@ def test_missing_gold_doc_is_a_recall_miss():
     assert out["citation_precision"] == 0.0
 
 
-def test_uncited_covered_ask_counts_as_no_citation_not_precision():
+def test_uncited_covered_ask_counts_as_no_citation_not_precision() -> None:
     out = rescore(
         _artifact([_row(ASKS[0]["question"], []), _row(ASKS[1]["question"], [])]), ASKS
     )
@@ -123,7 +125,7 @@ def test_uncited_covered_ask_counts_as_no_citation_not_precision():
     assert out["covered_rows"] == 1  # uncovered ask excluded from covered metrics
 
 
-def test_row_order_mismatch_is_fatal():
+def test_row_order_mismatch_is_fatal() -> None:
     # rows must be (ask, rep)-ordered; a silent misalignment would score the wrong pairs
     bad = _artifact(
         [

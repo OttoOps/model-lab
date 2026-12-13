@@ -9,7 +9,7 @@ from model_lab.data.build_v13_sft_data import (
 )
 
 
-def test_build_id_remap_collects_only_id_bearing_contexts():
+def test_build_id_remap_collects_only_id_bearing_contexts() -> None:
     # bracket [094.3], quoted '007', Doc 108 are ids; bare "manifest 094" and "15"
     # are not
     text = "manifest 094, cite [094.3] and '007', see Doc 108, beyond 15 sessions"
@@ -19,18 +19,18 @@ def test_build_id_remap_collects_only_id_bearing_contexts():
     assert all(re.fullmatch(r"\d{3}", v) for v in remap.values())
 
 
-def test_apply_id_remap_preserves_dotted_suffix():
+def test_apply_id_remap_preserves_dotted_suffix() -> None:
     assert apply_id_remap("[094.7] [094.2]", {"094": "050"}) == "[050.7] [050.2]"
 
 
-def test_apply_id_remap_consistent_across_forms():
+def test_apply_id_remap_consistent_across_forms() -> None:
     out = apply_id_remap(
         "[094.3] | [Doc 094] | '094' | [007]", {"094": "311", "007": "422"}
     )
     assert out == "[311.3] | [Doc 311] | '311' | [422]"
 
 
-def test_apply_id_remap_does_not_corrupt_prose_quantities():
+def test_apply_id_remap_does_not_corrupt_prose_quantities() -> None:
     # THE bug that output inspection caught: "15 sessions" must NOT become
     # "513 sessions".
     s = (
@@ -45,11 +45,11 @@ def test_apply_id_remap_does_not_corrupt_prose_quantities():
     assert "[050]" in out  # the real id IS remapped
 
 
-def test_apply_id_remap_does_not_touch_decimals_or_long_numbers():
+def test_apply_id_remap_does_not_touch_decimals_or_long_numbers() -> None:
     assert apply_id_remap("v=1234 pi=3.14", {"123": "999"}) == "v=1234 pi=3.14"
 
 
-def test_shuffle_example_keeps_prompt_completion_ids_consistent():
+def test_shuffle_example_keeps_prompt_completion_ids_consistent() -> None:
     # ids appear quoted in the prompt manifest and bracketed in the completion citation
     ex = {
         "prompt": "manifest: '094' supervision; '007' denials",
@@ -62,7 +62,7 @@ def test_shuffle_example_keeps_prompt_completion_ids_consistent():
     assert "094" not in out["completion"] and "007" not in out["completion"]
 
 
-def test_classify_buckets():
+def test_classify_buckets() -> None:
     assert classify({"completion": "x = llm_query('read doc')"})["delegates"]
     assert classify({"completion": "answer [094]"})["cites"]
     assert classify({"completion": "for r in manifest: re.split(x)"})["raw_python"]
@@ -71,7 +71,7 @@ def test_classify_buckets():
     )["refusal"]
 
 
-def test_build_dataset_shuffles_two_variants_no_leak():
+def test_build_dataset_shuffles_two_variants_no_leak() -> None:
     src = [
         {"prompt": "manifest 094 supervision", "completion": "answer [094]"},
         {"prompt": "manifest 007 denials", "completion": "for r in manifest: re.x"},

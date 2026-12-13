@@ -1,7 +1,7 @@
 from model_lab.data.build_v05_sft_blend import is_hard_positive, is_id_fidelity, mix
 
 
-def test_is_hard_positive():
+def test_is_hard_positive() -> None:
     r = {
         "prompt": "REPL output: a REPL output: b REPL output: c",
         "completion": "x",
@@ -10,13 +10,13 @@ def test_is_hard_positive():
     assert not is_hard_positive({"prompt": "REPL output: a", "completion": "x"})
 
 
-def test_is_id_fidelity():
+def test_is_id_fidelity() -> None:
     r = {"prompt": "doc '030.2' says", "completion": "cited [030.2]"}
     assert is_id_fidelity(r)
     assert not is_id_fidelity({"prompt": "doc '030.2'", "completion": "cited [100.1]"})
 
 
-def test_mix_ratio_and_hard_positive_duplication():
+def test_mix_ratio_and_hard_positive_duplication() -> None:
     new = [{"prompt": f"n{i}", "completion": "c"} for i in range(100)]
     hard = {
         "prompt": "REPL output: 1 REPL output: 2 REPL output: 3",
