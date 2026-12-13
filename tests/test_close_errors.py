@@ -2,11 +2,12 @@ import builtins
 import errno
 import importlib.util
 import json
+import runpy
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from types import ModuleType, TracebackType
+from types import ModuleType, SimpleNamespace, TracebackType
 from typing import IO, Any
 
 import pytest
@@ -35,6 +36,7 @@ from model_lab.eval import (
     score_results,
     v05_gate_verdict,
 )
+from model_lab.experiments import probe_output_conditioning
 from model_lab.opsd import gen_traj, killtest
 from model_lab.tasks import augment_tasks
 
@@ -67,9 +69,7 @@ class _CloseFails:
         raise OSError(errno.EIO, "injected close error")
 
 
-def _fail_close_on(
-    monkeypatch: pytest.MonkeyPatch, module: ModuleType, target: Path, mode: str
-) -> None:
+def _close_failing_open(target: Path, mode: str) -> Callable[..., Any]:
     def fake_open(file: Any, *args: Any, **kwargs: Any) -> Any:
         f = _real_open(file, *args, **kwargs)
         opened_mode = args[0] if args else kwargs.get("mode", "r")
@@ -77,6 +77,13 @@ def _fail_close_on(
             return _CloseFails(f)
         return f
 
+    return fake_open
+
+
+def _fail_close_on(
+    monkeypatch: pytest.MonkeyPatch, module: ModuleType, target: Path, mode: str
+) -> None:
+    fake_open = _close_failing_open(target, mode)
     monkeypatch.setattr(module, "open", fake_open, raising=False)
 
 
@@ -737,3 +744,368 @@ def test_eval_logit_bias_smoke_raises_close_error_on_raw_read(
     with pytest.raises(OSError, match="injected close error"):
         m.main()
     assert (smoke_dir / "smoke.json").read_text() == "[]"
+
+
+_TRANSCRIPT = "corpus_niah_eval_001"
+
+
+@pytest.fixture
+def output_conditioning(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    m = probe_output_conditioning
+    _write_jsonl(
+        tmp_path / "kto.jsonl",
+        [{"prompt": [{"role": "user", "content": "code 111111111"}]}],
+    )
+    (tmp_path / "eval.json").write_text(
+        json.dumps(
+            [
+                {
+                    "needle": {"code": "222222222", "part_id": "1.1"},
+                    "expected_answer": "a",
+                }
+            ]
+        )
+    )
+    (tmp_path / "summary.json").write_text(
+        json.dumps([{"task_id": _TRANSCRIPT, "outcome": "grounded_correct"}])
+    )
+    _write_jsonl(tmp_path / "raw" / f"{_TRANSCRIPT}.jsonl", [{"type": "summary"}])
+    torch = ModuleType("torch")
+    monkeypatch.setattr(torch, "device", str, raising=False)
+    train_dpo = ModuleType("model_lab.gemma4_unified.train_dpo")
+    model = SimpleNamespace(
+        eval=lambda: None,
+        get_output_embeddings=lambda: SimpleNamespace(weight=None),
+    )
+    for name, value in (
+        ("SOFTCAP", 30.0),
+        ("build_model", lambda args: (model, None)),
+        ("_load_adapter_into", lambda model, adapter: None),
+    ):
+        monkeypatch.setattr(train_dpo, name, value, raising=False)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(
+        sys.modules, "model_lab.gemma4_unified", ModuleType("model_lab.gemma4_unified")
+    )
+    monkeypatch.setitem(sys.modules, "model_lab.gemma4_unified.train_dpo", train_dpo)
+    monkeypatch.setattr(m, "KTO_DATA", tmp_path / "kto.jsonl")
+    monkeypatch.setattr(m, "EVAL_TASKS", tmp_path / "eval.json")
+    monkeypatch.setattr(m, "build_scorer", lambda *args: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "x",
+            "--adapter",
+            "none",
+            "--transcripts",
+            str(tmp_path / "raw" / "*.jsonl"),
+            "--summary",
+            str(tmp_path / "summary.json"),
+            "--out",
+            str(tmp_path / "out.json"),
+            "--log",
+            str(tmp_path / "run.log"),
+        ],
+    )
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("name", "mode"),
+    [
+        ("out.json", "w"),
+        ("run.log", "a"),
+        ("kto.jsonl", "r"),
+        ("eval.json", "r"),
+        ("summary.json", "r"),
+        (f"raw/{_TRANSCRIPT}.jsonl", "r"),
+    ],
+)
+def test_probe_output_conditioning_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, output_conditioning: Path, name: str, mode: str
+) -> None:
+    m = probe_output_conditioning
+    _fail_close_on(monkeypatch, m, output_conditioning / name, mode)
+    with pytest.raises(OSError, match="injected close error"):
+        m.main()
+
+
+def test_probe_output_conditioning_logs_the_run(output_conditioning: Path) -> None:
+    probe_output_conditioning.main()
+    log = (output_conditioning / "run.log").read_text().splitlines()
+    assert log[0] == "[probe] adapter=none GC tasks=1"
+    assert log[-1] == f"[probe] wrote {output_conditioning / 'out.json'}"
+    out = json.loads((output_conditioning / "out.json").read_text())
+    assert out["verdict"].startswith("NO_DATA")
+
+
+def test_probe_output_conditioning_keeps_log_when_out_close_fails(
+    monkeypatch: pytest.MonkeyPatch, output_conditioning: Path
+) -> None:
+    m = probe_output_conditioning
+    _fail_close_on(monkeypatch, m, output_conditioning / "out.json", "w")
+    with pytest.raises(OSError):
+        m.main()
+    log = (output_conditioning / "run.log").read_text().splitlines()
+    assert log[0] == "[probe] adapter=none GC tasks=1"
+    assert not any(line.startswith("[probe] wrote") for line in log)
+
+
+def _load_isolated(name: str) -> ModuleType:
+    spec = importlib.util.find_spec(name)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _stub_module(
+    monkeypatch: pytest.MonkeyPatch, name: str, **attrs: Any
+) -> ModuleType:
+    module = ModuleType(name)
+    for attr, value in attrs.items():
+        monkeypatch.setattr(module, attr, value, raising=False)
+    monkeypatch.setitem(sys.modules, name, module)
+    return module
+
+
+class _FakePeft:
+    @classmethod
+    def from_pretrained(cls, *args: Any, **kwargs: Any) -> "_FakePeft":
+        return cls()
+
+    def load_adapter(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+    def set_adapter(self, name: str) -> None:
+        pass
+
+    def eval(self) -> None:
+        pass
+
+    def delete_adapter(self, name: str) -> None:
+        pass
+
+
+_DEGRADATION = {
+    "syntax_valid_pct": 100.0,
+    "stutter_pct": 0.0,
+    "repetition_pct": 0.0,
+    "no_code_pct": 0.0,
+}
+
+
+@pytest.fixture
+def snapshot_degradation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[ModuleType, Path]:
+    monkeypatch.setenv("TORCHDYNAMO_DISABLE", "1")
+
+    def from_pretrained(*args: Any, **kwargs: Any) -> SimpleNamespace:
+        return SimpleNamespace(config=SimpleNamespace(), eval=lambda: None)
+
+    loader = SimpleNamespace(from_pretrained=from_pretrained)
+    _stub_module(
+        monkeypatch,
+        "torch",
+        device=str,
+        bfloat16="bfloat16",
+        no_grad=lambda: lambda fn: fn,
+    )
+    _stub_module(
+        monkeypatch,
+        "transformers",
+        AutoModelForCausalLM=loader,
+        AutoTokenizer=loader,
+        BitsAndBytesConfig=dict,
+    )
+    _stub_module(monkeypatch, "peft", PeftModel=_FakePeft)
+    m = _load_isolated("model_lab.experiments.probe_snapshot_degradation")
+    monkeypatch.setattr(m, "load_prompts", lambda d, n: [{"file": "p", "messages": []}])
+    monkeypatch.setattr(m, "generate", lambda *args: "x")
+    monkeypatch.setattr(m, "score_generations", lambda resps: _DEGRADATION)
+    monkeypatch.setattr(m, "snapshot_dirs", lambda d: [(10, "s10"), (10**9, "final")])
+    out = tmp_path / "curve.json"
+    monkeypatch.setattr(sys, "argv", ["x", "--out", str(out)])
+    return m, out
+
+
+def test_probe_snapshot_degradation_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch, snapshot_degradation: tuple[ModuleType, Path]
+) -> None:
+    m, out = snapshot_degradation
+    _fail_close_on(monkeypatch, m, out, "w")
+    with pytest.raises(OSError, match="injected close error"):
+        m.main()
+    assert [r["step"] for r in json.loads(out.read_text())["curve"]] == [0, 10]
+
+
+def test_probe_snapshot_degradation_writes_the_curve(
+    snapshot_degradation: tuple[ModuleType, Path],
+) -> None:
+    m, out = snapshot_degradation
+    m.main()
+    curve = json.loads(out.read_text())["curve"]
+    assert curve == [
+        {"step": 0, **_DEGRADATION},
+        {"step": 10, "label": "10", **_DEGRADATION},
+        {"step": 41, "label": "final", **_DEGRADATION},
+    ]
+
+
+class _FakeSampler:
+    def __init__(self, hz: float) -> None:
+        self.stop = SimpleNamespace(set=lambda: None)
+        self.rows: list[tuple[float, float, float]] = []
+
+    def start(self) -> None:
+        pass
+
+
+class _FakePopen:
+    spawned: list["_FakePopen"] = []
+
+    def __init__(self, cmd: list[str], stdout: IO[str], stderr: int) -> None:
+        self.stdout = stdout
+        self.open_at_spawn = not stdout.closed
+        _FakePopen.spawned.append(self)
+
+    def terminate(self) -> None:
+        pass
+
+    def wait(self, timeout: float) -> int:
+        return 0
+
+
+class _FakeTrainer:
+    def __init__(self, **kwargs: Any) -> None:
+        self.callbacks = kwargs["callbacks"]
+
+    def train(self) -> None:
+        state = SimpleNamespace(global_step=1)
+        for cb in self.callbacks:
+            cb.on_step_begin(None, state, None)
+            cb.on_step_end(None, state, None)
+        raise RuntimeError("CUDA out of memory")
+
+
+class _FakeDataset(list[dict[str, str]]):
+    column_names = ["conversations"]
+
+    def map(self, fn: Any, remove_columns: list[str]) -> "_FakeDataset":
+        return self
+
+
+@pytest.fixture
+def spill_experiment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[ModuleType, Path]:
+    cuda = SimpleNamespace(
+        reset_peak_memory_stats=lambda: None,
+        memory_stats=dict,
+        synchronize=lambda: None,
+        max_memory_allocated=lambda: 0,
+        memory_reserved=lambda: 0,
+        empty_cache=lambda: None,
+        get_device_properties=lambda i: SimpleNamespace(total_memory=32 * 1024**3),
+    )
+    _stub_module(monkeypatch, "torch", cuda=cuda)
+    example = {"prompt": "p", "completion": "c"}
+    _stub_module(
+        monkeypatch,
+        "datasets",
+        Dataset=SimpleNamespace(from_list=list),
+        load_dataset=lambda *a, **k: _FakeDataset([example]),
+    )
+    _stub_module(
+        monkeypatch,
+        "transformers",
+        AutoTokenizer=SimpleNamespace(from_pretrained=lambda *a: None),
+        TrainerCallback=object,
+    )
+    _stub_module(monkeypatch, "trl", SFTTrainer=_FakeTrainer)
+    _stub_module(monkeypatch, "model_lab.gemma4_moe_fused")
+    _stub_module(
+        monkeypatch,
+        "model_lab.gemma4_moe_fused.train_sft",
+        _to_prompt_completion=None,
+        build_model=lambda args: (None, None),
+        build_sft_config=lambda args: SimpleNamespace(),
+        tokenized_length=lambda tok, ex: 10,
+    )
+    pyplot = SimpleNamespace(
+        subplots=lambda **k: (_ for _ in ()).throw(RuntimeError("no plot"))
+    )
+    _stub_module(monkeypatch, "matplotlib", use=lambda backend: None, pyplot=pyplot)
+    _stub_module(monkeypatch, "matplotlib.pyplot", subplots=pyplot.subplots)
+    m = _load_isolated("model_lab.experiments.spill_experiment")
+    monkeypatch.setattr(m, "MemSampler", _FakeSampler)
+    monkeypatch.setattr(m.subprocess, "Popen", _FakePopen)
+    monkeypatch.setattr(_FakePopen, "spawned", [])
+    prefix = tmp_path / "trace"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "--out-prefix", str(prefix), "--n-short", "1", "--n-long", "1"],
+    )
+    return m, tmp_path
+
+
+@pytest.mark.parametrize("name", ["trace_steps.csv", "trace_smi.csv"])
+def test_spill_experiment_raises_close_error(
+    monkeypatch: pytest.MonkeyPatch,
+    spill_experiment: tuple[ModuleType, Path],
+    name: str,
+) -> None:
+    m, tmp_path = spill_experiment
+    _fail_close_on(monkeypatch, m, tmp_path / name, "w")
+    with pytest.raises(OSError, match="injected close error"):
+        m.main()
+
+
+def test_spill_experiment_keeps_rows_after_training_crash(
+    spill_experiment: tuple[ModuleType, Path],
+) -> None:
+    m, tmp_path = spill_experiment
+    assert m.main() == 0
+    rows = (tmp_path / "trace_steps.csv").read_text().splitlines()
+    assert rows[0].startswith("step,phase_len,time_s,")
+    assert rows[1].startswith("1,10,")
+    assert len(rows) == 2
+    (proc,) = _FakePopen.spawned
+    assert proc.open_at_spawn
+    assert proc.stdout.closed
+
+
+def test_spill_experiment_skips_chart_when_smi_close_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    spill_experiment: tuple[ModuleType, Path],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    m, tmp_path = spill_experiment
+    _fail_close_on(monkeypatch, m, tmp_path / "trace_smi.csv", "r")
+    assert m.main() == 0
+    assert "(chart skipped: [Errno 5] injected close error)" in capsys.readouterr().out
+
+
+_BAND_TREND = Path(__file__).parents[1] / "experiments/voxcpm-pacelab/band_trend.py"
+
+
+@pytest.fixture
+def band_trend_cwd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    _stub_module(monkeypatch, "soundfile")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", [str(_BAND_TREND)])
+    return tmp_path
+
+
+def test_band_trend_raises_close_error(band_trend_cwd: Path) -> None:
+    fake_open = _close_failing_open(Path("band_trend_last.json"), "w")
+    with pytest.raises(OSError, match="injected close error"):
+        runpy.run_path(str(_BAND_TREND), init_globals={"open": fake_open})
+
+
+def test_band_trend_writes_rows(band_trend_cwd: Path) -> None:
+    runpy.run_path(str(_BAND_TREND))
+    assert (band_trend_cwd / "band_trend_last.json").read_text() == "[]"

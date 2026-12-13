@@ -89,7 +89,7 @@ class MemSampler(threading.Thread):
 
 class StepTrace(TrainerCallback):  # type: ignore[misc]  # transformers resolves as Any
     def __init__(
-        self, lens: list[int], empty_at: int, csv_path: str | None = None
+        self, lens: list[int], empty_at: int, csv: IO[str] | None = None
     ) -> None:
         self.lens = lens  # token length per ordered example (0-indexed by step-1)
         self.empty_at = empty_at
@@ -100,7 +100,7 @@ class StepTrace(TrainerCallback):  # type: ignore[misc]  # transformers resolves
         self._ooms0 = 0
         # persist incrementally so a hard OOM mid-run never loses the trace (learned the
         # hard way)
-        self._fh: IO[str] | None = open(csv_path, "w") if csv_path else None  # noqa: SIM115  # bare open() kept until #17
+        self._fh = csv
         if self._fh:
             self._fh.write(
                 "step,phase_len,time_s,peak_alloc_GiB,reserved_GiB,retries,ooms,wall0,wall1\n"
@@ -253,47 +253,51 @@ def main() -> int:
         cfg = build_sft_config(targs)
         cfg.save_strategy = "no"
         cfg.report_to = []
-        trace = StepTrace(order_lens, empty_at, csv_path=args.out_prefix + "_steps.csv")
-        trainer = _SeqTrainer(
-            model=model,
-            args=cfg,
-            train_dataset=Dataset.from_list(order),
-            processing_class=tokenizer,
-            callbacks=[trace],
-        )
+        with open(args.out_prefix + "_steps.csv", "w") as steps_csv:
+            trace = StepTrace(order_lens, empty_at, csv=steps_csv)
+            trainer = _SeqTrainer(
+                model=model,
+                args=cfg,
+                train_dataset=Dataset.from_list(order),
+                processing_class=tokenizer,
+                callbacks=[trace],
+            )
 
-        # start the two background samplers right before training
-        mem = MemSampler(args.mem_hz)
-        mem.start()
-        ext = subprocess.Popen(
-            [
-                "nvidia-smi",
-                "--query-gpu=timestamp,power.draw,utilization.gpu,memory.used,temperature.gpu,clocks.sm",
-                "--format=csv,noheader,nounits",
-                "-lms",
-                str(args.ext_ms),
-            ],
-            stdout=open(ext_csv, "w"),  # noqa: SIM115  # bare open() kept until #17
-            stderr=subprocess.DEVNULL,
-        )
-        t_start = time.time()
-        print(
-            f"\nphases: warmup[1..{W}] A[{A[0] + 1}..{A[1]}] B[{B[0] + 1}..{B[1]}] "
-            f"C[{C[0] + 1}..{C[1]}] empty_cache@{empty_at} D[{D[0] + 1}..{D[1]}]\n"
-        )
-        try:
-            trainer.train()
-        except (
-            Exception
-        ) as e:  # incl. torch CUDA OOM: keep the collected trace + still analyze
-            print(f"\n!! training stopped early: {type(e).__name__}: {str(e)[:200]}")
-        finally:
-            mem.stop.set()
-            ext.terminate()
+            # start the two background samplers right before training
+            mem = MemSampler(args.mem_hz)
+            mem.start()
+            with open(ext_csv, "w") as ext_out:
+                ext = subprocess.Popen(
+                    [
+                        "nvidia-smi",
+                        "--query-gpu=timestamp,power.draw,utilization.gpu,memory.used,temperature.gpu,clocks.sm",
+                        "--format=csv,noheader,nounits",
+                        "-lms",
+                        str(args.ext_ms),
+                    ],
+                    stdout=ext_out,
+                    stderr=subprocess.DEVNULL,
+                )
+            t_start = time.time()
+            print(
+                f"\nphases: warmup[1..{W}] A[{A[0] + 1}..{A[1]}] B[{B[0] + 1}..{B[1]}] "
+                f"C[{C[0] + 1}..{C[1]}] empty_cache@{empty_at} D[{D[0] + 1}..{D[1]}]\n"
+            )
             try:
-                ext.wait(timeout=3)
-            except Exception:
-                ext.kill()
+                trainer.train()
+            except (
+                Exception
+            ) as e:  # incl. torch CUDA OOM: keep the collected trace + still analyze
+                print(
+                    f"\n!! training stopped early: {type(e).__name__}: {str(e)[:200]}"
+                )
+            finally:
+                mem.stop.set()
+                ext.terminate()
+                try:
+                    ext.wait(timeout=3)
+                except Exception:
+                    ext.kill()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -365,16 +369,17 @@ def main() -> int:
 
         # external smi
         et, ep, emem = [], [], []
-        for line in open(ext_csv):  # noqa: SIM115  # bare open() kept until #17
-            p = [x.strip() for x in line.split(",")]
-            if len(p) < 6:
-                continue
-            try:
-                et.append(_parse_smi_ts(p[0]) - t_start)
-                ep.append(float(p[1]))
-                emem.append(float(p[3]) / 1024)
-            except Exception:
-                continue
+        with open(ext_csv) as fh:
+            for line in fh:
+                p = [x.strip() for x in line.split(",")]
+                if len(p) < 6:
+                    continue
+                try:
+                    et.append(_parse_smi_ts(p[0]) - t_start)
+                    ep.append(float(p[1]))
+                    emem.append(float(p[3]) / 1024)
+                except Exception:
+                    continue
         mt = [w - t_start for (w, a_, r_) in mem.rows]
         ma = [a_ for (w, a_, r_) in mem.rows]
         mr = [r_ for (w, a_, r_) in mem.rows]

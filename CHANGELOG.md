@@ -36,6 +36,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leave a truncated report. `v05_gate_verdict` treats a trace file whose
   close fails like one it cannot read: it leaves that file out of the
   strategy mix.
+- The `model_lab.experiments` commands `probe_output_conditioning`,
+  `probe_snapshot_degradation` and `spill_experiment`, and the
+  `experiments/voxcpm-pacelab/band_trend.py` script, now fail when closing a
+  file fails, such as `ENOSPC` on a full disk. Before, they printed an
+  ignored-exception warning and carried on, so `probe_output_conditioning`
+  could exit 0 with a truncated `--out` report, `probe_snapshot_degradation`
+  with a truncated degradation curve, and `band_trend.py` with a truncated
+  `band_trend_last.json`. `probe_output_conditioning` closes its `--log` file
+  when the run ends, and `spill_experiment` closes its per-step CSV when
+  training ends and its copy of the `nvidia-smi` output file once the process
+  has started; both files still keep every line written before a crash.
+  `ab_chunked_softcap` and `verify_dpo_grad` now also fail when closing their
+  training data fails.
 
 ## [0.1.1] - 2026-12-10
 

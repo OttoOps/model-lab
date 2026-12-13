@@ -96,7 +96,8 @@ def main() -> None:
     model.eval()
     dev = next(model.parameters()).device
 
-    data = json.load(open(DATA))  # noqa: SIM115  # bare open() kept until #17
+    with open(DATA) as f:
+        data = json.load(f)
     # a few shortest examples (fast forwards), skipping degenerate tiny ones
     picks = sorted(
         range(len(data)),
