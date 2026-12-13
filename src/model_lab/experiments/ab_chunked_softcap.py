@@ -14,7 +14,7 @@ actually bites). If the patch silently dropped the softcap, `patched` would equa
 C_nosft instead. Run on GPU.
 """
 
-import json  # noqa: I001  # import order kept until #18
+import json  # noqa: I001  # gemma4_moe_fused snapshots the quantizer before qwen3, trl
 import sys
 from typing import TYPE_CHECKING, cast
 

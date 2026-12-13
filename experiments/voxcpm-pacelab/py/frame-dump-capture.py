@@ -192,7 +192,7 @@ def run_capture(args: argparse.Namespace, pairs: list[dict[str, Any]]) -> None:
     GPU required. Imports torch/voxcpm/soundfile inside this function so
     the module loads on stock python3 (argparse + --print-plan are GPU-free).
     """
-    import soundfile as sf  # noqa: F401, PLC0415  # import kept until #18
+    import soundfile as sf  # noqa: F401, PLC0415  # fail early when soundfile is absent
     import torch  # noqa: PLC0415
     from voxcpm import VoxCPM  # noqa: PLC0415
 

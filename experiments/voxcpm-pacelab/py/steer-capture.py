@@ -115,7 +115,7 @@ def run_capture(args: argparse.Namespace, pairs: list[dict[str, Any]]) -> None:
 
     Saves direction to args.out.npz + args.out.meta.json.
     """
-    import soundfile as sf  # noqa: F401, PLC0415  # import kept until #18
+    import soundfile as sf  # noqa: F401, PLC0415  # fail early when soundfile is absent
     import torch  # noqa: PLC0415
     from voxcpm import VoxCPM  # noqa: PLC0415
 

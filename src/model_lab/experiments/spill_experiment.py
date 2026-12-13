@@ -22,7 +22,7 @@ power collapses (450W->150W) as the GPU stalls on PCIe page migration, and the b
 taxes subsequent short steps until empty_cache() (or a restart) frees it.
 
     LD_LIBRARY_PATH=/usr/local/cuda-13/lib64 .venv/bin/python -m model_lab.experiments.spill_experiment
-"""  # noqa: E501  # printed as the CLI --help text until #18
+"""  # noqa: E501  # argparse prints this docstring as --help, unwrapped
 
 import argparse
 import shutil
