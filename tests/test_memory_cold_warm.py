@@ -4,6 +4,7 @@ The driver is the memory eval, so it opts the run into pushing metrics by
 default - any invocation (not just the launch scripts that export it) populates
 the prehend dashboard. benchmark.py itself stays opt-in for other callers.
 """
+
 import pytest
 
 pytest.importorskip("prehend")
@@ -16,16 +17,31 @@ from unittest.mock import patch
 
 # Load src/model_lab/eval/memory_cold_warm.py by path (it's a script, not an importable
 # package); its module-level `import benchmark` resolves via the repo root.
-_PATH = pathlib.Path(__file__).resolve().parent.parent / "src" / "model_lab" / "eval" / "memory_cold_warm.py"
+_PATH = (
+    pathlib.Path(__file__).resolve().parent.parent
+    / "src"
+    / "model_lab"
+    / "eval"
+    / "memory_cold_warm.py"
+)
 _spec = importlib.util.spec_from_file_location("memory_cold_warm", _PATH)
 mcw = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mcw)
 
 
 def _args(**kw):
-    base = dict(model="m", url="http://localhost:8080/v1", tasks="multihop",
-                tasks_dir=".", timeout=1, concurrency=1, max_iterations=1,
-                max_depth=1, max_tasks=1, subcall_context_limit=0)
+    base = dict(
+        model="m",
+        url="http://localhost:8080/v1",
+        tasks="multihop",
+        tasks_dir=".",
+        timeout=1,
+        concurrency=1,
+        max_iterations=1,
+        max_depth=1,
+        max_tasks=1,
+        subcall_context_limit=0,
+    )
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -62,16 +78,31 @@ def test_run_sets_phase_label(monkeypatch, tmp_path):
 
 def _mem_args(**kw):
     """Args carrying the memory-phase attributes the cold/warm path reads."""
-    return _args(embed_model="bge-m3", embed_url="http://localhost:8084/v1",
-                 reflect_model="m", reflect_url=None, k_max=0, min_cosine=0.0,
-                 learn_from_failure=False, **kw)
+    return _args(
+        embed_model="bge-m3",
+        embed_url="http://localhost:8084/v1",
+        reflect_model="m",
+        reflect_url=None,
+        k_max=0,
+        min_cosine=0.0,
+        learn_from_failure=False,
+        **kw,
+    )
 
 
 def _seed_bank(path):
     from prehend.memory.bank import Bank
+
     bank = Bank(path)
-    bank.append({"id": "seed", "polarity": "positive", "key_insight": "k",
-                 "embedding": [0.1, 0.2], "stats": {"use_count": 0, "hit_count": 0}})
+    bank.append(
+        {
+            "id": "seed",
+            "polarity": "positive",
+            "key_insight": "k",
+            "embedding": [0.1, 0.2],
+            "stats": {"use_count": 0, "hit_count": 0},
+        }
+    )
     return bank
 
 
@@ -92,6 +123,7 @@ def test_warm_phase_does_not_freeze_retrieval(tmp_path):
 
 
 # --- reusable / versioned bank location ---
+
 
 def test_resolve_bank_dir_defaults_persistent():
     # No --bank-dir -> the stable persistent location reused across runs, NOT a

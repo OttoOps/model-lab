@@ -32,7 +32,9 @@ def test_prefers_chosen_lowers_loss():
 
 def test_log_odds_clamp_keeps_loss_finite():
     # lpc == 0 (P -> 1) would diverge without the _log_odds clamp; assert it fires.
-    assert torch.isfinite(orpo_loss(torch.tensor(0.0), torch.tensor(-30.0), 20, 18, 0.1))
+    assert torch.isfinite(
+        orpo_loss(torch.tensor(0.0), torch.tensor(-30.0), 20, 18, 0.1)
+    )
 
 
 def test_coeffs_match_autograd():
@@ -47,6 +49,7 @@ def test_coeffs_match_autograd():
 
 def test_train_orpo_parser_defaults():
     from model_lab.gemma4_unified.train_orpo import make_parser
+
     ap = make_parser()
     assert ap.get_default("lam") == 0.1
     assert ap.get_default("data").endswith("stutter_pairs.json")

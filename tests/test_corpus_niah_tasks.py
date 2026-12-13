@@ -89,11 +89,18 @@ def test_deterministic_for_seed():
 
 # --- ICD-10 loader column detection (offline; the live HF set has Code/Description) ---
 
+
 def test_pick_col_is_case_insensitive():
     # The Neural-Nook/icd10-codes-data set ships capitalized "Code"/"Description";
     # best-effort detection must match candidates regardless of case.
-    assert _pick_col(["Code", "Description", "Unnamed: 2"], ("code", "icd10_code")) == "Code"
-    assert _pick_col(["Code", "Description"], ("description", "long_description")) == "Description"
+    assert (
+        _pick_col(["Code", "Description", "Unnamed: 2"], ("code", "icd10_code"))
+        == "Code"
+    )
+    assert (
+        _pick_col(["Code", "Description"], ("description", "long_description"))
+        == "Description"
+    )
 
 
 def test_pick_col_returns_none_when_absent():
@@ -102,19 +109,32 @@ def test_pick_col_returns_none_when_absent():
 
 def test_pick_col_prefers_candidate_order():
     # First matching candidate wins, even if a later candidate also matches.
-    assert _pick_col(["code", "long_description", "description"],
-                     ("description", "long_description")) == "description"
+    assert (
+        _pick_col(
+            ["code", "long_description", "description"],
+            ("description", "long_description"),
+        )
+        == "description"
+    )
 
 
 # --- real-slice (pool) builder: same invariants from a (code, label) pool, offline ---
 
+
 def _pool(n=60):
-    return [(f"A{i:02d}.{i%10}", f"Real Disorder Number {i}") for i in range(n)]
+    return [(f"A{i:02d}.{i % 10}", f"Real Disorder Number {i}") for i in range(n)]
 
 
 def test_from_pool_shape_and_withholding():
-    t = make_corpus_niah_from_pool(_pool(), 1, seed=3, id_prefix="icd",
-                                   title="the ICD-10-CM code set", n_rows=40, n_parts=8)[0]
+    t = make_corpus_niah_from_pool(
+        _pool(),
+        1,
+        seed=3,
+        id_prefix="icd",
+        title="the ICD-10-CM code set",
+        n_rows=40,
+        n_parts=8,
+    )[0]
     assert t["type"] == "corpus_niah"
     assert t["needle"]["code"] in t["query"]
     assert t["expected_answer"] == t["needle"]["label"]
@@ -122,8 +142,15 @@ def test_from_pool_shape_and_withholding():
 
 
 def test_from_pool_needle_in_its_part_and_summaries_clean():
-    t = make_corpus_niah_from_pool(_pool(), 1, seed=3, id_prefix="icd",
-                                   title="the ICD-10-CM code set", n_rows=40, n_parts=8)[0]
+    t = make_corpus_niah_from_pool(
+        _pool(),
+        1,
+        seed=3,
+        id_prefix="icd",
+        title="the ICD-10-CM code set",
+        n_rows=40,
+        n_parts=8,
+    )[0]
     code = t["needle"]["code"]
     holding = [i for i, b in t["corpus"]["docs"].items() if code in b]
     assert holding == [t["needle"]["part_id"]]
@@ -134,29 +161,37 @@ def test_from_pool_needle_in_its_part_and_summaries_clean():
 def test_eval_needle_codes_reads_needles(tmp_path):
     import json
     import model_lab.tasks.make_corpus_niah_tasks as mct
+
     f = tmp_path / "ev.json"
-    f.write_text(json.dumps([{"needle": {"code": "A10.1"}}, {"needle": {"code": "B20"}}]))
+    f.write_text(
+        json.dumps([{"needle": {"code": "A10.1"}}, {"needle": {"code": "B20"}}])
+    )
     assert mct.eval_needle_codes([f]) == {"A10.1", "B20"}
 
 
 def test_eval_needle_codes_missing_file_fails_loud(tmp_path):
     import pytest
     import model_lab.tasks.make_corpus_niah_tasks as mct
+
     with pytest.raises(FileNotFoundError):
         mct.eval_needle_codes([tmp_path / "nope.json"])
 
 
 def test_pool_exclusion_removes_eval_needles():
     import model_lab.tasks.make_corpus_niah_tasks as mct
+
     pool = [("A10.1", "x"), ("B20", "y"), ("C30", "z")]
     assert mct.exclude_codes(pool, {"A10.1", "B20"}) == [("C30", "z")]
 
 
 def test_icd10_count_zero_skips_eval_slice(monkeypatch):
     import model_lab.tasks.make_corpus_niah_tasks as mct
+
     written = []
     monkeypatch.setattr(mct, "_write", lambda d, n, t: written.append(n))
-    monkeypatch.setattr(mct, "load_icd10_pairs", lambda: [(f"A{i}", "x") for i in range(50)])
+    monkeypatch.setattr(
+        mct, "load_icd10_pairs", lambda: [(f"A{i}", "x") for i in range(50)]
+    )
     monkeypatch.setattr(mct, "eval_needle_codes", lambda p: set())
     mct.main(icd10_only=True, icd10_count=0, icd10_train=2)
     assert written == ["icd10train_niah"]

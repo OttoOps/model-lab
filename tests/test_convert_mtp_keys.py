@@ -46,4 +46,6 @@ def test_mtp_experts_get_weight_suffix():
     assert _new_key(MTP_EXPERTS, keep_mtp=True) == (
         "mtp.layers.0.mlp.experts.gate_up_proj.weight"
     )
-    assert _new_key(MTP_DOWN, keep_mtp=True) == "mtp.layers.0.mlp.experts.down_proj.weight"
+    assert (
+        _new_key(MTP_DOWN, keep_mtp=True) == "mtp.layers.0.mlp.experts.down_proj.weight"
+    )

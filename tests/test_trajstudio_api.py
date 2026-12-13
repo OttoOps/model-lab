@@ -34,14 +34,18 @@ def tree(tmp_path):
         "\n".join(json.dumps(r) for r in traj) + "\n"
     )
     kto = [
-        {"prompt": [{"role": "user", "content": "q"}],
-         "completion": [{"role": "assistant", "content": "a"}], "label": True},
-        {"prompt": [{"role": "user", "content": "q2"}],
-         "completion": [{"role": "assistant", "content": "a2"}], "label": False},
+        {
+            "prompt": [{"role": "user", "content": "q"}],
+            "completion": [{"role": "assistant", "content": "a"}],
+            "label": True,
+        },
+        {
+            "prompt": [{"role": "user", "content": "q2"}],
+            "completion": [{"role": "assistant", "content": "a2"}],
+            "label": False,
+        },
     ]
-    (tmp_path / "kto.jsonl").write_text(
-        "\n".join(json.dumps(r) for r in kto) + "\n"
-    )
+    (tmp_path / "kto.jsonl").write_text("\n".join(json.dumps(r) for r in kto) + "\n")
     with gzip.open(tmp_path / "old.jsonl.gz", "wb") as fh:
         fh.write(b'{"messages": [{"role": "user", "content": "hi"}]}\n')
     (tmp_path / "kto.jsonl.tmp.999").write_text("stale")
@@ -152,8 +156,11 @@ def _mutate(base, method, url, body=None):
 
 def test_put_replaces_record(base):
     m, s = _stats(base, "kto.jsonl")
-    new = {"prompt": [{"role": "user", "content": "q"}],
-           "completion": [{"role": "assistant", "content": "EDITED"}], "label": True}
+    new = {
+        "prompt": [{"role": "user", "content": "q"}],
+        "completion": [{"role": "assistant", "content": "EDITED"}],
+        "label": True,
+    }
     r = _mutate(
         base, "PUT", f"/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}", new
     )
@@ -164,8 +171,12 @@ def test_put_replaces_record(base):
 
 def test_stale_write_409(base):
     with pytest.raises(HTTPError) as e:
-        _mutate(base, "PUT", "/api/record?path=kto.jsonl&i=0&mtime_ns=1&size=1",
-                {"prompt": [], "completion": [], "label": False})
+        _mutate(
+            base,
+            "PUT",
+            "/api/record?path=kto.jsonl&i=0&mtime_ns=1&size=1",
+            {"prompt": [], "completion": [], "label": False},
+        )
     assert e.value.code == 409
 
 
@@ -173,7 +184,9 @@ def test_put_invalid_json_400(base):
     m, s = _stats(base, "kto.jsonl")
     req = urllib.request.Request(
         f"{base}/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}",
-        data=b"{broken", method="PUT")
+        data=b"{broken",
+        method="PUT",
+    )
     with pytest.raises(HTTPError) as e:
         urllib.request.urlopen(req)
     assert e.value.code == 400
@@ -188,7 +201,8 @@ def test_delete_record(base):
 def test_kto_label_flip(base):
     m, s = _stats(base, "kto.jsonl")
     _mutate(
-        base, "POST",
+        base,
+        "POST",
         f"/api/kto_label?path=kto.jsonl&i=0&label=false&mtime_ns={m}&size={s}",
     )
     got = _get(f"{base}/api/record?path=kto.jsonl&i=0&full=1")
@@ -225,8 +239,10 @@ def test_concurrent_puts_single_winner(base):
         }
         try:
             _mutate(
-                base, "PUT",
-                f"/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}", new,
+                base,
+                "PUT",
+                f"/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}",
+                new,
             )
             results.append(200)
         except HTTPError as e:
@@ -247,7 +263,8 @@ def test_put_non_object_400(base):
     m, s = _stats(base, "kto.jsonl")
     req = urllib.request.Request(
         f"{base}/api/record?path=kto.jsonl&i=0&mtime_ns={m}&size={s}",
-        data=b"[1, 2]", method="PUT",
+        data=b"[1, 2]",
+        method="PUT",
     )
     with pytest.raises(HTTPError) as e:
         urllib.request.urlopen(req)
@@ -265,7 +282,8 @@ def test_kto_label_param_validation(base):
     for bad in ("TRUE", "1", ""):
         with pytest.raises(HTTPError) as e:
             _mutate(
-                base, "POST",
+                base,
+                "POST",
                 f"/api/kto_label?path=kto.jsonl&i=0&label={bad}&mtime_ns={m}&size={s}",
             )
         assert e.value.code == 400

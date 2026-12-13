@@ -23,8 +23,7 @@ def test_mix_ratio_and_hard_positive_duplication():
         "completion": "c [1]",
     }
     anchor = [hard] + [
-        {"prompt": f"a{i} '030.2'", "completion": "[030.2]"}
-        for i in range(400)
+        {"prompt": f"a{i} '030.2'", "completion": "[030.2]"} for i in range(400)
     ]
     blend = mix(new, anchor, replay_frac=0.45, seed=1)
     n_replay = len(blend) - len(new)

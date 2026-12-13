@@ -12,14 +12,14 @@ def test_infra_failures_separated_and_in_denominator():
         {"correct": True},
         {"correct": False, "error": "timeout"},
         {"correct": False, "error": "context overflow"},
-        {"correct": False},                    # a genuine wrong answer
+        {"correct": False},  # a genuine wrong answer
     ]
     s = summarize_accuracy(results)
     assert s["attempted"] == 5
     assert s["correct"] == 2
-    assert s["infra_fail"] == 2                 # timeout + ctx-overflow
-    assert s["wrong"] == 1                      # NOT inflated by infra failures
-    assert s["accuracy_pct"] == 40.0           # 2/5, not 2/3-of-scored
+    assert s["infra_fail"] == 2  # timeout + ctx-overflow
+    assert s["wrong"] == 1  # NOT inflated by infra failures
+    assert s["accuracy_pct"] == 40.0  # 2/5, not 2/3-of-scored
     assert s["infra_fail_pct"] == 40.0
 
 

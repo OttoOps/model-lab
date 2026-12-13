@@ -223,50 +223,7 @@ known-first-party = [
 
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [tool.ruff.format]
-exclude = [
-    "tests/conftest.py",
-    "tests/test_benchmark_denominator.py",
-    "tests/test_benchmark_direct_routing.py",
-    "tests/test_benchmark_hard_timeout.py",
-    "tests/test_benchmark_memory.py",
-    "tests/test_benchmark_tasksdir.py",
-    "tests/test_build_kto_data.py",
-    "tests/test_confab_dpo_loss.py",
-    "tests/test_confab_span_pairs.py",
-    "tests/test_convert_mtp_keys.py",
-    "tests/test_corpus_niah.py",
-    "tests/test_corpus_niah_ab.py",
-    "tests/test_corpus_niah_tasks.py",
-    "tests/test_dpo_data.py",
-    "tests/test_engagement_pairs.py",
-    "tests/test_engagement_turns.py",
-    "tests/test_eval_compare.py",
-    "tests/test_eval_degradation.py",
-    "tests/test_eval_report.py",
-    "tests/test_generate_confidence.py",
-    "tests/test_generate_parallel_candidates.py",
-    "tests/test_grade_answer.py",
-    "tests/test_grading_judge.py",
-    "tests/test_judge_client.py",
-    "tests/test_kto_loss.py",
-    "tests/test_mcnemar_models.py",
-    "tests/test_memory_cold_warm.py",
-    "tests/test_opsd_killtest.py",
-    "tests/test_opsd_purify.py",
-    "tests/test_orpo_loss.py",
-    "tests/test_orpo_pairs.py",
-    "tests/test_paired_bootstrap.py",
-    "tests/test_quant_lm_head.py",
-    "tests/test_scaffold_acceptance.py",
-    "tests/test_scaffold_subset.py",
-    "tests/test_score_gold_accuracy.py",
-    "tests/test_strict_scoring.py",
-    "tests/test_trajstudio_api.py",
-    "tests/test_trajstudio_index.py",
-    "tests/test_trajstudio_records.py",
-    "tests/test_v05_sft_blend.py",
-    "tests/test_v13_sft_data.py",
-]
+exclude = []
 
 [tool.mypy]
 python_version = "3.12"

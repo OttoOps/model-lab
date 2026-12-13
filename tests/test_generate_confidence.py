@@ -5,6 +5,7 @@ WHOLE system prompt, so any literal braces in the suffix must be escaped or the
 first completion of every --confidence run dies with KeyError before reaching
 the model.
 """
+
 import pytest
 
 pytest.importorskip("prehend")

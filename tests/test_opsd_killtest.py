@@ -1,12 +1,18 @@
 from model_lab.opsd.killtest import build_messages, privileged_prefix, truncate_ids
 
-REC_UNC = {"covered": False, "gold_ids": [], "src": "killtest:near-miss:year-window:010"}
+REC_UNC = {
+    "covered": False,
+    "gold_ids": [],
+    "src": "killtest:near-miss:year-window:010",
+}
 REC_COV = {"covered": True, "gold_ids": ["002", "016"], "src": "killtest:covered:002"}
-IT = {"prompt": [
-    {"role": "system", "content": "You are tasked with answering..."},
-    {"role": "user", "content": "the question + briefing"},
-    {"role": "assistant", "content": "repl step"},
-]}
+IT = {
+    "prompt": [
+        {"role": "system", "content": "You are tasked with answering..."},
+        {"role": "user", "content": "the question + briefing"},
+        {"role": "assistant", "content": "repl step"},
+    ]
+}
 
 
 def test_base_messages_unchanged():
@@ -16,7 +22,9 @@ def test_base_messages_unchanged():
 def test_teacher_merges_privileged_into_system():
     msgs = build_messages(REC_UNC, IT, "teacher")
     assert len(msgs) == 3 and msgs[0]["role"] == "system"
-    assert "NOT answerable" in msgs[0]["content"] and "year-window" in msgs[0]["content"]
+    assert (
+        "NOT answerable" in msgs[0]["content"] and "year-window" in msgs[0]["content"]
+    )
     assert msgs[0]["content"].endswith(IT["prompt"][0]["content"])
     assert msgs[1:] == IT["prompt"][1:]
 

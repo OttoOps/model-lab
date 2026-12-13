@@ -1,4 +1,5 @@
 """Tests for src/model_lab/eval/eval_degradation.py - the degradation scorer."""
+
 import json
 from pathlib import Path
 
@@ -7,16 +8,16 @@ import model_lab.eval.eval_degradation as ed  # noqa: E402
 
 def test_syntax_valid():
     assert ed.is_syntax_valid("x = find('foo')\nprint(x)")
-    assert not ed.is_syntax_valid("x = find('foo'")          # unbalanced paren
-    assert not ed.is_syntax_valid("for x in:\n  pass")        # missing iterable
+    assert not ed.is_syntax_valid("x = find('foo'")  # unbalanced paren
+    assert not ed.is_syntax_valid("for x in:\n  pass")  # missing iterable
     assert ed.is_syntax_valid("")  # empty parses fine; emptiness filtered upstream
 
 
 def test_stutter_detector():
-    assert ed.has_stutter("y = x.lower()()")                 # the real failure
+    assert ed.has_stutter("y = x.lower()()")  # the real failure
     assert ed.has_stutter("z = a.strip()()()")
     assert not ed.has_stutter("y = x.lower()")
-    assert not ed.has_stutter("f()\ng()")                    # separate calls, not a run
+    assert not ed.has_stutter("f()\ng()")  # separate calls, not a run
 
 
 def test_repetition_line_run():
@@ -38,7 +39,14 @@ def test_extract_code_fences():
 
 
 def test_code_blocks_of_dict_and_str():
-    rec = {"code_blocks": [{"code": "a = 1"}, "b = 2", {"content": "c = 3"}, {"code": "  "}]}
+    rec = {
+        "code_blocks": [
+            {"code": "a = 1"},
+            "b = 2",
+            {"content": "c = 3"},
+            {"code": "  "},
+        ]
+    }
     assert ed.code_blocks_of(rec) == ["a = 1", "b = 2", "c = 3"]
 
 
@@ -46,10 +54,16 @@ def _write_traj(path, iterations):
     with open(path, "w") as f:
         f.write(json.dumps({"type": "metadata"}) + "\n")
         for resp, blocks in iterations:
-            f.write(json.dumps({
-                "type": "iteration", "response": resp,
-                "code_blocks": [{"code": c} for c in blocks],
-            }) + "\n")
+            f.write(
+                json.dumps(
+                    {
+                        "type": "iteration",
+                        "response": resp,
+                        "code_blocks": [{"code": c} for c in blocks],
+                    }
+                )
+                + "\n"
+            )
 
 
 def test_score_dir_aggregates(tmp_path):
@@ -58,16 +72,22 @@ def test_score_dir_aggregates(tmp_path):
     # clean trajectory: valid code, no degradation
     _write_traj(raw / "t0.jsonl", [("```repl\nx = find('a')\n```", ["x = find('a')"])])
     # degraded trajectory: one invalid block + a stutter response
-    _write_traj(raw / "t1.jsonl", [
-        ("here y = s.lower()()", ["y = s.lower()()"]),     # stutter response; valid syntax
-        ("oops", ["z = find('b'"]),                         # invalid syntax block
-    ])
+    _write_traj(
+        raw / "t1.jsonl",
+        [
+            (
+                "here y = s.lower()()",
+                ["y = s.lower()()"],
+            ),  # stutter response; valid syntax
+            ("oops", ["z = find('b'"]),  # invalid syntax block
+        ],
+    )
     card = ed.score_dir(str(raw))
     assert card["n_trajectories"] == 2
     assert card["code_blocks"] == 3
-    assert card["syntax_valid_pct"] == round(100 * 2 / 3, 1)   # 2 of 3 valid
-    assert card["stutter_pct"] == round(100 * 1 / 3, 1)        # 1 of 3 responses
-    assert card["degraded_task_pct"] == 50.0                   # t1 degraded, t0 clean
+    assert card["syntax_valid_pct"] == round(100 * 2 / 3, 1)  # 2 of 3 valid
+    assert card["stutter_pct"] == round(100 * 1 / 3, 1)  # 1 of 3 responses
+    assert card["degraded_task_pct"] == 50.0  # t1 degraded, t0 clean
 
 
 def test_real_trajectory_smoke():

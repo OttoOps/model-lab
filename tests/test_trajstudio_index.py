@@ -6,9 +6,11 @@ import pytest
 from model_lab.studio.jsonl_index import LineIndex, get_index, invalidate
 
 REPO = Path(__file__).resolve().parents[1]
-RAW_FILES = sorted((REPO / "trajectories" / "raw").glob("*.jsonl")) if (
-    REPO / "trajectories" / "raw"
-).is_dir() else []
+RAW_FILES = (
+    sorted((REPO / "trajectories" / "raw").glob("*.jsonl"))
+    if (REPO / "trajectories" / "raw").is_dir()
+    else []
+)
 
 
 def _write(p: Path, text: bytes) -> Path:

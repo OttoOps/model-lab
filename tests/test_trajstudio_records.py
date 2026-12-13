@@ -24,9 +24,7 @@ def test_parse_line_bad_json_returns_none():
 def test_detect_dialects():
     assert detect_dialect({"type": "metadata", "root_model": "m"}) == "raw_trajectory"
     assert detect_dialect({"type": "iteration", "iteration": 1}) == "raw_trajectory"
-    assert (
-        detect_dialect({"prompt": [], "completion": [], "label": True}) == "kto"
-    )
+    assert detect_dialect({"prompt": [], "completion": [], "label": True}) == "kto"
     assert detect_dialect({"messages": []}) == "sft_messages"
     assert detect_dialect({"anything": 1}) == "generic"
     assert detect_dialect(None) == "generic"
@@ -91,9 +89,11 @@ def test_resolve_pointer():
         resolve_pointer({"a": 1}, "/")
 
 
-RAW_FILES = sorted((REPO / "trajectories" / "raw").glob("*.jsonl")) if (
-    REPO / "trajectories" / "raw"
-).is_dir() else []
+RAW_FILES = (
+    sorted((REPO / "trajectories" / "raw").glob("*.jsonl"))
+    if (REPO / "trajectories" / "raw").is_dir()
+    else []
+)
 KTO = REPO / "trajectories" / "sft" / "kto_data_v05.jsonl"
 
 

@@ -2,6 +2,7 @@
 must NOT hang the benchmark: the per-task subprocess is hard-killed (SIGKILL) past its wall-clock
 deadline and yields a timeout record, while sibling tasks still complete. Regression for the
 multihop_kb_062 1.5h worker hang."""
+
 import pytest
 
 pytest.importorskip("prehend")

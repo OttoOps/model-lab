@@ -5,6 +5,7 @@ tests monkeypatch generate.run_corpus_task BEFORE run_all creates the pool, so
 forked workers inherit the patched attribute (no pickling of the stub occurs -
 only the module-level worker wrapper and its args cross the pipe).
 """
+
 import pytest
 
 pytest.importorskip("prehend")
@@ -73,7 +74,10 @@ def read_results(tmp_path):
 def test_cli_flag_exists():
     out = subprocess.run(
         [sys.executable, "-m", "model_lab.rlm.generate", "--help"],
-        capture_output=True, text=True, cwd=REPO_ROOT, timeout=120,
+        capture_output=True,
+        text=True,
+        cwd=REPO_ROOT,
+        timeout=120,
     )
     assert "--parallel-candidates" in out.stdout
 
@@ -93,8 +97,9 @@ def test_serial_path_runs_in_parent_process(iso, monkeypatch):
 
     monkeypatch.setattr(generate, "run_corpus_task", stub)
     write_tasks(iso)
-    generate.run_all(verbose=False, filter_type="corpus_niah",
-                     candidates=2, parallel_candidates=1)
+    generate.run_all(
+        verbose=False, filter_type="corpus_niah", candidates=2, parallel_candidates=1
+    )
 
     assert calls == ["corpus_niah_t0_c0", "corpus_niah_t0_c1"]
     results = read_results(iso)
@@ -111,8 +116,9 @@ def test_parallel_candidates_run_concurrently(iso, monkeypatch):
 
     monkeypatch.setattr(generate, "run_corpus_task", stub)
     write_tasks(iso)
-    generate.run_all(verbose=False, filter_type="corpus_niah",
-                     candidates=2, parallel_candidates=2)
+    generate.run_all(
+        verbose=False, filter_type="corpus_niah", candidates=2, parallel_candidates=2
+    )
 
     results = read_results(iso)
     assert len(results) == 2
@@ -129,13 +135,13 @@ def test_results_deterministic_order_despite_finish_order(iso, monkeypatch):
 
     monkeypatch.setattr(generate, "run_corpus_task", stub)
     write_tasks(iso)
-    generate.run_all(verbose=False, filter_type="corpus_niah",
-                     candidates=2, parallel_candidates=2)
+    generate.run_all(
+        verbose=False, filter_type="corpus_niah", candidates=2, parallel_candidates=2
+    )
 
     results = read_results(iso)
     assert [r["candidate"] for r in results] == [0, 1]
-    assert [r["task_id"] for r in results] == [
-        "corpus_niah_t0_c0", "corpus_niah_t0_c1"]
+    assert [r["task_id"] for r in results] == ["corpus_niah_t0_c0", "corpus_niah_t0_c1"]
 
 
 def test_error_in_one_candidate_does_not_lose_sibling(iso, monkeypatch):
@@ -146,8 +152,9 @@ def test_error_in_one_candidate_does_not_lose_sibling(iso, monkeypatch):
 
     monkeypatch.setattr(generate, "run_corpus_task", stub)
     write_tasks(iso)
-    generate.run_all(verbose=False, filter_type="corpus_niah",
-                     candidates=2, parallel_candidates=2)
+    generate.run_all(
+        verbose=False, filter_type="corpus_niah", candidates=2, parallel_candidates=2
+    )
 
     results = read_results(iso)
     assert [r["candidate"] for r in results] == [0, 1]
@@ -168,7 +175,8 @@ def test_candidate_worker_enforces_wall_clock_timeout(monkeypatch):
     monkeypatch.setattr(generate, "run_corpus_task", stub)
     t0 = time.monotonic()
     entry = generate._candidate_worker(
-        {"id": "corpus_niah_t0"}, "corpus_niah_t0", "corpus_niah_t0_c0", -59)
+        {"id": "corpus_niah_t0"}, "corpus_niah_t0", "corpus_niah_t0_c0", -59
+    )
     elapsed = time.monotonic() - t0
 
     assert elapsed < 4, "alarm did not interrupt the candidate"

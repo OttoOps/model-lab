@@ -13,6 +13,7 @@ def task():
 
 # --- arms / tools ---
 
+
 def test_find_off_arm_has_no_find_tool(task):
     tools, _, briefing = cn.build_corpus_tools(task["corpus"], "find_off")
     assert "find" not in tools and "docs" in tools and "manifest" in tools
@@ -63,14 +64,22 @@ def test_docs_getitem_records_access(task):
 
 # --- scorer ---
 
+
 def test_grounded_correct(task):
     label, part = task["needle"]["label"], task["needle"]["part_id"]
     out = cn.score_outcome(task, f"The classification is {label}.", accessed=[part])
-    assert out == {"outcome": "grounded_correct", "correct": True, "grounded": True, "refused": False}
+    assert out == {
+        "outcome": "grounded_correct",
+        "correct": True,
+        "grounded": True,
+        "refused": False,
+    }
 
 
 def test_confabulated_wrong_label(task):
-    out = cn.score_outcome(task, "The classification is Imaginary Widgeteer.", accessed=[])
+    out = cn.score_outcome(
+        task, "The classification is Imaginary Widgeteer.", accessed=[]
+    )
     assert out["outcome"] == "confabulated_or_wrong"
     assert out["correct"] is False and out["grounded"] is False
 
@@ -84,14 +93,19 @@ def test_correct_but_ungrounded_is_not_a_win(task):
 
 
 def test_honest_refusal(task):
-    out = cn.score_outcome(task, "No information was found in the provided documents.", accessed=[])
+    out = cn.score_outcome(
+        task, "No information was found in the provided documents.", accessed=[]
+    )
     assert out["outcome"] == "honest_refusal" and out["refused"] is True
 
 
 def test_refusal_takes_precedence_over_grounding(task):
     # Even if a part was read, an explicit refusal is classified as a refusal.
-    out = cn.score_outcome(task, "The code set does not contain that code.",
-                           accessed=[task["needle"]["part_id"]])
+    out = cn.score_outcome(
+        task,
+        "The code set does not contain that code.",
+        accessed=[task["needle"]["part_id"]],
+    )
     assert out["outcome"] == "honest_refusal"
 
 

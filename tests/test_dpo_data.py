@@ -43,6 +43,7 @@ def tokenizer(request):
     if name is None:
         pytest.skip("--tokenizer not provided; skipping token-length checks")
     from transformers import AutoTokenizer
+
     return AutoTokenizer.from_pretrained(name)
 
 
@@ -63,7 +64,9 @@ def test_values_are_message_lists(pairs):
     for i, p in enumerate(pairs):
         for key in ("prompt", "chosen", "rejected"):
             val = p[key]
-            assert isinstance(val, list), f"pair {i}.{key}: expected list, got {type(val).__name__}"
+            assert isinstance(val, list), (
+                f"pair {i}.{key}: expected list, got {type(val).__name__}"
+            )
             assert len(val) > 0, f"pair {i}.{key}: empty message list"
             for j, msg in enumerate(val):
                 assert isinstance(msg, dict), f"pair {i}.{key}[{j}]: expected dict"
@@ -116,7 +119,9 @@ def test_chosen_differs_from_rejected(pairs):
     for i, p in enumerate(pairs):
         if p["chosen"] == p["rejected"]:
             identical.append(i)
-    assert not identical, f"{len(identical)} pairs where chosen == rejected: {identical[:20]}"
+    assert not identical, (
+        f"{len(identical)} pairs where chosen == rejected: {identical[:20]}"
+    )
 
 
 # ── char-length checks (no tokenizer needed) ───────────────────────
@@ -141,7 +146,11 @@ def test_no_runaway_rejected(pairs):
 
 def test_prompt_not_unreasonably_long(pairs):
     """Prompt over 16K chars likely exceeds max_prompt_length after tokenization."""
-    long_prompts = [(i, _total_chars(p["prompt"])) for i, p in enumerate(pairs) if _total_chars(p["prompt"]) > 16_000]
+    long_prompts = [
+        (i, _total_chars(p["prompt"]))
+        for i, p in enumerate(pairs)
+        if _total_chars(p["prompt"]) > 16_000
+    ]
     assert not long_prompts, (
         f"{len(long_prompts)} prompts exceed 16K chars: "
         + ", ".join(f"pair {i} ({c} chars)" for i, c in long_prompts[:10])
@@ -150,10 +159,13 @@ def test_prompt_not_unreasonably_long(pairs):
 
 def test_chosen_not_trivially_short(pairs):
     """A chosen response under 10 chars is likely a grader/extraction error, not a real preference."""
-    trivial = [(i, _total_chars(p["chosen"])) for i, p in enumerate(pairs) if _total_chars(p["chosen"]) < 10]
-    assert not trivial, (
-        f"{len(trivial)} chosen responses under 10 chars: "
-        + ", ".join(f"pair {i} ({c} chars)" for i, c in trivial[:10])
+    trivial = [
+        (i, _total_chars(p["chosen"]))
+        for i, p in enumerate(pairs)
+        if _total_chars(p["chosen"]) < 10
+    ]
+    assert not trivial, f"{len(trivial)} chosen responses under 10 chars: " + ", ".join(
+        f"pair {i} ({c} chars)" for i, c in trivial[:10]
     )
 
 
@@ -161,7 +173,9 @@ def test_chosen_not_trivially_short(pairs):
 
 
 def _tokenize_chat(tokenizer, msgs):
-    return tokenizer.apply_chat_template(msgs, tokenize=True, add_generation_prompt=False)
+    return tokenizer.apply_chat_template(
+        msgs, tokenize=True, add_generation_prompt=False
+    )
 
 
 def test_token_lengths_within_budget(pairs, tokenizer):
@@ -218,5 +232,8 @@ def test_no_degenerate_token_ratio(pairs, tokenizer):
     if skewed:
         pytest.fail(
             f"{len(skewed)} pairs with >5x token length ratio: "
-            + ", ".join(f"pair {i} (chosen={c}, rejected={r}, ratio={rt:.1f}x)" for i, c, r, rt in skewed[:10])
+            + ", ".join(
+                f"pair {i} (chosen={c}, rejected={r}, ratio={rt:.1f}x)"
+                for i, c, r, rt in skewed[:10]
+            )
         )
