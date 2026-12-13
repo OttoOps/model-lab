@@ -158,7 +158,7 @@ def forced_align(
     wav_path: str, text: str, device_str: str = "cuda"
 ) -> list[AlignedWord]:
     """Run MMS forced alignment. Returns list of {word, start, end} dicts."""
-    import torch  # noqa: I001  # import order kept until #18
+    import torch  # noqa: I001  # torch's ImportError first if several are missing
     import torchaudio
     import soundfile as sf
     from torchaudio.pipelines import MMS_FA as bundle

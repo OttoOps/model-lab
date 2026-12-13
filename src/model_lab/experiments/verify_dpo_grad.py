@@ -21,7 +21,7 @@ the decomposition were wrong, B would diverge far beyond it.
         --model .models/gemma-4-19B-REAP-sft-kb-fused
 """
 
-import argparse  # noqa: I001  # import order kept until #18
+import argparse  # noqa: I001  # gemma4_moe_fused snapshots the quantizer before qwen3
 import json
 from typing import cast
 
