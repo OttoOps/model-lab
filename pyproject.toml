@@ -137,44 +137,6 @@ select = [
 "src/model_lab/gemma4_moe_fused/vram_watchdog.py" = [
     "E501",
 ]
-"src/model_lab/gemma4_unified/confab_dpo_loss.py" = [
-    "E501",
-    "I001",
-]
-"src/model_lab/gemma4_unified/orpo_loss.py" = [
-    "E501",
-]
-"src/model_lab/gemma4_unified/train_cpt.py" = [
-    "B905",
-    "E501",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/gemma4_unified/train_dpo.py" = [
-    "B905",
-    "E501",
-    "SIM115",
-    "SIM117",
-]
-"src/model_lab/gemma4_unified/train_kto.py" = [
-    "B905",
-    "E501",
-    "E702",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/gemma4_unified/train_orpo.py" = [
-    "B007",
-    "E501",
-    "E702",
-    "I001",
-    "SIM115",
-]
-"src/model_lab/gemma4_unified/train_sft.py" = [
-    "E501",
-    "I001",
-    "SIM115",
-]
 "src/model_lab/qwen35_moe_fused/__init__.py" = [
     "E501",
 ]

@@ -17,7 +17,8 @@ def _log_odds(lp):
 
 
 def orpo_loss(s_c, s_r, len_c, len_r, lam):
-    """ORPO loss. s_c, s_r are SUM completion log-probs (tensors); len_* are token counts."""
+    """ORPO loss. s_c, s_r are SUM completion log-probs (tensors); len_* are token
+    counts."""
     lpc = s_c / len_c
     lpr = s_r / len_r
     l_or = -F.logsigmoid(_log_odds(lpc) - _log_odds(lpr))
