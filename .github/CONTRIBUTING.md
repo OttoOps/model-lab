@@ -215,9 +215,39 @@ problem or suggesting a change, and allow time for maintainer review.
 Merging into `main` needs the `ai-review` status to pass. The `ai-review gate`
 workflow sets it on the head commit from the configured AI reviewer: pending
 until that reviewer has accepted the head commit, success once it has, and
-failure if it rejects it. A push resets it to pending. When the reviewer is
-unavailable, a maintainer adds the `ai-review-skip` label to pass the check,
-or, on a pull request from a fork, comments `/ai-review skip`.
+failure if it rejects it. A push resets it to pending.
+
+When the reviewer is unavailable, a maintainer passes the check by hand in one
+of two ways:
+
+- The `ai-review-skip` label passes every commit of the pull request while it
+  is on.
+- A `/ai-review skip` comment passes the head commit the pull request had when
+  the comment was posted, and no later push. The workflow records the skip on
+  that commit's status, so a later review or event does not undo it. It counts
+  only from someone with write, maintain or admin permission on the
+  repository, whatever their organization membership shows, and it is ignored
+  when the head changed after the comment was posted: comment again on the new
+  head.
+
+A commit status belongs to the commit, not the pull request. When two open
+pull requests share a head commit, the status fails on both until all but one
+are closed, so one pull request's review or skip never passes another. The
+gate checks the one left again when another closes, or when another's branch
+in this repository moves to a new commit. After a push from a fork, the next
+event on the one left, such as a review or a label change, checks it again.
+Runs that check the same commit go one at a time, and a newer one cancels an
+older one, so the last check of a commit sees every pull request that moved to
+or from it. Runs started by a comment do not wait for the others.
+
+When the workflow cannot read pull requests, reviews, comments, check runs or
+statuses from the GitHub API, or cannot set the status, the run fails, and
+`ai-review` keeps the last status set. Re-run the workflow, or trigger it again
+with any event on the pull request.
+
+In a merge queue, the workflow sets `ai-review` on the queue's merge commit:
+success when the queued pull request's head commit has a passing `ai-review`
+status, failure otherwise.
 
 The repository variable `AI_REVIEWER` picks the reviewer, `coderabbit` when it
 is unset.
@@ -234,9 +264,13 @@ is unset.
   which commit it reviewed. The status passes once that review of the head
   commit has finished; comment `@codex review` to ask again.
 - `heydeer`: [HeyDeer](https://heydeer.ai/) reports on its `HeyDeer Review`
-  check run. The status passes when that check succeeds on the head commit and
-  fails when it fails; a skipped or cancelled review leaves it pending.
-  Comment `@heydeer review` to ask again.
+  check run and posts its findings as a review of the pull request. The
+  status passes when that check succeeds on the head commit and HeyDeer has
+  posted its review of this pull request at that commit, which it does on a
+  clean review too, and fails when the check fails; a skipped or cancelled
+  review leaves it pending. The check run belongs to the commit, so the review
+  ties the pass to the pull request it reviewed. Comment `@heydeer review` to
+  ask again.
 
 Switching reviewers also means turning automatic reviews on for the new one
 and off for the old one. Every reviewer's inline comments are review
