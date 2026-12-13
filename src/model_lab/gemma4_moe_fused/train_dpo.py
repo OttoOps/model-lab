@@ -46,6 +46,8 @@ import argparse  # noqa: I001  # _kernels puts the kernel repo on sys.path, see 
 import glob
 import json
 import shutil
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, TypedDict
 
 import bitsandbytes as bnb
 import torch
@@ -65,11 +67,22 @@ from model_lab.gemma4_moe_fused import patch_gemma4_fused_moe
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
 from qwen3_moe_fused.lora import patch_lora_config
 
+if TYPE_CHECKING:
+    from peft import PeftModel
+    from torch.optim import Optimizer
+    from torch.optim.lr_scheduler import LambdaLR
+    from transformers import PreTrainedTokenizerBase
+
 SOFTCAP = 30.0  # gemma-4 config.final_logit_softcapping
 TRAINING_LOG = "/tmp/training.log"
 
 
-def _collapse(x):
+class _Pair(TypedDict):
+    chosen: tuple[list[int], int]
+    rejected: tuple[list[int], int]
+
+
+def _collapse(x: Mapping[str, list[dict[str, str]]]) -> tuple[str, str, str]:
     """Trajectory pair -> (prompt_text, chosen_text, rejected_text). Multi-turn
     assistant lists are joined; the prompt's (two) system messages are joined into one
     block."""
@@ -80,7 +93,13 @@ def _collapse(x):
     )
 
 
-def _encode(tokenizer, prompt_text, completion_text, role, max_length):
+def _encode(
+    tokenizer: "PreTrainedTokenizerBase",
+    prompt_text: str,
+    completion_text: str,
+    role: str,
+    max_length: int,
+) -> tuple[list[int], int] | None:
     """-> (input_ids, prompt_len) or None if over-length / empty completion. prompt_len
     marks where the completion begins (via longest common prefix, robust to boundary
     retokenisation). The completion keeps the template's turn-end tokens so DPO also
@@ -109,7 +128,14 @@ def _encode(tokenizer, prompt_text, completion_text, role, max_length):
     return f_ids, n
 
 
-def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device):
+def _seq_logp(
+    model: "PeftModel",
+    lm_head_w: "torch.Tensor",
+    flce: "LigerFusedLinearCrossEntropyLoss",
+    ids: list[int],
+    prompt_len: int,
+    device: "torch.device",
+) -> "torch.Tensor":
     """Sum of log p(token_t | <t) over the completion tokens, via Liger fused-linear CE
     (no logits)."""
     input_ids = torch.tensor([ids], device=device)
@@ -125,7 +151,12 @@ def _seq_logp(model, lm_head_w, flce, ids, prompt_len, device):
     return -loss_sum
 
 
-def _selfcheck_flce(model, lm_head_w, flce, device):
+def _selfcheck_flce(
+    model: "PeftModel",
+    lm_head_w: "torch.Tensor",
+    flce: "LigerFusedLinearCrossEntropyLoss",
+    device: "torch.device",
+) -> None:
     """FLCE logp must match an explicit softcapped-logits logp (short seq, so logits are
     cheap)."""
     ids = list(range(10, 26))  # 16 tokens
@@ -151,7 +182,16 @@ def _selfcheck_flce(model, lm_head_w, flce, device):
         )
 
 
-def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps):
+def _save_checkpoint(
+    path: str,
+    model: "PeftModel",
+    tokenizer: "PreTrainedTokenizerBase",
+    opt: "Optimizer",
+    sched: "LambdaLR",
+    step: int,
+    micro: int,
+    ref_logps: list[tuple[float, float]],
+) -> None:
     """Write a fully resumable checkpoint: the LoRA adapter (save_pretrained ->
     adapter_config.json + adapter_model.safetensors, also standalone-mergeable like the
     SFT checkpoints), plus optimizer + scheduler state, the step/pair counters, and the
@@ -177,7 +217,7 @@ def _save_checkpoint(path, model, tokenizer, opt, sched, step, micro, ref_logps)
     print(f"  [checkpoint] saved step {step} ({micro} pairs) -> {path}", flush=True)
 
 
-def _rotate_checkpoints(output, keep_last):
+def _rotate_checkpoints(output: str, keep_last: int) -> None:
     """Keep only the keep_last most recent checkpoint-<step> dirs (0 = keep all)."""
     if keep_last <= 0:
         return
@@ -191,7 +231,7 @@ def _rotate_checkpoints(output, keep_last):
         print(f"  [checkpoint] pruned {old}", flush=True)
 
 
-def _resolve_resume(resume, output):
+def _resolve_resume(resume: str, output: str) -> str | None:
     """Resolve --resume: '' -> None (fresh run); 'auto' -> latest checkpoint-<step>
     under output (or None if none exist, i.e. a first run with --resume auto starts
     fresh); else the literal path."""
@@ -207,7 +247,7 @@ def _resolve_resume(resume, output):
     return resume
 
 
-def _load_adapter_into(model, ckpt_dir):
+def _load_adapter_into(model: "PeftModel", ckpt_dir: str) -> None:
     """Load a saved LoRA adapter's weights into an already-built PeftModel (no
     adapter-name churn)."""
     sfile = os.path.join(ckpt_dir, "adapter_model.safetensors")
@@ -319,7 +359,7 @@ def main() -> None:
     device = torch.device("cuda:0")
     _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #25
 
-    def _log(msg):
+    def _log(msg: str) -> None:
         print(msg, flush=True)
         _training_log.write(msg + "\n")
         _training_log.flush()
@@ -391,6 +431,7 @@ def main() -> None:
     # Build + length-filter the dataset (prompt is ~3200 tok; never truncate it -> drop
     # over-long).
     raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #25
+    data: list[_Pair]
     data, dropped = [], 0
     for x in raw:
         p, c, r = _collapse(x)

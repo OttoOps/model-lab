@@ -9,6 +9,8 @@ router's top-k weights. Router and dense MLP are untouched. See
 docs/blog/moe-4bit-port.md.
 """
 
+from typing import TYPE_CHECKING
+
 import torch
 import transformers.models.gemma4.modeling_gemma4 as g4
 from torch import nn
@@ -17,11 +19,14 @@ from transformers.models.gemma4.modeling_gemma4 import Gemma4TextExperts
 
 from ._kernels import MoeFusedLinear, get_expert_offsets_and_idx
 
+if TYPE_CHECKING:
+    from transformers import Gemma4TextConfig
 
-class Gemma4MoeFusedExperts(Gemma4TextExperts):
+
+class Gemma4MoeFusedExperts(Gemma4TextExperts):  # type: ignore[misc]  # transformers resolves as Any
     """Same interface as Gemma4TextExperts, but quantizable and grouped-GEMM driven."""
 
-    def __init__(self, config):
+    def __init__(self, config: "Gemma4TextConfig") -> None:
         # Skip Gemma4TextExperts.__init__ (it allocates the bare 3D Parameters we are
         # replacing).
         nn.Module.__init__(self)

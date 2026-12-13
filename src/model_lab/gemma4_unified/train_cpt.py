@@ -504,7 +504,7 @@ def main() -> None:
             eval_dataset=eval_dataset,
             processing_class=tokenizer,
             optimizers=(optimizer, None),
-            callbacks=[watchdog.as_trainer_callback(), metrics_cb, loss_wd],  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+            callbacks=[watchdog.as_trainer_callback(), metrics_cb, loss_wd],
         )
         resume = args.resume_from_checkpoint
         if resume in ("auto", "latest", "true", "True"):

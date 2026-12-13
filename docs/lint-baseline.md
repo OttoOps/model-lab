@@ -11,7 +11,7 @@ it already passed.
 | --- | --- | --- |
 | `ruff format --check` | 42 Python files | `[tool.ruff.format] exclude` |
 | `ruff check` | 35 files with per-file rule exemptions | `[tool.ruff.lint.per-file-ignores]` |
-| `mypy --strict` | 65 modules with `ignore_errors` | one `[[tool.mypy.overrides]]` block |
+| `mypy --strict` | 47 modules with `ignore_errors` | one `[[tool.mypy.overrides]]` block |
 
 Every other module is type-checked under `strict = true`. The lint rules are
 `E`, `F`, `I`, `UP`, `B` and `SIM` at 88 columns.

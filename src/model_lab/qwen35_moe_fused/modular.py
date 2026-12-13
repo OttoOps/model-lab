@@ -10,6 +10,8 @@ Router, shared expert, and DeltaNet/attention layers are untouched (plain nn.Lin
 stock bnb path).
 """
 
+from typing import TYPE_CHECKING
+
 import torch
 import transformers.models.qwen3_5_moe.modeling_qwen3_5_moe as q35
 from torch import nn
@@ -18,11 +20,14 @@ from transformers.models.qwen3_5_moe.modeling_qwen3_5_moe import Qwen3_5MoeExper
 
 from ._kernels import MoeFusedLinear, get_expert_offsets_and_idx
 
+if TYPE_CHECKING:
+    from transformers import Qwen3_5MoeTextConfig
 
-class Qwen3_5MoeFusedExperts(Qwen3_5MoeExperts):
+
+class Qwen3_5MoeFusedExperts(Qwen3_5MoeExperts):  # type: ignore[misc]  # transformers resolves as Any
     """Same interface as Qwen3_5MoeExperts, but quantizable and grouped-GEMM driven."""
 
-    def __init__(self, config):
+    def __init__(self, config: "Qwen3_5MoeTextConfig") -> None:
         # Skip Qwen3_5MoeExperts.__init__ (it allocates the bare 3D Parameters we
         # replace).
         nn.Module.__init__(self)

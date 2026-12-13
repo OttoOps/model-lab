@@ -10,6 +10,8 @@ why); only the _kernels import source differs. Two overrides:
     MoeFusedLinear -> MoeFusedLinear4bit (stock replace only handles nn.Linear).
 """
 
+from typing import TYPE_CHECKING, Any
+
 import bitsandbytes as bnb
 from accelerate import init_empty_weights
 from transformers.quantizers.quantizer_bnb_4bit import Bnb4BitHfQuantizer
@@ -17,10 +19,19 @@ from transformers.quantizers.quantizers_utils import get_module_from_name
 
 from ._kernels import MoeFusedLinear, MoeFusedLinear4bit
 
+if TYPE_CHECKING:
+    from torch import nn
+    from transformers import BitsAndBytesConfig, PreTrainedModel
+
 _orig_process_before = Bnb4BitHfQuantizer._process_model_before_weight_loading
 
 
-def _param_needs_quantization(self, model, param_name, **kwargs) -> bool:
+def _param_needs_quantization(
+    self: "Bnb4BitHfQuantizer",
+    model: "PreTrainedModel",
+    param_name: str,
+    **kwargs: Any,
+) -> bool:
     module, name = get_module_from_name(model, param_name)
     return (
         isinstance(module, (bnb.nn.Linear4bit, MoeFusedLinear4bit)) and name != "bias"
@@ -28,7 +39,9 @@ def _param_needs_quantization(self, model, param_name, **kwargs) -> bool:
 
 
 def _replace_moe_fused_with_4bit(
-    model, modules_to_not_convert, quantization_config
+    model: "nn.Module",
+    modules_to_not_convert: list[str],
+    quantization_config: "BitsAndBytesConfig",
 ) -> None:
     """Recursively swap MoeFusedLinear -> MoeFusedLinear4bit (mirrors bnb's replace
     walk)."""
@@ -58,7 +71,12 @@ def _replace_moe_fused_with_4bit(
             )
 
 
-def _process_model_before_weight_loading(self, model, device_map, **kwargs) -> None:
+def _process_model_before_weight_loading(
+    self: "Bnb4BitHfQuantizer",
+    model: "PreTrainedModel",
+    device_map: object,
+    **kwargs: Any,
+) -> None:
     # Stock path first: nn.Linear (attention/DeltaNet/shared expert) -> Linear4bit.
     _orig_process_before(self, model, device_map, **kwargs)
     with init_empty_weights():

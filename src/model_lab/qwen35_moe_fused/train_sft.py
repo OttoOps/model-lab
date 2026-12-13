@@ -18,6 +18,8 @@ import os
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
 import argparse  # noqa: I001  # _kernels puts the kernel repo on sys.path, see #26
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 from datasets import load_dataset
@@ -33,6 +35,11 @@ from model_lab.gemma4_moe_fused.train_sft import (
 from model_lab.gemma4_moe_fused.vram_watchdog import VRAMWatchdog
 from model_lab.qwen35_moe_fused import patch_qwen35_fused_moe
 from qwen3_moe_fused.lora import patch_lora_config
+
+if TYPE_CHECKING:
+    from datasets import Dataset
+    from peft import PeftModel
+    from transformers import PreTrainedTokenizerBase
 
 
 TRAINING_LOG = "/tmp/training.log"
@@ -81,7 +88,9 @@ def make_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def build_model(args):
+def build_model(
+    args: argparse.Namespace,
+) -> "tuple[PeftModel, PreTrainedTokenizerBase]":
     """Load the 4-bit fused model + attach the LoRA adapter exactly as training does."""
     patch_qwen35_fused_moe()
     patch_lora_config()
@@ -156,14 +165,16 @@ def build_model(args):
     return model, tokenizer
 
 
-def build_dataset(args, tokenizer):
+def build_dataset(
+    args: argparse.Namespace, tokenizer: "PreTrainedTokenizerBase"
+) -> "Dataset":
     """ShareGPT -> prompt/completion; DROP over-length examples (never truncate
     them)."""
     dataset = load_dataset("json", data_files=args.data, split="train")
     dataset = dataset.map(_to_prompt_completion, remove_columns=dataset.column_names)
 
-    def _fits(example):
-        return tokenized_length(tokenizer, example) <= args.max_length
+    def _fits(example: Mapping[str, Any]) -> bool:
+        return tokenized_length(tokenizer, example) <= cast(int, args.max_length)
 
     n_before = len(dataset)
     dataset = dataset.filter(_fits, num_proc=4)
@@ -171,7 +182,7 @@ def build_dataset(args, tokenizer):
     return dataset
 
 
-def build_sft_config(args) -> SFTConfig:
+def build_sft_config(args: argparse.Namespace) -> SFTConfig:
     return SFTConfig(
         output_dir=args.output,
         num_train_epochs=args.epochs,

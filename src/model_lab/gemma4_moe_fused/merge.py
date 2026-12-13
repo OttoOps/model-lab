@@ -25,6 +25,7 @@ import argparse
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 import torch
 from safetensors import safe_open
@@ -64,9 +65,9 @@ def _module_of(base_key: str) -> str:
     return m[: -len(".weight")] if m.endswith(".weight") else m
 
 
-def _scaling_for(module: str, cfg: dict) -> float:
-    r = cfg["r"]
-    alpha = cfg["lora_alpha"]
+def _scaling_for(module: str, cfg: dict[str, Any]) -> float:
+    r: int = cfg["r"]
+    alpha: float = cfg["lora_alpha"]
     for pat, pr in (cfg.get("rank_pattern") or {}).items():
         if module.endswith(pat) or pat in module:
             r = pr
@@ -78,7 +79,9 @@ def _scaling_for(module: str, cfg: dict) -> float:
     return alpha / r
 
 
-def _load_adapter(adapter_dir: Path):
+def _load_adapter(
+    adapter_dir: Path,
+) -> "tuple[dict[str, Any], dict[str, torch.Tensor], dict[str, torch.Tensor]]":
     cfg = json.loads((adapter_dir / "adapter_config.json").read_text())
     if cfg.get("use_rslora"):
         raise SystemExit(
