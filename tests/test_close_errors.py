@@ -6,7 +6,7 @@ import runpy
 import sys
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace, TracebackType
 from typing import IO, Any
@@ -1142,3 +1142,333 @@ def test_band_trend_raises_close_error(band_trend_cwd: Path) -> None:
 def test_band_trend_writes_rows(band_trend_cwd: Path) -> None:
     runpy.run_path(str(_BAND_TREND))
     assert (band_trend_cwd / "band_trend_last.json").read_text() == "[]"
+
+
+class _FakeOptimizer:
+    def __init__(self, params: list[Any], **kwargs: Any) -> None:
+        pass
+
+    def zero_grad(self) -> None:
+        pass
+
+
+class _FakeVRAMWatchdog:
+    def __init__(self, **kwargs: Any) -> None:
+        if "log_fn" in kwargs:
+            kwargs["log_fn"]("ready")
+
+    def as_trainer_callback(self) -> object:
+        return object()
+
+
+def _stub_gemma4_unified_imports(monkeypatch: pytest.MonkeyPatch) -> None:
+    functional = _stub_module(monkeypatch, "torch.nn.functional")
+    nn = _stub_module(monkeypatch, "torch.nn", functional=functional)
+    _stub_module(
+        monkeypatch,
+        "torch",
+        nn=nn,
+        cuda=SimpleNamespace(is_available=lambda: True),
+        device=str,
+        no_grad=nullcontext,
+    )
+    optim = SimpleNamespace(AdamW8bit=_FakeOptimizer, PagedAdamW8bit=_FakeOptimizer)
+    _stub_module(monkeypatch, "bitsandbytes", optim=optim)
+    _stub_module(monkeypatch, "datasets", load_dataset=None)
+    _stub_module(monkeypatch, "liger_kernel")
+    _stub_module(
+        monkeypatch,
+        "liger_kernel.transformers",
+        LigerFusedLinearCrossEntropyLoss=None,
+    )
+    _stub_module(
+        monkeypatch,
+        "peft",
+        LoraConfig=None,
+        get_peft_model=None,
+        prepare_model_for_kbit_training=None,
+    )
+    _stub_module(monkeypatch, "peft.utils", set_peft_model_state_dict=None)
+    _stub_module(monkeypatch, "safetensors")
+    _stub_module(monkeypatch, "safetensors.torch", load_file=None)
+    _stub_module(
+        monkeypatch,
+        "transformers",
+        AutoModelForCausalLM=None,
+        AutoTokenizer=None,
+        BitsAndBytesConfig=None,
+        TrainerCallback=object,
+        get_linear_schedule_with_warmup=None,
+    )
+    _stub_module(monkeypatch, "trl", SFTConfig=None, SFTTrainer=None)
+    _stub_module(monkeypatch, "model_lab.gemma4_moe_fused")
+    _stub_module(
+        monkeypatch,
+        "model_lab.gemma4_moe_fused.vram_watchdog",
+        VRAMWatchdog=_FakeVRAMWatchdog,
+    )
+    _stub_module(
+        monkeypatch,
+        "model_lab.gemma4_unified.confab_dpo_loss",
+        diff_span=None,
+        dpop_coeffs=None,
+        pair_spans=None,
+    )
+    _stub_module(
+        monkeypatch,
+        "model_lab.gemma4_unified.orpo_loss",
+        orpo_coeffs=None,
+        orpo_loss=None,
+    )
+
+
+def _load_gemma4_unified_trainer(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> ModuleType:
+    monkeypatch.setenv("TORCHDYNAMO_DISABLE", "1")
+    _stub_gemma4_unified_imports(monkeypatch)
+    train_dpo = _load_isolated("model_lab.gemma4_unified.train_dpo")
+    monkeypatch.setitem(sys.modules, "model_lab.gemma4_unified.train_dpo", train_dpo)
+    if name == "train_dpo":
+        return train_dpo
+    return _load_isolated(f"model_lab.gemma4_unified.{name}")
+
+
+def _record_opens(monkeypatch: pytest.MonkeyPatch, module: ModuleType) -> list[IO[Any]]:
+    opened: list[IO[Any]] = []
+
+    def fake_open(*args: Any, **kwargs: Any) -> IO[Any]:
+        f: IO[Any] = _real_open(*args, **kwargs)
+        opened.append(f)
+        return f
+
+    monkeypatch.setattr(module, "open", fake_open, raising=False)
+    return opened
+
+
+@pytest.fixture(
+    params=[("train_dpo", "[]"), ("train_kto", ""), ("train_orpo", "[]")],
+    ids=lambda p: p[0],
+)
+def loop_trainer(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> SimpleNamespace:
+    name, empty_data = request.param
+    m = _load_gemma4_unified_trainer(monkeypatch, name)
+    log = tmp_path / "training.log"
+    log.write_text("earlier run\n")
+    data = tmp_path / "data"
+    data.write_text(empty_data)
+    run = SimpleNamespace(
+        m=m, log=log, crash=False, opened=_record_opens(monkeypatch, m), at_save=[]
+    )
+
+    def save_pretrained(output: str) -> None:
+        closed = [f.closed for f in run.opened if f.name == str(log)]
+        run.at_save.append((closed, log.read_text().splitlines()))
+        if run.crash:
+            raise RuntimeError("CUDA out of memory")
+
+    model = SimpleNamespace(
+        get_output_embeddings=lambda: SimpleNamespace(weight=None),
+        eval=lambda: None,
+        train=lambda: None,
+        parameters=lambda: [],
+        save_pretrained=save_pretrained,
+    )
+    tokenizer = SimpleNamespace(save_pretrained=lambda output: None)
+    monkeypatch.setattr(m, "TRAINING_LOG", str(log))
+    monkeypatch.setattr(m, "build_model", lambda args: (model, tokenizer))
+    monkeypatch.setattr(m, "LigerFusedLinearCrossEntropyLoss", lambda **kw: None)
+    monkeypatch.setattr(m, "_selfcheck_flce", lambda *args: None)
+    monkeypatch.setattr(m, "get_linear_schedule_with_warmup", lambda *args: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "--data", str(data), "--output", str(tmp_path / "out")],
+    )
+    return run
+
+
+_LOOP_LINES = ["earlier run", "[watchdog] ready"]
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_loop_trainers_close_training_log_when_run_ends(
+    loop_trainer: SimpleNamespace, crash: bool
+) -> None:
+    run = loop_trainer
+    run.crash = crash
+    if crash:
+        with pytest.raises(RuntimeError, match="CUDA out of memory"):
+            run.m.main()
+    else:
+        run.m.main()
+    assert run.at_save == [([False], _LOOP_LINES)]
+    assert run.log.read_text().splitlines() == _LOOP_LINES
+    (fh,) = [f for f in run.opened if f.name == str(run.log)]
+    assert fh.closed
+
+
+def test_loop_trainers_raise_training_log_close_error(
+    monkeypatch: pytest.MonkeyPatch, loop_trainer: SimpleNamespace
+) -> None:
+    run = loop_trainer
+    _fail_close_on(monkeypatch, run.m, run.log, "a")
+    with pytest.raises(OSError, match="injected close error"):
+        run.m.main()
+    assert run.at_save == [([], _LOOP_LINES)]
+    assert run.log.read_text().splitlines() == _LOOP_LINES
+
+
+class _StopAfterRead(Exception):
+    pass
+
+
+@pytest.fixture(params=["train_dpo", "train_orpo"])
+def pair_trainer(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> SimpleNamespace:
+    m = _load_gemma4_unified_trainer(monkeypatch, request.param)
+    data = tmp_path / "pairs.json"
+    data.write_text(json.dumps([{"prompt": "p", "chosen": "c", "rejected": "r"}]))
+    run = SimpleNamespace(m=m, data=data, encoded=[])
+
+    def encode(tokenizer: Any, prompt: Any, completion: Any, max_length: int) -> None:
+        run.encoded.append((prompt, completion))
+        raise _StopAfterRead
+
+    model = SimpleNamespace(get_output_embeddings=lambda: SimpleNamespace(weight=None))
+    monkeypatch.setattr(m, "TRAINING_LOG", str(tmp_path / "training.log"))
+    monkeypatch.setattr(m, "build_model", lambda args: (model, None))
+    monkeypatch.setattr(m, "LigerFusedLinearCrossEntropyLoss", lambda **kw: None)
+    monkeypatch.setattr(m, "_selfcheck_flce", lambda *args: None)
+    monkeypatch.setattr(m, "_encode_pair", encode)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "--data", str(data), "--output", str(tmp_path / "out")],
+    )
+    return run
+
+
+def test_pair_trainers_raise_data_close_error(
+    monkeypatch: pytest.MonkeyPatch, pair_trainer: SimpleNamespace
+) -> None:
+    run = pair_trainer
+    _fail_close_on(monkeypatch, run.m, run.data, "r")
+    with pytest.raises(OSError, match="injected close error"):
+        run.m.main()
+    assert run.encoded == []
+
+
+def test_pair_trainers_read_the_pairs(pair_trainer: SimpleNamespace) -> None:
+    run = pair_trainer
+    with pytest.raises(_StopAfterRead):
+        run.m.main()
+    assert run.encoded == [("p", "c")]
+
+
+class _FakeSFTTrainer:
+    crash = False
+    made: list["_FakeSFTTrainer"] = []
+
+    def __init__(self, **kwargs: Any) -> None:
+        self.callbacks = kwargs["callbacks"]
+        self.saved: list[str] = []
+        self.during_run: list[tuple[bool, list[str]]] = []
+        self.after_metrics: list[list[str]] = []
+        _FakeSFTTrainer.made.append(self)
+
+    def train(self, resume_from_checkpoint: Any) -> None:
+        state = SimpleNamespace(global_step=1, max_steps=1)
+        fh = self.callbacks[1]._f
+        self.callbacks[1].on_log(None, state, None, logs={"loss": 1.0})
+        self.after_metrics.append(Path(fh.name).read_text().splitlines())
+        for cb in self.callbacks:
+            if hasattr(cb, "log_fn"):
+                cb.log_fn("loss watchdog line")
+        self.during_run.append((fh.closed, Path(fh.name).read_text().splitlines()))
+        if self.crash:
+            raise RuntimeError("CUDA out of memory")
+
+    def save_model(self, output: str) -> None:
+        self.saved.append(output)
+
+
+@pytest.fixture(
+    params=[
+        ("train_sft", "build_sft_config", "sft step 1/1 loss 1.0000 ", []),
+        (
+            "train_cpt",
+            "build_cpt_config",
+            "cpt step 1/1 loss 1.0000 ",
+            ["loss watchdog line"],
+        ),
+    ],
+    ids=lambda p: p[0],
+)
+def callback_trainer(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[ModuleType, Path, str, list[str]]:
+    name, config_builder, prefix, tail = request.param
+    m = _load_gemma4_unified_trainer(monkeypatch, name)
+    log = tmp_path / "training.log"
+    log.write_text("earlier run\n")
+    monkeypatch.setattr(m, "TRAINING_LOG", str(log))
+    monkeypatch.setattr(m, "build_model", lambda args: (None, None))
+    monkeypatch.setattr(m, "build_dataset", lambda *args, **kw: [])
+    monkeypatch.setattr(m, config_builder, lambda args: SimpleNamespace())
+    monkeypatch.setattr(m, "SFTTrainer", _FakeSFTTrainer)
+    monkeypatch.setattr(_FakeSFTTrainer, "made", [])
+    if name == "train_cpt":
+        monkeypatch.setattr(m, "_build_optimizer", lambda model, args: None)
+        monkeypatch.setattr(m, "_log_run_summary", lambda *args: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "--data", "d.jsonl", "--output", str(tmp_path / "out")],
+    )
+    return m, log, prefix, tail
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_callback_trainers_close_training_log_when_run_ends(
+    monkeypatch: pytest.MonkeyPatch,
+    callback_trainer: tuple[ModuleType, Path, str, list[str]],
+    crash: bool,
+) -> None:
+    m, log, prefix, tail = callback_trainer
+    opened = _record_opens(monkeypatch, m)
+    monkeypatch.setattr(_FakeSFTTrainer, "crash", crash)
+    if crash:
+        with pytest.raises(RuntimeError, match="CUDA out of memory"):
+            m.main()
+    else:
+        m.main()
+    (trainer,) = _FakeSFTTrainer.made
+    ((closed, lines),) = trainer.during_run
+    assert not closed
+    assert trainer.after_metrics == [lines[:2]]
+    assert lines[0] == "earlier run"
+    assert lines[1].startswith(prefix)
+    assert lines[2:] == tail
+    assert log.read_text().splitlines() == lines
+    assert trainer.saved == ([] if crash else [str(log.parent / "out")])
+    (fh,) = opened
+    assert fh.closed
+
+
+def test_callback_trainers_raise_training_log_close_error(
+    monkeypatch: pytest.MonkeyPatch,
+    callback_trainer: tuple[ModuleType, Path, str, list[str]],
+) -> None:
+    m, log, prefix, tail = callback_trainer
+    _fail_close_on(monkeypatch, m, log, "a")
+    with pytest.raises(OSError, match="injected close error"):
+        m.main()
+    (trainer,) = _FakeSFTTrainer.made
+    assert trainer.saved == [str(log.parent / "out")]
+    lines = log.read_text().splitlines()
+    assert lines[1].startswith(prefix)
+    assert lines[2:] == tail

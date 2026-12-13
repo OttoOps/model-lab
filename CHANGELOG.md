@@ -56,6 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   training data fails, and so do `model_lab.data.build_confab_negatives` and
   `model_lab.data.build_corrected_kto` when closing the KTO prompts or eval
   tasks that their held-out check reads fails.
+- The `model_lab.gemma4_unified` trainers `train_cpt`, `train_dpo`,
+  `train_kto`, `train_orpo` and `train_sft` now close their training log
+  (`/tmp/training.log`, or `logs/cpt_training.log` for `train_cpt`) when the
+  run ends or crashes, and fail if that close fails. Before, only garbage
+  collection closed the log, so a close error printed an ignored-exception
+  warning and the run still exited 0. Every line is still flushed as it is written,
+  so a crash or a VRAM-watchdog stop keeps the lines already logged.
+  `train_dpo` and `train_orpo` now also fail when closing their `--data`
+  pairs file fails.
 - `experiments/voxcpm-pacelab/band_trend.py` now skips a wav shorter than one
   STFT frame (2048 samples) and names it and its sample count on stderr, so
   it still reports the other files. Before, such a file stopped the run with

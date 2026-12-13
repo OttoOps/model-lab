@@ -22,6 +22,7 @@ os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
 import argparse
 import json
+from collections.abc import Callable
 
 import bitsandbytes as bnb
 import torch
@@ -75,13 +76,19 @@ def main() -> None:
         raise SystemExit("CUDA required")
     device = torch.device("cuda:0")
 
-    _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
+    with open(TRAINING_LOG, "a") as training_log:
 
-    def _log(msg: str) -> None:
-        print(msg, flush=True)
-        _training_log.write(msg + "\n")
-        _training_log.flush()
+        def _log(msg: str) -> None:
+            print(msg, flush=True)
+            training_log.write(msg + "\n")
+            training_log.flush()
 
+        _train(args, device, _log)
+
+
+def _train(
+    args: argparse.Namespace, device: "torch.device", _log: Callable[[str], None]
+) -> None:
     watchdog = VRAMWatchdog(
         device_gb=args.device_gb,
         spill_limit_gb=args.spill_limit_gb,
@@ -96,7 +103,8 @@ def main() -> None:
     )
     _selfcheck_flce(model, lm_head_w, flce, device)
 
-    raw = json.load(open(args.data))  # noqa: SIM115  # read by json.load, see #22
+    with open(args.data) as f:
+        raw = json.load(f)
     data: list[dict[str, tuple[list[int], int, int]]]
     data, dropped = [], 0
     for x in raw:

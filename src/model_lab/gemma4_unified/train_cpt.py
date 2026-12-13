@@ -29,7 +29,7 @@ import collections
 import math
 import time
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any, cast
+from typing import IO, TYPE_CHECKING, Any, cast
 
 import torch
 from datasets import load_dataset
@@ -71,8 +71,8 @@ def _fmt_duration(seconds: float) -> str:
 class _PrintMetricsCallback(TrainerCallback):  # type: ignore[misc]  # transformers resolves as Any
     """Print structured metric lines with perplexity and throughput."""
 
-    def __init__(self, log_file: str | None = None) -> None:
-        self._f = open(log_file, "a") if log_file else None  # noqa: SIM115  # closed at exit, see #22
+    def __init__(self, log: IO[str] | None = None) -> None:
+        self._f = log
         self._t0 = time.monotonic()
         self._losses: collections.deque[float] = collections.deque(maxlen=20)
 
@@ -482,44 +482,44 @@ def main() -> None:
 
     optimizer = _build_optimizer(model, args)
 
-    training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
+    with open(TRAINING_LOG, "a") as training_log:
 
-    def _log(msg: str) -> None:
-        print(msg, flush=True)
-        training_log.write(msg + "\n")
-        training_log.flush()
+        def _log(msg: str) -> None:
+            print(msg, flush=True)
+            training_log.write(msg + "\n")
+            training_log.flush()
 
-    watchdog = VRAMWatchdog(
-        device_gb=args.device_gb,
-        cache_frac=args.watchdog_cache,
-        spill_limit_gb=args.spill_limit_gb,
-    )
-    metrics_cb = _PrintMetricsCallback(log_file=TRAINING_LOG)
-    loss_wd = CPTLossWatchdog(log_fn=_log)
-
-    trainer = SFTTrainer(
-        model=model,
-        args=cpt_config,
-        train_dataset=dataset,
-        eval_dataset=eval_dataset,
-        processing_class=tokenizer,
-        optimizers=(optimizer, None),
-        callbacks=[watchdog.as_trainer_callback(), metrics_cb, loss_wd],  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
-    )
-    resume = args.resume_from_checkpoint
-    if resume in ("auto", "latest", "true", "True"):
-        resume = True
-    if resume:
-        print(
-            "Resuming from checkpoint: "
-            f"{resume if resume is not True else 'latest in ' + args.output}"
+        watchdog = VRAMWatchdog(
+            device_gb=args.device_gb,
+            cache_frac=args.watchdog_cache,
+            spill_limit_gb=args.spill_limit_gb,
         )
-    trainer.train(resume_from_checkpoint=resume)
-    trainer.save_model(args.output)
+        metrics_cb = _PrintMetricsCallback(log=training_log)
+        loss_wd = CPTLossWatchdog(log_fn=_log)
 
-    elapsed = time.monotonic() - t0
-    _log_run_summary(trainer, watchdog, loss_wd, elapsed, args)
-    print(f"Saved adapter to {args.output}")
+        trainer = SFTTrainer(
+            model=model,
+            args=cpt_config,
+            train_dataset=dataset,
+            eval_dataset=eval_dataset,
+            processing_class=tokenizer,
+            optimizers=(optimizer, None),
+            callbacks=[watchdog.as_trainer_callback(), metrics_cb, loss_wd],  # type: ignore[no-untyped-call]  # gemma4_moe_fused stays in the mypy baseline until #3 clears it
+        )
+        resume = args.resume_from_checkpoint
+        if resume in ("auto", "latest", "true", "True"):
+            resume = True
+        if resume:
+            print(
+                "Resuming from checkpoint: "
+                f"{resume if resume is not True else 'latest in ' + args.output}"
+            )
+        trainer.train(resume_from_checkpoint=resume)
+        trainer.save_model(args.output)
+
+        elapsed = time.monotonic() - t0
+        _log_run_summary(trainer, watchdog, loss_wd, elapsed, args)
+        print(f"Saved adapter to {args.output}")
 
 
 if __name__ == "__main__":
