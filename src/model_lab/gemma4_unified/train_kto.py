@@ -36,6 +36,7 @@ import json
 import math
 import os
 import random
+from collections.abc import Callable
 from typing import Any, TypedDict, cast
 
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
@@ -187,13 +188,19 @@ def main() -> None:
     if args.mem_fraction is not None:
         torch.cuda.set_per_process_memory_fraction(args.mem_fraction, 0)
 
-    _training_log = open(TRAINING_LOG, "a")  # noqa: SIM115  # closed at exit, see #22
+    with open(TRAINING_LOG, "a") as training_log:
 
-    def _log(msg: str) -> None:
-        print(msg, flush=True)
-        _training_log.write(msg + "\n")
-        _training_log.flush()
+        def _log(msg: str) -> None:
+            print(msg, flush=True)
+            training_log.write(msg + "\n")
+            training_log.flush()
 
+        _train(args, device, _log)
+
+
+def _train(
+    args: argparse.Namespace, device: "torch.device", _log: Callable[[str], None]
+) -> None:
     watchdog = VRAMWatchdog(
         device_gb=args.device_gb,
         spill_limit_gb=args.spill_limit_gb,
