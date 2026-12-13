@@ -15,6 +15,7 @@ pytest.importorskip("bitsandbytes")
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 from model_lab.gemma4_unified.train_dpo import make_parser
 
@@ -24,7 +25,7 @@ DEFAULT_MAX_PROMPT_LENGTH = make_parser().get_default("max_prompt_length")
 
 
 @pytest.fixture(scope="session")
-def data_path(request):
+def data_path(request: pytest.FixtureRequest) -> Path:
     p = request.config.getoption("--data") or DEFAULT_DATA
     path = Path(p)
     if not path.exists():
@@ -33,12 +34,12 @@ def data_path(request):
 
 
 @pytest.fixture(scope="session")
-def pairs(data_path):
-    return json.loads(data_path.read_text())
+def pairs(data_path: Path) -> list[dict[str, Any]]:
+    return cast(list[dict[str, Any]], json.loads(data_path.read_text()))
 
 
 @pytest.fixture(scope="session")
-def tokenizer(request):
+def tokenizer(request: pytest.FixtureRequest) -> Any:
     name = request.config.getoption("--tokenizer")
     if name is None:
         pytest.skip("--tokenizer not provided; skipping token-length checks")
@@ -50,17 +51,17 @@ def tokenizer(request):
 # ── structural checks ──────────────────────────────────────────────
 
 
-def test_nonempty(pairs):
+def test_nonempty(pairs: list[dict[str, Any]]) -> None:
     assert len(pairs) > 0, "DPO file is empty"
 
 
-def test_required_keys(pairs):
+def test_required_keys(pairs: list[dict[str, Any]]) -> None:
     for i, p in enumerate(pairs):
         for key in ("prompt", "chosen", "rejected"):
             assert key in p, f"pair {i}: missing key '{key}'"
 
 
-def test_values_are_message_lists(pairs):
+def test_values_are_message_lists(pairs: list[dict[str, Any]]) -> None:
     for i, p in enumerate(pairs):
         for key in ("prompt", "chosen", "rejected"):
             val = p[key]
@@ -74,7 +75,7 @@ def test_values_are_message_lists(pairs):
                 assert "content" in msg, f"pair {i}.{key}[{j}]: missing 'content'"
 
 
-def test_prompt_roles_are_system_or_user(pairs):
+def test_prompt_roles_are_system_or_user(pairs: list[dict[str, Any]]) -> None:
     for i, p in enumerate(pairs):
         for j, msg in enumerate(p["prompt"]):
             assert msg["role"] in ("system", "user"), (
@@ -83,7 +84,7 @@ def test_prompt_roles_are_system_or_user(pairs):
             )
 
 
-def test_chosen_rejected_contain_assistant(pairs):
+def test_chosen_rejected_contain_assistant(pairs: list[dict[str, Any]]) -> None:
     for i, p in enumerate(pairs):
         chosen_roles = {m["role"] for m in p["chosen"]}
         rejected_roles = {m["role"] for m in p["rejected"]}
@@ -91,7 +92,7 @@ def test_chosen_rejected_contain_assistant(pairs):
         assert "assistant" in rejected_roles, f"pair {i}.rejected: no assistant message"
 
 
-def test_no_empty_content(pairs):
+def test_no_empty_content(pairs: list[dict[str, Any]]) -> None:
     bad = []
     for i, p in enumerate(pairs):
         for key in ("prompt", "chosen", "rejected"):
@@ -101,7 +102,7 @@ def test_no_empty_content(pairs):
     assert not bad, f"Empty content in {len(bad)} messages: {bad[:10]}"
 
 
-def test_no_duplicate_pairs(pairs):
+def test_no_duplicate_pairs(pairs: list[dict[str, Any]]) -> None:
     seen = set()
     dupes = []
     for i, p in enumerate(pairs):
@@ -115,7 +116,7 @@ def test_no_duplicate_pairs(pairs):
     assert not dupes, f"{len(dupes)} duplicate pairs at indices: {dupes[:20]}"
 
 
-def test_chosen_differs_from_rejected(pairs):
+def test_chosen_differs_from_rejected(pairs: list[dict[str, Any]]) -> None:
     identical = []
     for i, p in enumerate(pairs):
         if p["chosen"] == p["rejected"]:
@@ -128,11 +129,11 @@ def test_chosen_differs_from_rejected(pairs):
 # ── char-length checks (no tokenizer needed) ───────────────────────
 
 
-def _total_chars(msgs):
+def _total_chars(msgs: list[dict[str, Any]]) -> int:
     return sum(len(m["content"]) for m in msgs)
 
 
-def test_no_runaway_rejected(pairs):
+def test_no_runaway_rejected(pairs: list[dict[str, Any]]) -> None:
     """Rejected > 20K chars is a student spiral.
 
     It would be truncated into a misleading negative.
@@ -148,7 +149,7 @@ def test_no_runaway_rejected(pairs):
     )
 
 
-def test_prompt_not_unreasonably_long(pairs):
+def test_prompt_not_unreasonably_long(pairs: list[dict[str, Any]]) -> None:
     """Prompt over 16K chars likely exceeds max_prompt_length after tokenization."""
     long_prompts = [
         (i, _total_chars(p["prompt"]))
@@ -161,7 +162,7 @@ def test_prompt_not_unreasonably_long(pairs):
     )
 
 
-def test_chosen_not_trivially_short(pairs):
+def test_chosen_not_trivially_short(pairs: list[dict[str, Any]]) -> None:
     """A chosen response under 10 chars is likely a grader/extraction error.
 
     It is not a real preference.
@@ -179,13 +180,15 @@ def test_chosen_not_trivially_short(pairs):
 # ── token-length checks (require --tokenizer) ──────────────────────
 
 
-def _tokenize_chat(tokenizer, msgs):
+def _tokenize_chat(tokenizer: Any, msgs: list[dict[str, Any]]) -> Any:
     return tokenizer.apply_chat_template(
         msgs, tokenize=True, add_generation_prompt=False
     )
 
 
-def test_token_lengths_within_budget(pairs, tokenizer):
+def test_token_lengths_within_budget(
+    pairs: list[dict[str, Any]], tokenizer: Any
+) -> None:
     """The longest (prompt + chosen/rejected) must fit within max_length.
 
     Pairs that exceed max_length get silently truncated by DPOTrainer, which
@@ -208,7 +211,9 @@ def test_token_lengths_within_budget(pairs, tokenizer):
         )
 
 
-def test_prompt_tokens_within_max_prompt_length(pairs, tokenizer):
+def test_prompt_tokens_within_max_prompt_length(
+    pairs: list[dict[str, Any]], tokenizer: Any
+) -> None:
     over = []
     for i, p in enumerate(pairs):
         prompt_toks = len(_tokenize_chat(tokenizer, p["prompt"]))
@@ -223,7 +228,7 @@ def test_prompt_tokens_within_max_prompt_length(pairs, tokenizer):
         )
 
 
-def test_no_degenerate_token_ratio(pairs, tokenizer):
+def test_no_degenerate_token_ratio(pairs: list[dict[str, Any]], tokenizer: Any) -> None:
     """Flag pairs where chosen is >5x longer than rejected (or vice versa).
 
     Extreme length asymmetry teaches length preference rather than content preference.

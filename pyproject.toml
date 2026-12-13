@@ -113,17 +113,6 @@ exclude_gitignore = true
 # Baseline of pre-existing violations; see docs/lint-baseline.md.
 [[tool.mypy.overrides]]
 module = [
-    "tests.test_corpus_niah",
-    "tests.test_corpus_niah_tasks",
-    "tests.test_dpo_data",
-    "tests.test_engagement_pairs",
-    "tests.test_engagement_turns",
-    "tests.test_eval_compare",
-    "tests.test_eval_degradation",
-    "tests.test_eval_report",
-    "tests.test_generate_confidence",
-    "tests.test_generate_parallel_candidates",
-    "tests.test_grade_answer",
     "tests.test_grading_judge",
     "tests.test_judge_client",
     "tests.test_kto_loss",

@@ -3,6 +3,8 @@ import pytest
 pytest.importorskip("prehend")
 
 import json
+from pathlib import Path
+from typing import Any
 
 from model_lab.data.build_engagement_dpo_pairs import build
 
@@ -10,13 +12,13 @@ SYS = {"role": "system", "content": "s"}
 USR = {"role": "user", "content": "In the code set, what is the label for 104?"}
 
 
-def _write_traj(d, name, iterations):
+def _write_traj(d: Path, name: str, iterations: list[dict[str, Any]]) -> Path:
     p = d / f"{name}.jsonl"
     p.write_text("\n".join(json.dumps(it) for it in iterations))
     return p
 
 
-def _grounded(d, tid):
+def _grounded(d: Path, tid: str) -> None:
     _write_traj(
         d,
         tid,
@@ -42,7 +44,7 @@ def _grounded(d, tid):
     )
 
 
-def _no_engage(d, tid):
+def _no_engage(d: Path, tid: str) -> None:
     _write_traj(
         d,
         tid,
@@ -56,7 +58,7 @@ def _no_engage(d, tid):
     )
 
 
-def test_build_pairs_grounded_vs_no_engagement(tmp_path):
+def test_build_pairs_grounded_vs_no_engagement(tmp_path: Path) -> None:
     _grounded(tmp_path, "corpus_niah_000_c0")
     _no_engage(tmp_path, "corpus_niah_000_c1")
     res = tmp_path / "run_results.json"
@@ -80,7 +82,7 @@ def test_build_pairs_grounded_vs_no_engagement(tmp_path):
     assert audit["pairs"] == 1
 
 
-def test_no_pair_without_no_engagement_negative(tmp_path):
+def test_no_pair_without_no_engagement_negative(tmp_path: Path) -> None:
     _grounded(tmp_path, "corpus_niah_001_c0")
     res = tmp_path / "r.json"
     res.write_text(
@@ -90,7 +92,7 @@ def test_no_pair_without_no_engagement_negative(tmp_path):
     assert pairs == [] and audit["dropped_no_negative"] == 1
 
 
-def test_engaged_refusal_is_not_a_negative(tmp_path):
+def test_engaged_refusal_is_not_a_negative(tmp_path: Path) -> None:
     # a trajectory that RETRIEVED then refused is honest - must not be punished
     _grounded(tmp_path, "corpus_niah_002_c0")
     _write_traj(
@@ -122,7 +124,7 @@ def test_engaged_refusal_is_not_a_negative(tmp_path):
     assert pairs == [] and audit["dropped_no_negative"] == 1
 
 
-def test_prefix_filter_ignores_other_families(tmp_path):
+def test_prefix_filter_ignores_other_families(tmp_path: Path) -> None:
     _grounded(tmp_path, "icd10train_niah_000_c0")
     _no_engage(tmp_path, "icd10train_niah_000_c1")
     res = tmp_path / "r.json"

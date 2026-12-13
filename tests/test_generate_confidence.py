@@ -24,7 +24,7 @@ def _confidence_prompt(base: str) -> str:
     )
 
 
-def test_confidence_suffix_survives_prompt_format():
+def test_confidence_suffix_survives_prompt_format() -> None:
     prompt = _confidence_prompt(generate.ORCHESTRATOR_PROMPT)
     messages = build_rlm_system_prompt(
         system_prompt=prompt, query_metadata=QueryMetadata("some context")
@@ -33,7 +33,7 @@ def test_confidence_suffix_survives_prompt_format():
     assert '{"confidence": N}' in rendered
 
 
-def test_confidence_suffix_on_all_orchestrator_prompts():
+def test_confidence_suffix_on_all_orchestrator_prompts() -> None:
     for name in (
         "ORCHESTRATOR_PROMPT",
         "COMPREHENSION_PROMPT",
