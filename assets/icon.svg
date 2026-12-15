@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>model-lab</title>
+  <defs>
+    <linearGradient id="bg" x1="0.2" y1="0" x2="0.7" y2="1">
+      <stop stop-color="#a78bfa"/>
+      <stop offset=".5" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#4c1d95"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".45"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#2e1065" stop-opacity=".3"/>
+    </linearGradient>
+    <linearGradient id="liquid" x2="0" y2="1">
+      <stop stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#14b8a6"/>
+    </linearGradient>
+    <clipPath id="flask">
+      <path d="M53 24h22v26l25 42q5 10-6 10H34q-11 0-6-10l25-42z"/>
+    </clipPath>
+  </defs>
+  <rect width="128" height="128" rx="31" fill="url(#bg)"/>
+  <rect x="1" y="1" width="126" height="126" rx="30" fill="none" stroke="url(#rim)" stroke-width="2"/>
+  <rect x="20" y="66" width="88" height="40" fill="url(#liquid)" clip-path="url(#flask)"/>
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9">
+    <path d="M50 89l14-11 14 11M64 78v-9"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="50" cy="89" r="5"/>
+    <circle cx="78" cy="89" r="5"/>
+    <circle cx="64" cy="78" r="5"/>
+  </g>
+  <path d="M53 24h22v26l25 42q5 10-6 10H34q-11 0-6-10l25-42z" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M47 24h34" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+</svg>
