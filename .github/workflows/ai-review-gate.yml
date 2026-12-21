@@ -271,7 +271,7 @@ jobs:
           }
 
           decide() {
-            local pr label recorded
+            local pr author label recorded
             list_open_prs
             if [[ ${#open_prs[@]} -eq 0 ]]; then
               url="https://github.com/$REPO/commit/$head"
@@ -291,10 +291,13 @@ jobs:
               verdict failure "#$PR moved off $short while it was checked"
               return
             fi
+            author=$(jq -r .user.login <<<"$pr")
             label=$(jq -r 'any(.labels[]; .name == "ai-review-skip")' <<<"$pr")
             recorded=$(skipped)
             if [[ $label == true ]] && skip_label_by; then
               verdict success "Skipped by the ai-review-skip label from @$label_by"
+            elif [[ $author == "dependabot[bot]" ]]; then
+              verdict success "Dependabot PR: no AI review needed"
             elif [[ -n $recorded ]]; then
               verdict success "$recorded"
             else

@@ -215,7 +215,8 @@ problem or suggesting a change, and allow time for maintainer review.
 Merging into `main` needs the `ai-review` status to pass. The `ai-review gate`
 workflow sets it on the head commit from the configured AI reviewer: pending
 until that reviewer has accepted the head commit, success once it has, and
-failure if it rejects it. A push resets it to pending.
+failure if it rejects it. A push resets it to pending. The workflow passes pull
+requests opened by Dependabot, which need no AI review.
 
 When the reviewer is unavailable, a maintainer passes the check by hand in one
 of two ways:
